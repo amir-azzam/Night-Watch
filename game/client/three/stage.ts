@@ -1,5 +1,10 @@
 // The renderer, the tilted camera that follows your hero, and the lights. Sim x/y is world x/z.
 import * as THREE from 'three';
+import type { TelegraphSnap } from '../../shared/protocol';
+import { frameFight } from './world/framing';
+import { LOOKS, skyLight } from './world/looks';
+import { Post } from './world/post';
+import { SHADE_LAYER } from './world/still';
 import type { MapId } from '../../shared/data/map';
 
 /** World units per sim unit, so a hero stands a little under two units tall. */
@@ -10,18 +15,6 @@ const FOV = 30;
 const WIDE = 18.5;
 const DEEP = 11.5;
 
-/** `from` is where the sun stands: x east, y south, and how high in degrees. */
-interface Look { sky: number; ground: number; hemi: number; sun: number; sunPower: number; from: [number, number, number]; fog: number }
-
-// Colours and sun angles from the v4 design. The powers are set by eye for this renderer.
-const LOOKS: Record<MapId, Look> = {
-  city: { sky: 0x8a9ab4, ground: 0x4a4036, hemi: 3.2, sun: 0xafc0d6, sunPower: 3.2, from: [-1, -1, 45], fog: 0x1b2027 },
-  camp: { sky: 0xa8a390, ground: 0x4c4734, hemi: 2.9, sun: 0xe8c79a, sunPower: 3.6, from: [-1, 0, 35], fog: 0x26241c },
-  farm: { sky: 0xaab8b0, ground: 0x46472f, hemi: 3.1, sun: 0xc9d6c6, sunPower: 3.2, from: [1, 0, 30], fog: 0x23291f },
-  hospital: { sky: 0x8e9fba, ground: 0x3c4446, hemi: 3, sun: 0x9fb8d9, sunPower: 2.7, from: [1, -1, 55], fog: 0x12181d },
-  railyard: { sky: 0xb09890, ground: 0x4a3a2c, hemi: 2.6, sun: 0xf0a868, sunPower: 4, from: [-1, 1, 28], fog: 0x261c17 },
-};
-
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -31,6 +24,7 @@ export class Stage {
   width = 1;
   height = 1;
   private distance = 20;
+  private boom = 20;
   private sun = new THREE.DirectionalLight(0xffffff, 2);
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2);
   private placed = false;
@@ -38,15 +32,18 @@ export class Stage {
   private shakeFor = 1;
   private shakeBy = 0;
   private sunAt = new THREE.Vector3(-9, 18, 7);
+  private skies = new Map<MapId, THREE.WebGLRenderTarget>();
+  private post = new Post();
   private ray = new THREE.Raycaster();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private v = new THREE.Vector3();
   private ndc = new THREE.Vector2();
 
   constructor(parent: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Several passes make one frame, so the draw count is cleared by hand once per frame.
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     parent.append(this.renderer.domElement);
@@ -58,6 +55,7 @@ export class Stage {
     box.right = box.top = 16;
     box.near = 1;
     box.far = 60;
+    box.layers.enable(SHADE_LAYER);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target, this.hemi);
@@ -80,13 +78,20 @@ export class Stage {
     const [x, z, up] = look.from;
     const rise = (up * Math.PI) / 180;
     const flat = Math.cos(rise) / Math.hypot(x, z);
-    this.sunAt.set(x * flat, Math.sin(rise), z * flat).multiplyScalar(22);
+    this.sunAt.set(x * flat, Math.sin(rise), z * flat).multiplyScalar(26);
+    let sky = this.skies.get(map);
+    if (!sky) this.skies.set(map, (sky = skyLight(this.renderer, look, this.sunAt)));
+    this.scene.environment = sky.texture;
+    this.scene.environmentIntensity = look.shine;
+    this.post.setGrade(look.grade);
   }
 
   resize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.renderer.setSize(this.width, this.height);
+    const { x, y } = this.renderer.getDrawingBufferSize(this.ndc);
+    this.post.resize(x, y);
     const aspect = this.width / this.height;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -99,8 +104,16 @@ export class Stage {
   }
 
   /** Eases toward a point in sim units. A jump of a screen or more is taken at once. */
-  follow(x: number, y: number, dt: number) {
-    const tx = x * S, tz = y * S;
+  follow(x: number, y: number, dt: number, boss?: {x:number;y:number}, warnings: TelegraphSnap[] = []) {
+    const shot = boss && Math.hypot(x-boss.x,y-boss.y)<1630
+      ? frameFight({x,y},boss,warnings,this.camera.aspect,PITCH,Math.tan(FOV*Math.PI/360),this.distance)
+      : {x,y,distance:this.distance};
+    const tx = shot.x*S, tz = shot.y*S;
+    const speed = shot.distance > this.boom ? 11 : 2.7;
+    this.boom += (shot.distance-this.boom)*(!this.placed?1:1-Math.exp(-speed*dt));
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = this.boom + .8;
+    fog.far = this.boom + 17;
     const far = Math.hypot(tx - this.target.x, tz - this.target.z);
     const k = !this.placed || far > 8 ? 1 : 1 - Math.exp(-9 * dt);
     this.placed = true;
@@ -115,8 +128,8 @@ export class Stage {
     }
     this.camera.position.set(
       this.target.x + ox,
-      Math.sin(PITCH) * this.distance,
-      this.target.z + Math.cos(PITCH) * this.distance + oz,
+      Math.sin(PITCH) * this.boom,
+      this.target.z + Math.cos(PITCH) * this.boom + oz,
     );
     this.camera.lookAt(this.target.x + ox, 0, this.target.z + oz);
     this.camera.updateMatrixWorld();
@@ -157,10 +170,12 @@ export class Stage {
 
   /** Whether a sim point is on screen, give or take `margin` world units. */
   sees(x: number, y: number, margin = 2) {
-    return Math.abs(x * S - this.target.x) < WIDE * 0.65 + margin && Math.abs(y * S - this.target.z) < DEEP * 0.65 + margin;
+    const zoom = this.boom / this.distance;
+    return Math.abs(x * S - this.target.x) < WIDE * .65 * zoom + margin && Math.abs(y * S - this.target.z) < DEEP * .65 * zoom + margin;
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    this.post.render(this.renderer, this.scene, this.camera);
   }
 }

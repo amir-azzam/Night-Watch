@@ -30,8 +30,6 @@ const PULSE_SECONDS = 0.45;
 const GEL = 0xc9736b, GEL_GLOW = 0xff5a4a, MUZZLE = 0xffd080, FIRE = 0xffa040;
 const ALLY_PULSES = 12;
 const GROAN_EVERY = 5; // seconds, on average
-/** While the boss stands within reach the camera leans toward her, a little. */
-const BOSS_LOOK = { shift: 0.15, max: 120, within: 1200, rate: 5 };
 const NEST = ENEMY_TYPES.indexOf('nest'), POD = ENEMY_TYPES.indexOf('pod'), BOSS_TYPE = ENEMY_TYPES.indexOf('hive_mother');
 const SPLAT: Record<EnemyTypeId, [color: number, radius: number]> = {
   shambler: [0x57292d, 40], runner: [0x602c33, 36], spitter: [0x733338, 46], bloater: [0x682c33, 90],
@@ -68,7 +66,6 @@ export class Renderer3D implements Renderer {
   private marks: Mark[] = [];
   private level = 0;
   private boss: { hp: number; x: number; y: number } | null = null;
-  private lean = { x: 0, y: 0 };
   private pointer = { x: 0, y: 0 };
   private cursor = { x: 0, y: 0 };
   private cursorAngle = 0;
@@ -82,7 +79,7 @@ export class Renderer3D implements Renderer {
 
   constructor(private deps: GameDeps, parent: HTMLElement) {
     this.stage = new Stage(parent);
-    this.map = new MapScene(this.stage.scene);
+    this.map = new MapScene(this.stage.scene, this.stage.renderer);
     this.stage.scene.add(this.under.mesh, this.over.mesh);
     this.overlay = new Overlay(parent, this.stage);
     this.circles = new Circles(this.stage.scene);
@@ -133,7 +130,6 @@ export class Renderer3D implements Renderer {
     this.marks = [];
     this.level = 0;
     this.boss = null;
-    this.lean = { x: 0, y: 0 };
     this.horde.clear();
     this.fixtures.clear();
     this.pickups.clear();
@@ -172,13 +168,15 @@ export class Renderer3D implements Renderer {
     const latest = this.deps.interp.latest!;
     const you = this.deps.you();
 
-    if (this.map.show(latest.map)) this.stage.setLook(latest.map);
+    // The light comes first, because a new map draws its reflections with it.
+    if (latest.map !== this.map.id) this.stage.setLook(latest.map);
+    this.map.show(latest.map);
     const drawn = this.controls.players(now, dt, latest, players);
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
     const boss = latest.boss ? enemies.find((e) => e.kind === BOSS_TYPE) : undefined;
-    if (focus) this.look(focus, boss, dt);
-    this.map.reveal(drawn.filter((p) => p.ls === 0));
+    if (focus) this.stage.follow(focus.x, focus.y, dt, boss, snap.tg);
+    this.map.reveal(drawn.filter((p) => p.ls === 0), dt, focus);
 
     this.stage.ground(this.pointer.x, this.pointer.y, this.cursor);
     this.cursorAngle = me ? Math.atan2(this.cursor.y - me.y, this.cursor.x - me.x) : 0;
@@ -224,21 +222,6 @@ export class Renderer3D implements Renderer {
     frame.push(elapsed);
     work.push(performance.now() - now);
     if (frame.length > 3600) { frame.shift(); work.shift(); }
-  }
-
-  /** Follows your hero, and leans toward the boss so the HUD does not sit over it. */
-  private look(at: { x: number; y: number }, boss: Lerped | undefined, dt: number) {
-    const to = { x: 0, y: 0 };
-    const away = boss ? Math.hypot(boss.x - at.x, boss.y - at.y) : Infinity;
-    if (boss && away < BOSS_LOOK.within) {
-      const share = Math.min(BOSS_LOOK.shift, BOSS_LOOK.max / Math.max(1, away));
-      to.x = (boss.x - at.x) * share;
-      to.y = (boss.y - at.y) * share;
-    }
-    const k = 1 - Math.exp(-BOSS_LOOK.rate * dt);
-    this.lean.x += (to.x - this.lean.x) * k;
-    this.lean.y += (to.y - this.lean.y) * k;
-    this.stage.follow(at.x + this.lean.x, at.y + this.lean.y, dt);
   }
 
   private pointers(latest: Snapshot, focus: PlayerSnap | undefined) {
