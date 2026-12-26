@@ -1,0 +1,1589 @@
+[
+  {
+    "id": "pella",
+    "name": "Pella",
+    "role": "Blast gunner",
+    "difficulty": "easy",
+    "concept": "A signal tender turns distress flares into crowd clearance.",
+    "look": "Orange coveralls, puff of curls, goggles and a fat brass mortar.",
+    "personality": "That one was a warning. Mostly.",
+    "unlock": "Free",
+    "synergy": "Scatter mines across the escape route before the crew retreats.",
+    "art": "art/pella.png",
+    "stats": {
+      "maxHp": 1000,
+      "armor": 0,
+      "moveSpeed": 455,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Whistle Pots",
+      "range": 700,
+      "behavior": "Lob shells at separate foes, repeating targets only when necessary. Overlapping blasts after the first deal 30% damage per volley.",
+      "shape": "blast radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 2.5,
+          "count": 3,
+          "damage": 24,
+          "area": 95
+        },
+        {
+          "level": 2,
+          "cooldown": 2.3,
+          "count": 4,
+          "damage": 26,
+          "area": 100
+        },
+        {
+          "level": 3,
+          "cooldown": 2.1,
+          "count": 5,
+          "damage": 28,
+          "area": 105
+        },
+        {
+          "level": 4,
+          "cooldown": 1.9,
+          "count": 6,
+          "damage": 30,
+          "area": 110
+        },
+        {
+          "level": 5,
+          "cooldown": 1.7,
+          "count": 7,
+          "damage": 32,
+          "area": 115
+        }
+      ],
+      "evolution": {
+        "name": "Festival Freight",
+        "pairedPassive": "Projectile Count",
+        "level": 6,
+        "cooldown": 1.5,
+        "count": 8,
+        "damage": 38,
+        "area": 135,
+        "effect": "Each impact drops a delayed 18 damage spark in the same area after 0.6 s. Apply the overlap rule separately."
+      }
+    },
+    "innate": {
+      "name": "Loose Powder",
+      "unlockLevel": 1,
+      "cooldown": 4,
+      "damage": 45,
+      "perLevel": 4,
+      "radius": 130,
+      "duration": 0,
+      "effect": "Hitting four distinct enemies in a volley triggers a blast at the first impact."
+    },
+    "active": {
+      "name": "Backstep Bangers",
+      "unlockLevel": 3,
+      "cooldown": 8,
+      "damage": 60,
+      "perLevel": 6,
+      "radius": 105,
+      "duration": 5,
+      "effect": "Drop six mines at equal intervals along the last 360 units traveled. Each explodes once on contact or expiry."
+    },
+    "ultimate": {
+      "name": "Red Sky Order",
+      "unlockLevel": 6,
+      "cooldown": 50,
+      "damage": 150,
+      "perLevel": 16,
+      "radius": 330,
+      "duration": 2,
+      "effect": "Bombard the aimed point within 700 three times at 1 s intervals."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Loose powder",
+        "unlockLevel": 1,
+        "cooldown": 4,
+        "damage": 55,
+        "perLevel": 5,
+        "shape": "circle",
+        "radius": 130,
+        "range": 650,
+        "duration": 0,
+        "effect": "Blast the target twice if four enemies are caught."
+      },
+      {
+        "key": "E",
+        "name": "Backstep bangers",
+        "unlockLevel": 2,
+        "cooldown": 8,
+        "damage": 60,
+        "perLevel": 6,
+        "shape": "line",
+        "length": 360,
+        "width": 210,
+        "duration": 5,
+        "effect": "Scatter six mines along your trail. Detonate on contact or expiry."
+      },
+      {
+        "key": "F",
+        "name": "Signal kick",
+        "unlockLevel": 4,
+        "cooldown": 13,
+        "damage": 85,
+        "perLevel": 8,
+        "shape": "dash",
+        "length": 280,
+        "width": 140,
+        "duration": 0.25,
+        "effect": "Blast backward through enemies, knocking them 150 toward your aim."
+      },
+      {
+        "key": "R",
+        "name": "Red sky order",
+        "unlockLevel": 6,
+        "cooldown": 50,
+        "damage": 150,
+        "perLevel": 16,
+        "shape": "circle",
+        "radius": 330,
+        "range": 700,
+        "duration": 2,
+        "effect": "Bombard the target three times, one second apart."
+      }
+    ]
+  },
+  {
+    "id": "sivra",
+    "name": "Sivra",
+    "role": "Field medic",
+    "difficulty": "easy",
+    "concept": "A keeper of luminous kelp grows emergency gardens.",
+    "look": "Mint bell cloak, silver hair and a flower lantern on a staff.",
+    "personality": "Hold still. The roots tickle.",
+    "unlock": "Free",
+    "synergy": "Plant a garden on a downed crewmate to protect the rescuer.",
+    "art": "art/sivra.png",
+    "stats": {
+      "maxHp": 950,
+      "armor": 5,
+      "moveSpeed": 455,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Pollen Buoy",
+      "range": 620,
+      "behavior": "Fire seeds at the nearest foe. Each splashes on contact.",
+      "shape": "splash radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.4,
+          "count": 1,
+          "damage": 44,
+          "area": 70
+        },
+        {
+          "level": 2,
+          "cooldown": 1.2,
+          "count": 1,
+          "damage": 49,
+          "area": 75
+        },
+        {
+          "level": 3,
+          "cooldown": 1.2,
+          "count": 2,
+          "damage": 33,
+          "area": 80
+        },
+        {
+          "level": 4,
+          "cooldown": 1,
+          "count": 2,
+          "damage": 36,
+          "area": 85
+        },
+        {
+          "level": 5,
+          "cooldown": 0.9,
+          "count": 2,
+          "damage": 41,
+          "area": 90
+        }
+      ],
+      "evolution": {
+        "name": "Orchard Light",
+        "pairedPassive": "Health Regen",
+        "level": 6,
+        "cooldown": 0.8,
+        "count": 2,
+        "damage": 46,
+        "area": 105,
+        "effect": "First impact per volley heals the lowest-health friendly within 300 of impact for 12."
+      }
+    },
+    "innate": {
+      "name": "Soft Landing",
+      "unlockLevel": 1,
+      "cooldown": 5,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 400,
+      "duration": 0,
+      "effect": "An XP pickup heals the friendly with the lowest HP fraction for 24 + 2L."
+    },
+    "active": {
+      "name": "Kelp Nursery",
+      "unlockLevel": 3,
+      "cooldown": 12,
+      "damage": 24,
+      "perLevel": 2,
+      "radius": 230,
+      "duration": 4,
+      "effect": "At your feet, pulse once per second four times. Each pulse also heals friendlies for 30 + 3L."
+    },
+    "ultimate": {
+      "name": "Bloom Watch",
+      "unlockLevel": 6,
+      "cooldown": 55,
+      "damage": 260,
+      "perLevel": 26,
+      "radius": 550,
+      "duration": 8,
+      "effect": "Flash once around you, heal friendlies for 180 + 15L and grant them +25 Ability Haste for the duration."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Soft landing",
+        "unlockLevel": 1,
+        "cooldown": 5,
+        "damage": 0,
+        "perLevel": 0,
+        "shape": "ally",
+        "range": 450,
+        "duration": 0,
+        "effect": "Heal lowest health ally 48+4L. Double near an XP orb."
+      },
+      {
+        "key": "E",
+        "name": "Kelp nursery",
+        "unlockLevel": 2,
+        "cooldown": 12,
+        "damage": 24,
+        "perLevel": 2,
+        "shape": "zone",
+        "radius": 230,
+        "range": 0,
+        "duration": 4,
+        "effect": "Pulse each second, healing allies 30+3L and burning enemies."
+      },
+      {
+        "key": "F",
+        "name": "Tangle net",
+        "unlockLevel": 4,
+        "cooldown": 10,
+        "damage": 70,
+        "perLevel": 7,
+        "shape": "cone",
+        "range": 460,
+        "angle": 80,
+        "duration": 2,
+        "effect": "Root enemies and pull loose pickups to you."
+      },
+      {
+        "key": "R",
+        "name": "Bloom watch",
+        "unlockLevel": 6,
+        "cooldown": 55,
+        "damage": 260,
+        "perLevel": 26,
+        "shape": "circle",
+        "radius": 550,
+        "range": 0,
+        "duration": 8,
+        "effect": "Flash once, heal allies 180+15L and grant 25 haste."
+      }
+    ]
+  },
+  {
+    "id": "brontel",
+    "name": "Brontel",
+    "role": "Shield tank",
+    "difficulty": "easy",
+    "concept": "A salvage diver carries the last gate of a drowned lock.",
+    "look": "Square cobalt pressure suit, brass visor and slab shield.",
+    "personality": "Everyone through? I can wait.",
+    "unlock": "Clear map 1",
+    "synergy": "Shield the crew just before a wave closes around them.",
+    "art": "art/brontel.png",
+    "stats": {
+      "maxHp": 1400,
+      "armor": 25,
+      "moveSpeed": 410,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Lock Plate",
+      "range": 220,
+      "behavior": "Bash a forward semicircle. Add 0.6 × Armor damage to each bash.",
+      "shape": "arc reach",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.8,
+          "count": 1,
+          "damage": 48,
+          "area": 160
+        },
+        {
+          "level": 2,
+          "cooldown": 1.65,
+          "count": 1,
+          "damage": 55,
+          "area": 175
+        },
+        {
+          "level": 3,
+          "cooldown": 1.5,
+          "count": 1,
+          "damage": 62,
+          "area": 190
+        },
+        {
+          "level": 4,
+          "cooldown": 1.35,
+          "count": 1,
+          "damage": 69,
+          "area": 205
+        },
+        {
+          "level": 5,
+          "cooldown": 1.2,
+          "count": 1,
+          "damage": 76,
+          "area": 220
+        }
+      ],
+      "evolution": {
+        "name": "Double Sluice",
+        "pairedPassive": "Armor",
+        "level": 6,
+        "cooldown": 1.1,
+        "count": 1,
+        "damage": 90,
+        "area": 245,
+        "effect": "Strike a full circle and repeat behind for half damage after 0.3 s."
+      }
+    },
+    "innate": {
+      "name": "Dry Pocket",
+      "unlockLevel": 1,
+      "cooldown": 8,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 0,
+      "duration": 4,
+      "effect": "Taking damage grants a self shield worth 55 + 5L + Armor after the hit."
+    },
+    "active": {
+      "name": "Gate Crew",
+      "unlockLevel": 3,
+      "cooldown": 11,
+      "damage": 95,
+      "perLevel": 10,
+      "radius": 320,
+      "duration": 4,
+      "effect": "Bash once around you and shield friendlies for 90 + 8L + 2 × Armor."
+    },
+    "ultimate": {
+      "name": "Hold the Lock",
+      "unlockLevel": 6,
+      "cooldown": 55,
+      "damage": 310,
+      "perLevel": 32,
+      "radius": 390,
+      "duration": 6,
+      "effect": "Slam once. Friendlies inside the stationary ring take 40% less damage. Ordinary foes inside target you."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Dry pocket",
+        "unlockLevel": 1,
+        "cooldown": 8,
+        "damage": 0,
+        "perLevel": 0,
+        "shape": "self",
+        "range": 0,
+        "duration": 4,
+        "effect": "Shield yourself for 55+5L+Armor. Reflect absorbed damage to attackers."
+      },
+      {
+        "key": "E",
+        "name": "Gate crew",
+        "unlockLevel": 2,
+        "cooldown": 11,
+        "damage": 95,
+        "perLevel": 10,
+        "shape": "circle",
+        "radius": 320,
+        "range": 0,
+        "duration": 4,
+        "effect": "Bash once and shield allies for 90+8L+2×Armor."
+      },
+      {
+        "key": "F",
+        "name": "Floodgate",
+        "unlockLevel": 4,
+        "cooldown": 12,
+        "damage": 80,
+        "perLevel": 8,
+        "shape": "dash",
+        "length": 330,
+        "width": 220,
+        "duration": 0.35,
+        "effect": "Charge forward, carrying ordinary foes and destroying hostile projectiles."
+      },
+      {
+        "key": "R",
+        "name": "Hold the lock",
+        "unlockLevel": 6,
+        "cooldown": 55,
+        "damage": 310,
+        "perLevel": 32,
+        "shape": "zone",
+        "radius": 390,
+        "range": 0,
+        "duration": 6,
+        "effect": "Slam, taunt ordinary foes and reduce allied damage taken by 40%."
+      }
+    ]
+  },
+  {
+    "id": "ombru",
+    "name": "Ombru",
+    "role": "Health bruiser",
+    "difficulty": "medium",
+    "concept": "A walking kiln burns driftwood into heat waves.",
+    "look": "Round terracotta shell, furnace belly and drum fists.",
+    "personality": "Room for one more log.",
+    "unlock": "Reach 1800 Max HP in one run",
+    "synergy": "Stand in a cluster held by Nacreth to charge repeated pulses.",
+    "art": "art/ombru.png",
+    "stats": {
+      "maxHp": 1350,
+      "armor": 10,
+      "moveSpeed": 429,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Kiln Breath",
+      "range": 260,
+      "behavior": "Pulse around yourself. Add 1.5% of your Max HP per pulse.",
+      "shape": "pulse radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.6,
+          "count": 1,
+          "damage": 24,
+          "area": 175
+        },
+        {
+          "level": 2,
+          "cooldown": 1.45,
+          "count": 1,
+          "damage": 28,
+          "area": 195
+        },
+        {
+          "level": 3,
+          "cooldown": 1.3,
+          "count": 1,
+          "damage": 32,
+          "area": 215
+        },
+        {
+          "level": 4,
+          "cooldown": 1.15,
+          "count": 1,
+          "damage": 36,
+          "area": 235
+        },
+        {
+          "level": 5,
+          "cooldown": 1,
+          "count": 1,
+          "damage": 40,
+          "area": 260
+        }
+      ],
+      "evolution": {
+        "name": "Porcelain Sun",
+        "pairedPassive": "Max HP",
+        "level": 6,
+        "cooldown": 0.85,
+        "count": 1,
+        "damage": 48,
+        "area": 290,
+        "effect": "Raise the bonus to 2.5% Max HP. Kills with this pulse burst for 60 in radius 100 without chaining."
+      }
+    },
+    "innate": {
+      "name": "Stoked Clay",
+      "unlockLevel": 1,
+      "cooldown": 3,
+      "damage": 35,
+      "perLevel": 3,
+      "radius": 200,
+      "duration": 0,
+      "effect": "A pulse hitting five foes vents once around you and restores 2% Max HP."
+    },
+    "active": {
+      "name": "Firebox Roll",
+      "unlockLevel": 3,
+      "cooldown": 9,
+      "damage": 130,
+      "perLevel": 12,
+      "radius": 145,
+      "duration": 0.5,
+      "effect": "Roll 320 along movement, hitting each foe once for an extra 8% Max HP."
+    },
+    "ultimate": {
+      "name": "Long Firing",
+      "unlockLevel": 6,
+      "cooldown": 48,
+      "damage": 65,
+      "perLevel": 7,
+      "radius": 320,
+      "duration": 6,
+      "effect": "Six pulses centered on you, one per second. Each adds 2% Max HP and pulls ordinary foes inward 45."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Stoked clay",
+        "unlockLevel": 1,
+        "cooldown": 4,
+        "damage": 45,
+        "perLevel": 4,
+        "shape": "circle",
+        "radius": 200,
+        "range": 0,
+        "duration": 0,
+        "effect": "Vent heat. Hit five enemies to restore 2% maximum HP."
+      },
+      {
+        "key": "E",
+        "name": "Firebox roll",
+        "unlockLevel": 2,
+        "cooldown": 9,
+        "damage": 130,
+        "perLevel": 12,
+        "shape": "dash",
+        "length": 320,
+        "width": 290,
+        "duration": 0.5,
+        "effect": "Roll through enemies, adding 8% maximum HP as damage."
+      },
+      {
+        "key": "F",
+        "name": "Coal bed",
+        "unlockLevel": 4,
+        "cooldown": 13,
+        "damage": 32,
+        "perLevel": 3,
+        "shape": "zone",
+        "radius": 170,
+        "range": 480,
+        "duration": 5,
+        "effect": "Scorch each second. Rolling across coals resets Stoked clay."
+      },
+      {
+        "key": "R",
+        "name": "Long firing",
+        "unlockLevel": 6,
+        "cooldown": 48,
+        "damage": 65,
+        "perLevel": 7,
+        "shape": "circle",
+        "radius": 320,
+        "range": 0,
+        "duration": 6,
+        "effect": "Pulse each second, adding 2% maximum HP damage and pulling 45."
+      }
+    ]
+  },
+  {
+    "id": "kestil",
+    "name": "Kestil",
+    "role": "Saber runner",
+    "difficulty": "hard",
+    "concept": "A sail cutter stitches safe routes through swarms.",
+    "look": "White cropped jacket, forked red scarf and curved saber.",
+    "personality": "Race you to the next bell.",
+    "unlock": "Travel 12000 units in one run",
+    "synergy": "Dash through a pack to open a fast route for slower allies.",
+    "art": "art/kestil.png",
+    "stats": {
+      "maxHp": 850,
+      "armor": 0,
+      "moveSpeed": 514,
+      "resource": "Stitches 0–3, start empty",
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Bias Cut",
+      "range": 190,
+      "behavior": "Sweep a 100° arc. Multiple cuts follow 0.12 s apart.",
+      "shape": "arc reach",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 0.9,
+          "count": 1,
+          "damage": 40,
+          "area": 130
+        },
+        {
+          "level": 2,
+          "cooldown": 0.8,
+          "count": 1,
+          "damage": 46,
+          "area": 145
+        },
+        {
+          "level": 3,
+          "cooldown": 0.8,
+          "count": 2,
+          "damage": 32,
+          "area": 160
+        },
+        {
+          "level": 4,
+          "cooldown": 0.7,
+          "count": 2,
+          "damage": 36,
+          "area": 175
+        },
+        {
+          "level": 5,
+          "cooldown": 0.65,
+          "count": 2,
+          "damage": 40,
+          "area": 190
+        }
+      ],
+      "evolution": {
+        "name": "Scissor Wind",
+        "pairedPassive": "Move Speed",
+        "level": 6,
+        "cooldown": 0.6,
+        "count": 2,
+        "damage": 46,
+        "area": 215,
+        "effect": "Each cut sends a half-damage piercing gust another 220 forward, width 80."
+      }
+    },
+    "innate": {
+      "name": "Running Stitch",
+      "unlockLevel": 1,
+      "cooldown": 0,
+      "damage": 50,
+      "perLevel": 5,
+      "radius": 155,
+      "duration": 0,
+      "effect": "Gain one Stitch per 250 traveled. At three, the next cut consumes all to spin once around you."
+    },
+    "active": {
+      "name": "Slip Seam",
+      "unlockLevel": 3,
+      "cooldown": 6,
+      "damage": 150,
+      "perLevel": 16,
+      "radius": 85,
+      "duration": 0.25,
+      "effect": "Dash 350 along movement invulnerably, hitting once. Leave a 3 s trail granting friendlies 25% speed while inside."
+    },
+    "ultimate": {
+      "name": "Sail Pattern",
+      "unlockLevel": 6,
+      "cooldown": 42,
+      "damage": 105,
+      "perLevel": 11,
+      "radius": 290,
+      "duration": 1.5,
+      "effect": "Invulnerably cross the cast circle five times, striking all inside once per crossing. Return to origin."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Running stitch",
+        "unlockLevel": 1,
+        "cooldown": 4,
+        "damage": 55,
+        "perLevel": 5,
+        "shape": "cone",
+        "range": 240,
+        "angle": 110,
+        "duration": 0,
+        "effect": "Slash. Every 750 traveled empowers your next slash to spin."
+      },
+      {
+        "key": "E",
+        "name": "Slip seam",
+        "unlockLevel": 2,
+        "cooldown": 6,
+        "damage": 150,
+        "perLevel": 16,
+        "shape": "dash",
+        "length": 350,
+        "width": 170,
+        "duration": 0.25,
+        "effect": "Dash invulnerably. Leave a three-second trail granting allies 25% speed."
+      },
+      {
+        "key": "F",
+        "name": "Unpick",
+        "unlockLevel": 4,
+        "cooldown": 10,
+        "damage": 100,
+        "perLevel": 10,
+        "shape": "line",
+        "length": 600,
+        "width": 90,
+        "duration": 0,
+        "effect": "Snap back to your last dash origin, cutting intervening enemies."
+      },
+      {
+        "key": "R",
+        "name": "Sail pattern",
+        "unlockLevel": 6,
+        "cooldown": 42,
+        "damage": 105,
+        "perLevel": 11,
+        "shape": "circle",
+        "radius": 290,
+        "range": 0,
+        "duration": 1.5,
+        "effect": "Cross five times invulnerably, striking each pass. Return to origin."
+      }
+    ]
+  },
+  {
+    "id": "dorrum",
+    "name": "Dorrum",
+    "role": "Heavy breaker",
+    "difficulty": "medium",
+    "concept": "A retired dock striker knocks whole waves off course.",
+    "look": "Broad shoulders, braided beard, ochre oilskins and an anchor maul.",
+    "personality": "Mind the backswing.",
+    "unlock": "Defeat 25 elites across runs",
+    "synergy": "Push a wave away from a revival, then pin it against terrain.",
+    "art": "art/dorrum.png",
+    "stats": {
+      "maxHp": 1250,
+      "armor": 15,
+      "moveSpeed": 390,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Mooring Head",
+      "range": 300,
+      "behavior": "Sweep 150° ahead, knocking foes back 75.",
+      "shape": "arc reach",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 2.2,
+          "count": 1,
+          "damage": 92,
+          "area": 210
+        },
+        {
+          "level": 2,
+          "cooldown": 2,
+          "count": 1,
+          "damage": 102,
+          "area": 230
+        },
+        {
+          "level": 3,
+          "cooldown": 1.8,
+          "count": 1,
+          "damage": 112,
+          "area": 250
+        },
+        {
+          "level": 4,
+          "cooldown": 1.6,
+          "count": 1,
+          "damage": 122,
+          "area": 275
+        },
+        {
+          "level": 5,
+          "cooldown": 1.4,
+          "count": 1,
+          "damage": 132,
+          "area": 300
+        }
+      ],
+      "evolution": {
+        "name": "Harbor Quake",
+        "pairedPassive": "Area Size",
+        "level": 6,
+        "cooldown": 1.25,
+        "count": 1,
+        "damage": 154,
+        "area": 335,
+        "effect": "Send a second wave through the same arc after 0.4 s for 75 damage without knockback."
+      }
+    },
+    "innate": {
+      "name": "Hard Berth",
+      "unlockLevel": 1,
+      "cooldown": 2,
+      "damage": 70,
+      "perLevel": 7,
+      "radius": 90,
+      "duration": 0.75,
+      "effect": "Per enemy, knocking it into terrain stuns it and damages foes around the collision."
+    },
+    "active": {
+      "name": "Deck Sweep",
+      "unlockLevel": 3,
+      "cooldown": 9,
+      "damage": 180,
+      "perLevel": 19,
+      "radius": 300,
+      "duration": 0.8,
+      "effect": "Spin once, push enemies 240 away and stun them."
+    },
+    "ultimate": {
+      "name": "Drop the Pier",
+      "unlockLevel": 6,
+      "cooldown": 52,
+      "damage": 440,
+      "perLevel": 45,
+      "radius": 370,
+      "duration": 2,
+      "effect": "Slam 200 ahead, stunning foes and pushing them 150 away from impact."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Hard berth",
+        "unlockLevel": 1,
+        "cooldown": 5,
+        "damage": 70,
+        "perLevel": 7,
+        "shape": "cone",
+        "range": 250,
+        "angle": 70,
+        "duration": 0.75,
+        "effect": "Push 260. Wall collisions stun and repeat damage within 90."
+      },
+      {
+        "key": "E",
+        "name": "Deck sweep",
+        "unlockLevel": 2,
+        "cooldown": 9,
+        "damage": 180,
+        "perLevel": 19,
+        "shape": "circle",
+        "radius": 300,
+        "range": 0,
+        "duration": 0.8,
+        "effect": "Spin, stun and push enemies 240 away."
+      },
+      {
+        "key": "F",
+        "name": "Tow chain",
+        "unlockLevel": 4,
+        "cooldown": 11,
+        "damage": 90,
+        "perLevel": 9,
+        "shape": "line",
+        "length": 580,
+        "width": 85,
+        "duration": 0.4,
+        "effect": "Hook the first foe and drag it through the crowd."
+      },
+      {
+        "key": "R",
+        "name": "Drop the pier",
+        "unlockLevel": 6,
+        "cooldown": 52,
+        "damage": 440,
+        "perLevel": 45,
+        "shape": "circle",
+        "radius": 370,
+        "range": 200,
+        "duration": 2,
+        "effect": "Slam ahead, stun and push enemies 150 from impact."
+      }
+    ]
+  },
+  {
+    "id": "veskir",
+    "name": "Veskir",
+    "role": "Precision archer",
+    "difficulty": "hard",
+    "concept": "A star surveyor threads a single arrow through a column.",
+    "look": "Plum tails, brass monocle and an oversized sextant bow.",
+    "personality": "Allow two degrees for wind.",
+    "unlock": "Land 100 critical hits in one run",
+    "synergy": "Mark a boss to amplify the entire crew’s burst.",
+    "art": "art/veskir.png",
+    "stats": {
+      "maxHp": 800,
+      "armor": 0,
+      "moveSpeed": 468,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Meridian Bow",
+      "range": 1050,
+      "behavior": "Shoot through up to four enemies in a straight line.",
+      "shape": "line width",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.6,
+          "count": 1,
+          "damage": 75,
+          "area": 36
+        },
+        {
+          "level": 2,
+          "cooldown": 1.45,
+          "count": 1,
+          "damage": 84,
+          "area": 40
+        },
+        {
+          "level": 3,
+          "cooldown": 1.3,
+          "count": 1,
+          "damage": 93,
+          "area": 44
+        },
+        {
+          "level": 4,
+          "cooldown": 1.15,
+          "count": 1,
+          "damage": 102,
+          "area": 48
+        },
+        {
+          "level": 5,
+          "cooldown": 1,
+          "count": 1,
+          "damage": 111,
+          "area": 52
+        }
+      ],
+      "evolution": {
+        "name": "True Bearing",
+        "pairedPassive": "Crit",
+        "level": 6,
+        "cooldown": 0.85,
+        "count": 1,
+        "damage": 130,
+        "area": 65,
+        "effect": "Pierce all targets. Every third arrow is a guaranteed critical hit."
+      }
+    },
+    "innate": {
+      "name": "Still Sight",
+      "unlockLevel": 1,
+      "cooldown": 0,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 0,
+      "duration": 2,
+      "effect": "After standing still for 0.7 s gain 25 percentage points of crit chance until moving or firing. Rebuild after each shot. Buff expires after 2 s."
+    },
+    "active": {
+      "name": "Survey Pin",
+      "unlockLevel": 3,
+      "cooldown": 10,
+      "damage": 155,
+      "perLevel": 17,
+      "radius": 55,
+      "duration": 5,
+      "effect": "Shoot a line 1050 long. The first enemy hit takes 15% more damage from all sources after impact."
+    },
+    "ultimate": {
+      "name": "Far Lantern",
+      "unlockLevel": 6,
+      "cooldown": 48,
+      "damage": 470,
+      "perLevel": 48,
+      "radius": 110,
+      "duration": 1,
+      "effect": "After a 1 s windup fire a piercing line 1400 long. Can crit."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Still sight",
+        "unlockLevel": 1,
+        "cooldown": 5,
+        "damage": 85,
+        "perLevel": 9,
+        "shape": "line",
+        "length": 850,
+        "width": 65,
+        "duration": 0.7,
+        "effect": "Charge a piercing shot. Standing still adds 25 crit points."
+      },
+      {
+        "key": "E",
+        "name": "Survey pin",
+        "unlockLevel": 2,
+        "cooldown": 10,
+        "damage": 155,
+        "perLevel": 17,
+        "shape": "line",
+        "length": 1050,
+        "width": 110,
+        "duration": 5,
+        "effect": "Pierce enemies. First target takes 15% more damage from everyone."
+      },
+      {
+        "key": "F",
+        "name": "Parallax",
+        "unlockLevel": 4,
+        "cooldown": 12,
+        "damage": 95,
+        "perLevel": 9,
+        "shape": "zone",
+        "radius": 90,
+        "range": 600,
+        "duration": 4,
+        "effect": "Plant a beacon that copies your next arrow toward your aim."
+      },
+      {
+        "key": "R",
+        "name": "Far lantern",
+        "unlockLevel": 6,
+        "cooldown": 48,
+        "damage": 470,
+        "perLevel": 48,
+        "shape": "line",
+        "length": 1400,
+        "width": 220,
+        "duration": 1,
+        "effect": "Wind up, then pierce the entire lane. Can critically strike."
+      }
+    ]
+  },
+  {
+    "id": "nacreth",
+    "name": "Nacreth",
+    "role": "Tide controller",
+    "difficulty": "medium",
+    "concept": "A tide reader traps seconds inside drops of seawater.",
+    "look": "Silver bob, layered turquoise robes and a suspended water clock.",
+    "personality": "We have a moment. I saved it.",
+    "unlock": "Clear map 2",
+    "synergy": "Freeze a tight pack for Pella’s delayed bombardment.",
+    "art": "art/nacreth.png",
+    "stats": {
+      "maxHp": 900,
+      "armor": 5,
+      "moveSpeed": 449,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Minute Glass",
+      "range": 650,
+      "behavior": "Aim droplets at separate enemies when possible. Each splashes and slows 25% for 1.5 s. Overlapping splashes hit once per volley.",
+      "shape": "splash radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.7,
+          "count": 1,
+          "damage": 48,
+          "area": 100
+        },
+        {
+          "level": 2,
+          "cooldown": 1.55,
+          "count": 2,
+          "damage": 50,
+          "area": 105
+        },
+        {
+          "level": 3,
+          "cooldown": 1.4,
+          "count": 2,
+          "damage": 54,
+          "area": 110
+        },
+        {
+          "level": 4,
+          "cooldown": 1.25,
+          "count": 3,
+          "damage": 58,
+          "area": 115
+        },
+        {
+          "level": 5,
+          "cooldown": 1.1,
+          "count": 3,
+          "damage": 62,
+          "area": 120
+        }
+      ],
+      "evolution": {
+        "name": "Borrowed Tide",
+        "pairedPassive": "Duration",
+        "level": 6,
+        "cooldown": 1,
+        "count": 4,
+        "damage": 72,
+        "area": 140,
+        "effect": "Leave pools for 2 s that refresh the slow and deal 18 each second. Pools do not stack."
+      }
+    },
+    "innate": {
+      "name": "Lost Second",
+      "unlockLevel": 1,
+      "cooldown": 5,
+      "damage": 40,
+      "perLevel": 4,
+      "radius": 0,
+      "duration": 1,
+      "effect": "Per target, three consecutive volleys hitting it stun it and deal bonus damage. Reset the count on proc or miss."
+    },
+    "active": {
+      "name": "Ebb Basin",
+      "unlockLevel": 3,
+      "cooldown": 10,
+      "damage": 45,
+      "perLevel": 5,
+      "radius": 240,
+      "duration": 3,
+      "effect": "Place within 650. Pull foes 70 toward center once per second for three damaging ticks."
+    },
+    "ultimate": {
+      "name": "Bottled Noon",
+      "unlockLevel": 6,
+      "cooldown": 55,
+      "damage": 340,
+      "perLevel": 36,
+      "radius": 440,
+      "duration": 3,
+      "effect": "Stun enemies around you. Affected enemies take damage once when the stun would end, including immune bosses."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Lost second",
+        "unlockLevel": 1,
+        "cooldown": 5,
+        "damage": 40,
+        "perLevel": 4,
+        "shape": "line",
+        "length": 540,
+        "width": 90,
+        "duration": 1,
+        "effect": "Strike three times. The third hit stuns."
+      },
+      {
+        "key": "E",
+        "name": "Ebb basin",
+        "unlockLevel": 2,
+        "cooldown": 10,
+        "damage": 45,
+        "perLevel": 5,
+        "shape": "zone",
+        "radius": 240,
+        "range": 650,
+        "duration": 3,
+        "effect": "Pulse each second, pulling enemies 70 toward the center."
+      },
+      {
+        "key": "F",
+        "name": "Backwash",
+        "unlockLevel": 4,
+        "cooldown": 15,
+        "damage": 0,
+        "perLevel": 0,
+        "shape": "self",
+        "range": 0,
+        "duration": 3,
+        "effect": "Return to your position three seconds ago, restoring half lost HP."
+      },
+      {
+        "key": "R",
+        "name": "Bottled noon",
+        "unlockLevel": 6,
+        "cooldown": 55,
+        "damage": 340,
+        "perLevel": 36,
+        "shape": "circle",
+        "radius": 440,
+        "range": 0,
+        "duration": 3,
+        "effect": "Freeze nearby enemies. Shatter marked targets on expiry, including bosses."
+      }
+    ]
+  },
+  {
+    "id": "tullo",
+    "name": "Tullo",
+    "role": "Crab keeper",
+    "difficulty": "medium",
+    "concept": "A clocksmith directs a shoal of spring-driven scavengers.",
+    "look": "Lime hood, tool belt, key baton and brass crab companions.",
+    "personality": "No, that bolt was important.",
+    "unlock": "Evolve two different weapons in one run",
+    "synergy": "Collect distant XP while the crew holds a defensive circle.",
+    "art": "art/tullo.png",
+    "stats": {
+      "maxHp": 1000,
+      "armor": 5,
+      "moveSpeed": 455,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Latchlings",
+      "range": 520,
+      "behavior": "Each permanent crab leaps to bite one foe within range of you per cycle, then returns. Prefer distinct foes. Bites splash.",
+      "shape": "bite radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 1.6,
+          "count": 2,
+          "damage": 25,
+          "area": 45
+        },
+        {
+          "level": 2,
+          "cooldown": 1.45,
+          "count": 2,
+          "damage": 30,
+          "area": 50
+        },
+        {
+          "level": 3,
+          "cooldown": 1.4,
+          "count": 3,
+          "damage": 28,
+          "area": 55
+        },
+        {
+          "level": 4,
+          "cooldown": 1.25,
+          "count": 3,
+          "damage": 32,
+          "area": 60
+        },
+        {
+          "level": 5,
+          "cooldown": 1.2,
+          "count": 4,
+          "damage": 31,
+          "area": 65
+        }
+      ],
+      "evolution": {
+        "name": "Ratchet Colony",
+        "pairedPassive": "Ability Haste",
+        "level": 6,
+        "cooldown": 1,
+        "count": 4,
+        "damage": 36,
+        "area": 75,
+        "effect": "Every second bite repeats on the same target for 18 damage after 0.2 s."
+      }
+    },
+    "innate": {
+      "name": "Beachcomber",
+      "unlockLevel": 1,
+      "cooldown": 4,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 420,
+      "duration": 0,
+      "effect": "Collect the nearest XP orb in range and heal yourself for 12 + L if found."
+    },
+    "active": {
+      "name": "Key Whistle",
+      "unlockLevel": 3,
+      "cooldown": 9,
+      "damage": 55,
+      "perLevel": 6,
+      "radius": 120,
+      "duration": 3,
+      "effect": "Place a lure within 520. Three once-per-second bursts damage enemies there. Crabs prioritize foes in the lure."
+    },
+    "ultimate": {
+      "name": "Mother Cog",
+      "unlockLevel": 6,
+      "cooldown": 50,
+      "damage": 55,
+      "perLevel": 6,
+      "radius": 210,
+      "duration": 8,
+      "effect": "Summon a giant crab at your feet. It follows the nearest enemy at speed 390, pulsing around itself once per second eight times."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Beachcomber",
+        "unlockLevel": 1,
+        "cooldown": 4,
+        "damage": 35,
+        "perLevel": 3,
+        "shape": "cone",
+        "range": 420,
+        "angle": 90,
+        "duration": 0,
+        "effect": "Collect orbs and rake enemies. Heal 12+L per orb, maximum five."
+      },
+      {
+        "key": "E",
+        "name": "Key whistle",
+        "unlockLevel": 2,
+        "cooldown": 9,
+        "damage": 55,
+        "perLevel": 6,
+        "shape": "zone",
+        "radius": 120,
+        "range": 520,
+        "duration": 3,
+        "effect": "Lure foes and focus crabs here. Blast each second."
+      },
+      {
+        "key": "F",
+        "name": "Ratchet rush",
+        "unlockLevel": 4,
+        "cooldown": 12,
+        "damage": 85,
+        "perLevel": 8,
+        "shape": "line",
+        "length": 550,
+        "width": 130,
+        "duration": 0.5,
+        "effect": "Launch all crabs downrange, striking once per crab before regrouping."
+      },
+      {
+        "key": "R",
+        "name": "Mother cog",
+        "unlockLevel": 6,
+        "cooldown": 50,
+        "damage": 55,
+        "perLevel": 6,
+        "shape": "circle",
+        "radius": 210,
+        "range": 0,
+        "duration": 8,
+        "effect": "Summon a giant crab chasing enemies at 390, pulsing each second."
+      }
+    ]
+  },
+  {
+    "id": "torven",
+    "name": "Torven",
+    "role": "Assault rifleman",
+    "difficulty": "medium",
+    "concept": "A veteran of a special forces bioterror response unit, Torven holds the quarantine line while his team evacuates survivors.",
+    "look": "Torven always wears a ballistic helmet with an NVG mount, side rails and a headset. Smoked goggles and a black balaclava hide his face. A gray wolf patch marks the shoulder of his dark olive jacket. A plate carrier with magazine pouches and a chest radio fits his broad frame. He wears tactical gloves, a thigh holster, knee pads and combat boots and carries a suppressed M4-style carbine in desert MultiCam.",
+    "personality": "Keep talking. I can find you by your voice.",
+    "unlock": "Defeat 500 enemies in one run",
+    "synergy": "Flash the crowd around a downed keeper, then call the pack to cover the revive.",
+    "art": "art/torven.png",
+    "stats": {
+      "maxHp": 1100,
+      "armor": 10,
+      "moveSpeed": 442,
+      "resource": null,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Vanguard Carbine",
+      "range": 780,
+      "behavior": "Fire full auto. Each round stops at the first foe hit.",
+      "shape": "round width",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 0.2,
+          "count": 1,
+          "damage": 7,
+          "area": 16
+        },
+        {
+          "level": 2,
+          "cooldown": 0.18,
+          "count": 1,
+          "damage": 9,
+          "area": 16
+        },
+        {
+          "level": 3,
+          "cooldown": 0.16,
+          "count": 1,
+          "damage": 11,
+          "area": 16
+        },
+        {
+          "level": 4,
+          "cooldown": 0.14,
+          "count": 1,
+          "damage": 13,
+          "area": 16
+        },
+        {
+          "level": 5,
+          "cooldown": 0.12,
+          "count": 1,
+          "damage": 15,
+          "area": 16
+        }
+      ],
+      "evolution": {
+        "name": "Hard Target",
+        "pairedPassive": "Armor",
+        "level": 6,
+        "cooldown": 0.1,
+        "count": 1,
+        "damage": 17,
+        "area": 16,
+        "effect": "Rounds pass through suppressed foes and can hit up to three enemies each."
+      }
+    },
+    "innate": {
+      "name": "Pinning Fire",
+      "unlockLevel": 1,
+      "cooldown": 0,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 110,
+      "duration": 1.5,
+      "effect": "Three carbine hits on one foe within 1 s suppress it and nearby foes, slowing them by 35%. Reset that foe’s hit count on trigger. Bosses slow by 10%."
+    },
+    "active": {
+      "name": "Fog Flash",
+      "unlockLevel": 3,
+      "cooldown": 10,
+      "damage": 65,
+      "perLevel": 6,
+      "radius": 210,
+      "duration": 2,
+      "effect": "Throw a flashbang within 780. It damages and stuns enemies in the blast."
+    },
+    "ultimate": {
+      "name": "Wolf Call",
+      "unlockLevel": 6,
+      "cooldown": 55,
+      "damage": 0,
+      "perLevel": 0,
+      "radius": 380,
+      "duration": 8,
+      "effect": "Radio a rally at your feet. Friendlies inside take 25% less damage. Each carbine hit there triggers Pinning Fire immediately."
+    },
+    "abilities": [
+      {
+        "key": "Q",
+        "name": "Pinning fire",
+        "unlockLevel": 1,
+        "cooldown": 4,
+        "damage": 20,
+        "perLevel": 2,
+        "shape": "cone",
+        "range": 520,
+        "angle": 45,
+        "duration": 1.5,
+        "effect": "Fire three volleys, slowing enemies 35% and bosses 10%."
+      },
+      {
+        "key": "E",
+        "name": "Fog flash",
+        "unlockLevel": 2,
+        "cooldown": 10,
+        "damage": 65,
+        "perLevel": 6,
+        "shape": "circle",
+        "radius": 210,
+        "range": 780,
+        "duration": 2,
+        "effect": "Throw a flashbang that damages and stuns enemies."
+      },
+      {
+        "key": "F",
+        "name": "Covering fire",
+        "unlockLevel": 4,
+        "cooldown": 14,
+        "damage": 36,
+        "perLevel": 4,
+        "shape": "line",
+        "length": 720,
+        "width": 160,
+        "duration": 3,
+        "effect": "Fire every half-second while strafing at full speed."
+      },
+      {
+        "key": "R",
+        "name": "Wolf call",
+        "unlockLevel": 6,
+        "cooldown": 55,
+        "damage": 0,
+        "perLevel": 0,
+        "shape": "zone",
+        "radius": 380,
+        "range": 0,
+        "duration": 8,
+        "effect": "Allies take 25% less damage. Carbine hits apply Pinning fire's slow."
+      }
+    ]
+  }
+]

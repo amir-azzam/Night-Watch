@@ -1,0 +1,84 @@
+{
+  "frameWidth": 320,
+  "frameHeight": 320,
+  "directional": true,
+  "rows": {
+    "walk_down": {
+      "row": 0,
+      "frames": 6,
+      "fps": 6
+    },
+    "walk_up": {
+      "row": 1,
+      "frames": 6,
+      "fps": 6
+    },
+    "walk_right": {
+      "row": 2,
+      "frames": 6,
+      "fps": 6
+    },
+    "walk_left": {
+      "row": 3,
+      "frames": 6,
+      "fps": 6
+    },
+    "attack_down": {
+      "row": 4,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_up": {
+      "row": 5,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_right": {
+      "row": 6,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_left": {
+      "row": 7,
+      "frames": 4,
+      "fps": 12
+    },
+    "hurt": {
+      "row": 8,
+      "frames": 2,
+      "fps": 10
+    },
+    "death": {
+      "row": 9,
+      "frames": 6,
+      "fps": 10
+    },
+    "idle": {
+      "row": 10,
+      "frames": 4,
+      "fps": 5
+    },
+    "windup": {
+      "row": 11,
+      "frames": 4,
+      "fps": 7
+    },
+    "charge": {
+      "row": 12,
+      "frames": 4,
+      "fps": 13
+    },
+    "stagger": {
+      "row": 13,
+      "frames": 3,
+      "fps": 7
+    },
+    "summon": {
+      "row": 14,
+      "frames": 4,
+      "fps": 7
+    }
+  },
+  "height": 813,
+  "originY": 0.556
+}

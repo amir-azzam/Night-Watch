@@ -1,0 +1,85 @@
+{
+  "sfx": {
+    "shot_rifle": [
+      "sfx/shot_rifle_1.ogg",
+      "sfx/shot_rifle_2.ogg",
+      "sfx/shot_rifle_3.ogg"
+    ],
+    "shot_cannon": [
+      "sfx/shot_cannon_1.ogg",
+      "sfx/shot_cannon_2.ogg",
+      "sfx/shot_cannon_3.ogg"
+    ],
+    "shot_bow": [
+      "sfx/shot_bow_1.ogg",
+      "sfx/shot_bow_2.ogg",
+      "sfx/shot_bow_3.ogg"
+    ],
+    "shot_magic": [
+      "sfx/shot_magic_1.ogg",
+      "sfx/shot_magic_2.ogg",
+      "sfx/shot_magic_3.ogg"
+    ],
+    "hit": [
+      "sfx/hit_1.ogg",
+      "sfx/hit_2.ogg",
+      "sfx/hit_3.ogg"
+    ],
+    "zombie_death": [
+      "sfx/zombie_death_1.ogg",
+      "sfx/zombie_death_2.ogg",
+      "sfx/zombie_death_3.ogg"
+    ],
+    "zombie_groan": [
+      "sfx/zombie_groan_1.ogg",
+      "sfx/zombie_groan_2.ogg",
+      "sfx/zombie_groan_3.ogg"
+    ],
+    "player_hurt": [
+      "sfx/player_hurt_1.ogg",
+      "sfx/player_hurt_2.ogg",
+      "sfx/player_hurt_3.ogg"
+    ],
+    "levelup": [
+      "sfx/levelup_1.ogg",
+      "sfx/levelup_2.ogg"
+    ],
+    "card_pick": [
+      "sfx/card_pick_1.ogg",
+      "sfx/card_pick_2.ogg",
+      "sfx/card_pick_3.ogg"
+    ],
+    "countdown_tick": [
+      "sfx/countdown_tick_1.ogg",
+      "sfx/countdown_tick_2.ogg"
+    ],
+    "countdown_go": [
+      "sfx/countdown_go_1.ogg",
+      "sfx/countdown_go_2.ogg"
+    ],
+    "pickup_xp": [
+      "sfx/pickup_xp_1.ogg",
+      "sfx/pickup_xp_2.ogg",
+      "sfx/pickup_xp_3.ogg"
+    ],
+    "chest_open": [
+      "sfx/chest_open_1.ogg",
+      "sfx/chest_open_2.ogg"
+    ],
+    "boss_roar": [
+      "sfx/boss_roar_1.ogg",
+      "sfx/boss_roar_2.ogg",
+      "sfx/boss_roar_3.ogg"
+    ],
+    "ui_click": [
+      "sfx/ui_click_1.ogg",
+      "sfx/ui_click_2.ogg",
+      "sfx/ui_click_3.ogg"
+    ]
+  },
+  "music": {
+    "menu": "music/menu.ogg",
+    "run": "music/run.ogg",
+    "boss": "music/boss.ogg"
+  }
+}

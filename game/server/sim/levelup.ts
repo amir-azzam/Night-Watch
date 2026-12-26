@@ -1,0 +1,108 @@
+// Pure rules for team XP and the cards offered at each pick.
+import { BOON_TABLE, EVOLVE_RARITY, LATE_LEVEL, RARITY_ODDS, cardKey } from '../../shared/data/cards';
+import { PASSIVES, PASSIVE_IDS } from '../../shared/data/passives';
+import { SHARED_WEAPON_IDS, WEAPONS } from '../../shared/data/weapons';
+import {
+  CARDS_PER_PICK, LEVEL_CAP, PASSIVE_MAX, PASSIVE_SLOTS, WEAPON_MAX, WEAPON_SLOTS, xpToNext,
+} from '../../shared/data/rules';
+import type { BoonSlot, Choice, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
+
+/** Adds XP to the team and returns how many levels it gained. Each level pays 10 gold. */
+export function gainXp(team: Team, amount: number): number {
+  let gained = 0;
+  team.xp += amount;
+  // A little slack, so fractions of an orb that add up to a level count as one.
+  while (team.level < LEVEL_CAP && team.xp >= xpToNext(team.level) - 1e-6) {
+    team.xp = Math.max(0, team.xp - xpToNext(team.level));
+    team.level++;
+    team.gold += 10;
+    gained++;
+  }
+  return gained;
+}
+
+export interface Build {
+  weapons: readonly WeaponSlot[];
+  passives: readonly PassiveSlot[];
+  boons?: readonly BoonSlot[];
+  level?: number; // team level
+  boss?: boolean; // the boss is out
+}
+
+export const canEvolve = (w: WeaponSlot, passives: readonly PassiveSlot[]) =>
+  !w.evolved && w.level >= WEAPON_MAX && !!WEAPONS[w.id].evolution && passives.some((p) => p.id === WEAPONS[w.id].paired);
+
+interface Card { choice: Choice; rarity: Rarity; scaling: boolean }
+
+/** Every card this build could be offered right now. */
+function candidates(build: Build): Card[] {
+  const out: Card[] = [];
+  const add = (choice: Choice, rarity: Rarity, scaling = false) => out.push({ choice, rarity, scaling });
+  for (const w of build.weapons) {
+    if (!w.evolved && w.level < WEAPON_MAX) add({ t: 'weapon', id: w.id, level: w.level + 1 }, WEAPONS[w.id].rarity);
+  }
+  if (build.weapons.length < WEAPON_SLOTS) {
+    for (const id of SHARED_WEAPON_IDS) {
+      if (!build.weapons.some((w) => w.id === id)) add({ t: 'weapon', id, level: 1 }, WEAPONS[id].rarity);
+    }
+  }
+  for (const p of build.passives) {
+    if (p.stacks < PASSIVE_MAX) add({ t: 'passive', id: p.id, stacks: p.stacks + 1 }, PASSIVES[p.id].rarity);
+  }
+  if (build.passives.length < PASSIVE_SLOTS) {
+    for (const id of PASSIVE_IDS) {
+      if (!build.passives.some((p) => p.id === id)) add({ t: 'passive', id, stacks: 1 }, PASSIVES[id].rarity);
+    }
+  }
+  for (const [id, def] of Object.entries(BOON_TABLE)) {
+    const held = build.boons?.find((b) => b.id === id)?.stacks ?? 0;
+    if (held >= def.max) continue;
+    add({ t: 'boon', id, stacks: held + 1 }, def.rarity, def.scaling === true);
+  }
+  return out;
+}
+
+/** Rolls a rarity, then draws evenly inside it, and removes the card from the list. */
+function draw(cards: Card[], odds: Record<Rarity, number>, rng: () => number): Card | undefined {
+  const tiers = [...new Set(cards.map((c) => c.rarity))].filter((r) => odds[r] > 0);
+  let left = rng() * tiers.reduce((sum, r) => sum + odds[r], 0);
+  const tier = tiers.find((r) => (left -= odds[r]) <= 0) ?? tiers.at(-1);
+  if (!tier) return undefined;
+  const inTier = cards.filter((c) => c.rarity === tier);
+  const card = inTier[Math.floor(rng() * inTier.length)];
+  cards.splice(cards.indexOf(card), 1);
+  return card;
+}
+
+/**
+ * The cards for one pick. Never two of the same, and nothing shown in `recent` level ups.
+ * Fallback cards stay out until the other cards cannot fill the offer. The draft at boss
+ * arrival puts a broken card first.
+ */
+export function rollChoices(
+  build: Build, source: PickSource, rng: () => number, recent: readonly (readonly string[])[] = [], count = CARDS_PER_PICK,
+): Choice[] {
+  const shown = new Set(recent.flat());
+  const odds = RARITY_ODDS[build.boss || (build.level ?? 1) >= LATE_LEVEL ? 'late' : 'early'];
+  const out: Choice[] = [];
+  const open = (c: Card) => !shown.has(cardKey(c.choice)) && !out.some((o) => cardKey(o) === cardKey(c.choice));
+  const take = (cards: Card[], upTo = count) => {
+    const pool = cards.filter(open);
+    while (out.length < upTo) {
+      const card = draw(pool, odds, rng);
+      if (!card) return;
+      out.push(card.choice);
+    }
+  };
+
+  const all = candidates(build);
+  if (source === 'boss') take(all.filter((c) => c.rarity === 'broken'), 1);
+  // Only an Access card offers evolutions, and an eligible one comes first.
+  if (source === 'card') {
+    take(build.weapons.filter((w) => canEvolve(w, build.passives))
+      .map((w) => ({ choice: { t: 'evolve', id: w.id } as Choice, rarity: EVOLVE_RARITY, scaling: false })));
+  }
+  take(all.filter((c) => !c.scaling));
+  take(all.filter((c) => c.scaling));
+  return out;
+}

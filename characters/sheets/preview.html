@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Hero animations</title>
+<style>body{background:#141b25;color:white;font:16px system-ui;margin:32px}section{display:flex;gap:10px}figure{margin:0;text-align:center;background:#243040;border-radius:10px;padding-bottom:12px}canvas{display:block;image-rendering:pixelated}h2,figcaption{text-transform:capitalize}</style>
+<h1>Hero animations · 2×</h1>
+<script>
+for(const hero of ['pella','sivra','brontel','torven']){
+ const title=document.createElement('h2'),row=document.createElement('section'),atlas=new Image();
+ title.textContent=hero;document.body.append(title,row);
+ const contexts=['idle','walk','attack','hurt','downed'].map(clip=>{
+ const box=document.createElement('figure'),canvas=document.createElement('canvas'),label=document.createElement('figcaption');
+ canvas.width=canvas.height=256;label.textContent=clip;
+ box.append(canvas,label);row.append(box);
+ const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;return ctx;
+ });
+ atlas.onload=()=>{function draw(time){
+ contexts.forEach((ctx,i)=>{
+ const frame=Math.floor(time*[6,10,14,10,3][i]/1000)%[4,6,4,2,2][i];
+ ctx.clearRect(0,0,256,256);ctx.drawImage(atlas,frame*128,i*128,128,128,0,0,256,256);
+ });requestAnimationFrame(draw)}requestAnimationFrame(draw)};
+ atlas.src=hero+'.png';
+}
+</script>

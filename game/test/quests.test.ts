@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import { spawnEnemy } from '../server/sim/enemies';
+import { ROLE } from '../server/sim/enemyPool';
+import { CRATE, DOMINATION, DROPS, markCrate, startQuest } from '../server/sim/quests';
+import { damagePlayer } from '../server/sim/players';
+import type { QuestKind } from '../shared/types';
+import type { World } from '../server/sim/world';
+import { arena, DT, run } from './helpers';
+
+const dropOf = (kind: QuestKind) => DROPS.find((d) => d.kind === kind)!;
+
+function opened(kind: QuestKind, heroes: Parameters<typeof arena>[0] = ['pella', 'sivra'], runSeconds = 900) {
+  const world = arena(heroes, { runSeconds });
+  for (const p of world.players) p.weapons = [];
+  markCrate(world, dropOf(kind));
+  startQuest(world);
+  return world;
+}
+
+function play(world: World, seconds: number) {
+  for (let t = 0; t < seconds - 1e-9; t += DT) {
+    for (const p of world.players) p.invulnUntil = Infinity;
+    world.step(DT);
+  }
+}
+
+const put = (world: World, n: number, at: { x: number; y: number }) => {
+  world.players[n].x = at.x;
+  world.players[n].y = at.y;
+};
+
+describe('crates', () => {
+  it('marks the first crate before 1:30, or 0:30 in a test run', () => {
+    for (const [runSeconds, drop] of [[900, 90], [300, 30]] as const) {
+      const world = arena(['pella'], { runSeconds });
+      world.spawning = true;
+      world.players[0].weapons = [];
+      world.time = drop - CRATE.warn - 1;
+      play(world, 0.5);
+      expect(world.quest).toBeNull();
+      play(world, CRATE.warn + 1);
+      expect(world.quest?.kind).toBe('domination');
+      play(world, 1);
+      expect(world.quest?.phase).toBe('waiting');
+    }
+  });
+
+  it('opens when a hero holds interact beside it for a second', () => {
+    const world = arena();
+    markCrate(world, dropOf('domination'));
+    play(world, CRATE.warn + 0.1);
+    put(world, 0, { x: world.quest!.x + 50, y: world.quest!.y });
+    const hold = { mx: 0, my: 0, ax: 0, ay: 0, am: 'auto' as const, k: 0, u: true };
+    world.setInput(1, hold);
+    play(world, 0.5);
+    world.setInput(1, { ...hold, u: false });
+    play(world, 0.1);
+    expect(world.quest!.hold).toBe(0);
+    world.setInput(1, hold);
+    play(world, 1.1);
+    expect(world.quest!.phase).toBe('active');
+    expect(world.questStats.started).toBe(1);
+  });
+
+  it('goes away when nobody opens it', () => {
+    const world = arena();
+    markCrate(world, dropOf('hunt'));
+    play(world, CRATE.warn + CRATE.wait + 0.5);
+    expect(world.quest).toBeNull();
+    expect(world.questStats).toMatchObject({ started: 0, succeeded: 0, failed: 0 });
+  });
+});
+
+describe('domination', () => {
+  it('captures each zone in ten seconds, paused by zombies and lost when left', () => {
+    const world = opened('domination');
+    const q = world.quest!;
+    expect(q.zones).toHaveLength(2);
+    const gold = world.team.gold;
+    put(world, 0, q.zones[0]);
+    put(world, 1, { x: q.zones[0].x + 2000, y: q.zones[0].y });
+    play(world, 4);
+    expect(q.zones[0].progress).toBeCloseTo(4, 1);
+
+    const i = spawnEnemy(world, 'shambler', q.zones[0].x + 60, q.zones[0].y);
+    world.enemies.stunUntil[i] = 1e9;
+    play(world, 2);
+    expect(q.zones[0].progress).toBeCloseTo(4, 1);
+    world.enemies.release(i);
+
+    put(world, 0, { x: q.zones[0].x + 1000, y: q.zones[0].y });
+    play(world, 1);
+    expect(q.zones[0].progress).toBeCloseTo(3, 1);
+
+    for (const z of q.zones) {
+      put(world, 0, z);
+      play(world, DOMINATION.seconds + 0.2);
+    }
+    expect(world.quest).toBeNull();
+    expect(world.questStats.succeeded).toBe(1);
+    expect(world.team.gold).toBe(gold + 50);
+  });
+
+  it('asks for three zones of a bigger team', () => {
+    expect(opened('domination', ['pella', 'sivra', 'brontel']).quest!.zones).toHaveLength(3);
+  });
+
+  it('fails on time', () => {
+    const world = opened('domination', ['pella'], 300);
+    expect(world.quest!.left).toBeCloseTo(75 * 0.5);
+    put(world, 0, { x: 100, y: 100 });
+    play(world, 75 * 0.5 + 0.2);
+    expect(world.quest).toBeNull();
+    expect(world.questStats.failed).toBe(1);
+  });
+});
+
+describe('capture the flag', () => {
+  it('slows the carrier, sends runners after them and pays a card at the base', () => {
+    const world = opened('flag');
+    const q = world.quest!;
+    const [a] = world.players;
+    put(world, 1, { x: 100, y: 100 });
+    put(world, 0, q.flag!);
+    play(world, 0.1);
+    expect(q.carrier).toBe(a.id);
+    expect(q.summons).toHaveLength(4);
+    for (const [i] of q.summons) expect(world.enemies.chase[i]).toBe(a.id);
+
+    const x = a.x;
+    world.setInput(a.id, { mx: 1, my: 0, ax: 0, ay: 0, am: 'auto' as const, k: 0, u: false });
+    play(world, 1);
+    expect(a.x - x).toBeCloseTo(a.stats.moveSpeed * 0.85, -1);
+
+    world.setInput(a.id, { mx: 0, my: 0, ax: 0, ay: 0, am: 'auto' as const, k: 0, u: false });
+    put(world, 0, q.base!);
+    play(world, 0.1);
+    expect(world.quest).toBeNull();
+    expect(world.questStats.succeeded).toBe(1);
+    expect(world.state).toMatchObject({ kind: 'levelup', source: 'card' });
+  });
+
+  it('drops with a downed carrier and fails if nobody picks it up', () => {
+    const world = opened('flag');
+    const q = world.quest!;
+    put(world, 1, { x: 100, y: 100 });
+    put(world, 0, q.flag!);
+    run(world, 0.1);
+    damagePlayer(world, world.players[0], 1e9);
+    run(world, 0.1);
+    expect(q.carrier).toBe(0);
+    expect(q.flag!.dropLeft).toBeGreaterThan(11);
+    for (let t = 0; t < 13; t += DT) {
+      world.players[1].invulnUntil = Infinity;
+      world.step(DT);
+    }
+    expect(world.quest).toBeNull();
+    expect(world.questStats.failed).toBe(1);
+  });
+});
+
+describe('defend', () => {
+  it('has a generator only its own shamblers can break', () => {
+    const world = opened('defend');
+    const q = world.quest!;
+    const g = q.generator!;
+    expect(g.hp).toBe(2000);
+    for (const p of world.players) p.x = p.y = 100;
+    const stray = spawnEnemy(world, 'shambler', g.x + 40, g.y);
+    play(world, 0.5);
+    expect(g.hp).toBe(2000);
+    world.enemies.release(stray);
+    expect(q.summons).toHaveLength(6);
+    expect(world.enemies.role[q.summons[0][0]]).toBe(ROLE.summon | ROLE.siege);
+    play(world, 45);
+    expect(world.quest).toBeNull();
+    expect(world.questStats.failed).toBe(1);
+  });
+
+  it('succeeds when the generator outlasts the clock', () => {
+    const world = opened('defend');
+    const q = world.quest!;
+    q.left = 0.5;
+    play(world, 1);
+    expect(world.questStats.succeeded).toBe(1);
+    expect(world.players[0].shield).toBeGreaterThanOrEqual(300);
+    expect(q.summons.every(([i]) => !world.enemies.alive[i])).toBe(true);
+  });
+});
+
+describe('hunt', () => {
+  it('marks one brute with its own health and pays when it dies', async () => {
+    const { hurtEnemy } = await import('../server/sim/enemies');
+    const world = opened('hunt');
+    const { i } = world.quest!.hunt!;
+    expect(world.enemies.maxHp[i]).toBe(2400 * 2);
+    const cards = () => world.pickups.filter((p) => p.kind === 3).length;
+    hurtEnemy(world, i, 1e9, world.players[0]);
+    play(world, 0.1);
+    expect(cards()).toBe(0);
+    expect(world.questStats.succeeded).toBe(1);
+  });
+});

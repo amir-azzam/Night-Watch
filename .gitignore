@@ -1,0 +1,6 @@
+node_modules/
+game/dist/
+game/data/
+*.log
+.DS_Store
+__pycache__/

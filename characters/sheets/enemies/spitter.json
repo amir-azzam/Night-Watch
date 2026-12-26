@@ -1,0 +1,36 @@
+{
+  "frameWidth": 96,
+  "frameHeight": 96,
+  "animations": {
+    "walk": {
+      "row": 0,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "attack": {
+      "row": 1,
+      "frames": 4,
+      "fps": 12,
+      "loop": false
+    },
+    "hurt": {
+      "row": 2,
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    "death": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "spit": {
+      "row": 4,
+      "frames": 4,
+      "fps": 9,
+      "loop": false
+    }
+  }
+}

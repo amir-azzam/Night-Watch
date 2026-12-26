@@ -1,0 +1,34 @@
+{
+  "frameWidth": 160,
+  "frameHeight": 160,
+  "height": 318,
+  "originY": 0.62,
+  "facing": "flip",
+  "rows": {
+    "walk": {
+      "row": 0,
+      "frames": 6,
+      "fps": 7
+    },
+    "attack": {
+      "row": 1,
+      "frames": 4,
+      "fps": 12
+    },
+    "hurt": {
+      "row": 2,
+      "frames": 2,
+      "fps": 10
+    },
+    "death": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10
+    },
+    "slam": {
+      "row": 4,
+      "frames": 5,
+      "fps": 9
+    }
+  }
+}

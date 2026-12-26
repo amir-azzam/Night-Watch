@@ -1,0 +1,64 @@
+{
+  "frameWidth": 96,
+  "frameHeight": 96,
+  "directional": true,
+  "rows": {
+    "walk_down": {
+      "row": 0,
+      "frames": 6,
+      "fps": 8
+    },
+    "walk_up": {
+      "row": 1,
+      "frames": 6,
+      "fps": 8
+    },
+    "walk_right": {
+      "row": 2,
+      "frames": 6,
+      "fps": 8
+    },
+    "walk_left": {
+      "row": 3,
+      "frames": 6,
+      "fps": 8
+    },
+    "attack_down": {
+      "row": 4,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_up": {
+      "row": 5,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_right": {
+      "row": 6,
+      "frames": 4,
+      "fps": 12
+    },
+    "attack_left": {
+      "row": 7,
+      "frames": 4,
+      "fps": 12
+    },
+    "hurt": {
+      "row": 8,
+      "frames": 2,
+      "fps": 10
+    },
+    "death": {
+      "row": 9,
+      "frames": 6,
+      "fps": 10
+    },
+    "spit": {
+      "row": 10,
+      "frames": 4,
+      "fps": 9
+    }
+  },
+  "height": 161,
+  "originY": 0.557
+}

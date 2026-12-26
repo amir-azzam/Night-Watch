@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero motion study · A</title>
+<style>
+body{margin:24px auto;width:max-content;background:#141c24;color:#edf2eb;font:15px system-ui}h1{font-size:22px}table{border-spacing:3px}th{position:sticky;top:0;background:#141c24;padding:12px;text-transform:capitalize}td{background:#2b3945}td:first-child{padding:12px;background:#1d2832;color:#bcd0dc;text-transform:capitalize}div{width:128px;height:128px}button{float:right;color:inherit;background:#304451;border:0;padding:8px 16px;cursor:pointer}
+</style>
+<button>Pause</button><h1>Hero motion study · A</h1>
+<table><thead><tr><th>Motion</th></tr></thead><tbody></tbody></table>
+<script>
+const names=['pella','sivra','brontel','torven','ombru']
+const motions={"idle_down": {"row": 0, "frames": 4, "fps": 6}, "idle_up": {"row": 1, "frames": 4, "fps": 6}, "idle_right": {"row": 2, "frames": 4, "fps": 6}, "idle_left": {"row": 3, "frames": 4, "fps": 6}, "walk_down": {"row": 4, "frames": 6, "fps": 10}, "walk_up": {"row": 5, "frames": 6, "fps": 10}, "walk_right": {"row": 6, "frames": 6, "fps": 10}, "walk_left": {"row": 7, "frames": 6, "fps": 10}, "attack_down": {"row": 8, "frames": 4, "fps": 14}, "attack_up": {"row": 9, "frames": 4, "fps": 14}, "attack_right": {"row": 10, "frames": 4, "fps": 14}, "attack_left": {"row": 11, "frames": 4, "fps": 14}, "hurt": {"row": 12, "frames": 2, "fps": 10}, "downed": {"row": 13, "frames": 2, "fps": 3}}
+const tracks=[]
+for(const name of names){
+ const th=document.createElement('th')
+ th.textContent=name
+ document.querySelector('tr').append(th)
+}
+for(const [label,{row,frames,fps}] of Object.entries(motions)){
+ const tr=document.querySelector('tbody').insertRow()
+ tr.insertCell().textContent=label.replace('_',' ')
+ for(const name of names){
+  const sprite=document.createElement('div')
+  tr.insertCell().append(sprite)
+  sprite.style.backgroundImage='url('+name+'.png)'
+  tracks.push(t=>sprite.style.backgroundPosition=(-128*(Math.floor(t*fps/1000)%frames))+'px '+(-128*row)+'px')
+ }
+}
+let playing=true,time=0,last=performance.now()
+const button=document.querySelector('button')
+button.onclick=()=>{playing=!playing;button.textContent=playing?'Pause':'Play'}
+function render(now){
+ if(playing){time+=now-last;for(const draw of tracks)draw(time)}
+ last=now
+ requestAnimationFrame(render)
+}
+render(last)
+</script></html>

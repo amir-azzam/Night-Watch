@@ -1,0 +1,719 @@
+// What each hero's Q, E, F and R do. Cooldown, damage, size and unlock level come from
+// characters/heroes.json through HEROES. Numbers that file only states in an effect text are here.
+import { abilityBar, slotBit } from '../../shared/data/abilityBar';
+import type { AbilityData } from '../../shared/data/heroes';
+import { MAP_SIZE } from '../../shared/data/map';
+import { WEAPONS } from '../../shared/data/weapons';
+import type { HeroId } from '../../shared/types';
+import { addTelegraph, addZone, later, type Zone } from './effects';
+import {
+  defOf, forEachInCircle, forEachInCone, forEachInLane, hurtEnemy, isOrdinary, nearestEnemies,
+  pushEnemy, slide, slowEnemy, stunEnemy,
+} from './enemies';
+import { collide, dist2, slideMove } from './geometry';
+import { openCell, cellX, cellY } from './nav';
+import { grabPickups, orbWithin } from './pickups';
+import {
+  addShield, has, heal, isAlive, refreshStats, trigger, PAST_SECONDS, type Player,
+} from './players';
+import { cooldownFor } from './stats';
+import { dropMine } from './weapons';
+import type { World } from './world';
+
+/** One cast, already aimed and sized. */
+interface Cast {
+  world: World;
+  p: Player;
+  a: AbilityData;
+  power: number; // damage + perLevel × team level
+  level: number;
+  dir: number; // where the hero is casting, radians
+  x: number; y: number; // centre of a circle or zone, otherwise the hero
+  radius: number;
+  range: number; // reach of a cone
+  length: number;
+  width: number;
+  arc: number; // radians
+  duration: number;
+}
+
+/** Returns false when there is nothing to do, so the cooldown is kept. */
+type CastFn = (c: Cast) => boolean;
+
+const TAU = Math.PI * 2;
+const DASH_BODY = 30;
+
+// ---------------------------------------------------------------- shared pieces
+
+const alliesIn = (world: World, x: number, y: number, r: number) =>
+  world.players.filter((o) => isAlive(o) && dist2(x, y, o.x, o.y) <= r * r);
+
+/** Damage everything in a circle once. Returns how many it hit. */
+function strike(c: Cast, x: number, y: number, r: number, damage: number, stun = 0, push = 0): number {
+  let hits = 0;
+  forEachInCircle(c.world, x, y, r, (i) => {
+    hits++;
+    if (stun) stunEnemy(c.world, i, stun);
+    if (push) pushEnemy(c.world, i, x, y, push);
+    hurtEnemy(c.world, i, damage, c.p);
+  });
+  return hits;
+}
+
+const boom = (c: Cast, x: number, y: number, r: number) => c.world.fx.push({ k: 'boom', x, y, r, o: c.p.id });
+
+function lane(c: Cast, x: number, y: number, a: number, len: number, width: number, damage: number, each?: (i: number) => void) {
+  c.world.fx.push({ k: 'beam', x, y, a, len, w: width, o: c.p.id });
+  forEachInLane(c.world, x, y, a, len, width, (i) => {
+    each?.(i);
+    hurtEnemy(c.world, i, damage, c.p);
+  });
+}
+
+/** Runs `fn` after a delay, unless the hero has gone down by then. */
+const after = (c: Cast, seconds: number, fn: () => void) => later(c.world, seconds, () => { if (isAlive(c.p)) fn(); });
+
+/** The mark a player's own delayed strike leaves on the ground. */
+const warn = (c: Cast, t: number, shape: { x: number; y: number; r: number; len?: number; a?: number }) =>
+  addTelegraph(c.world, { ...shape, t, owner: c.p.id });
+
+/** A zone that acts at time zero and then every `every` seconds, stopping before it expires. */
+function field(
+  c: Cast, kind: Parameters<typeof addZone>[1], init: Omit<Zone, 'id' | 'kind' | 'next' | 'tick' | 'ttl' | 'every' | 'owner'>,
+  every: number, pulse?: (z: Zone) => void, seconds = c.duration,
+): Zone {
+  let left = Math.ceil(seconds / every - 1e-6);
+  const z = addZone(c.world, kind, {
+    owner: c.p.id, ...init, ttl: seconds, every,
+    tick: (zone) => { if (left-- > 0) pulse?.(zone); },
+  });
+  z.next = 0;
+  return z;
+}
+
+interface DashSpec { dir: number; length: number; width: number; seconds: number; damage: number; carry?: boolean; knock?: { x: number; y: number } }
+
+function startDash(c: Cast, d: DashSpec) {
+  const { p } = c;
+  p.dash = {
+    path: [{ x: p.x + Math.cos(d.dir) * d.length, y: p.y + Math.sin(d.dir) * d.length }],
+    legSeconds: d.seconds, left: d.seconds, halfWidth: d.width / 2, damage: d.damage, hit: new Set(),
+    carry: d.carry, knock: d.knock ? { ...d.knock, by: 150 } : undefined,
+  };
+}
+
+/** Moves a dashing hero along the path, striking what the body passes. */
+function updateDash(world: World, p: Player, dt: number) {
+  const dash = p.dash!;
+  const goal = dash.path[0];
+  const share = Math.min(1, dt / dash.left);
+  const fromX = p.x, fromY = p.y;
+  slideMove(world.map, p.x, p.y, (goal.x - p.x) * share, (goal.y - p.y) * share, DASH_BODY, p);
+  const dx = p.x - fromX, dy = p.y - fromY;
+  const moved = Math.hypot(dx, dy);
+  const a = Math.atan2(dy, dx);
+  if (dash.damage > 0 || dash.carry) {
+    forEachInLane(world, fromX, fromY, a, moved, dash.halfWidth * 2, (i) => {
+      if (dash.carry && isOrdinary(world, i)) slide(world, i, dx, dy);
+      const id = world.enemies.id[i];
+      if (dash.hit.has(id) || dash.damage <= 0) return;
+      dash.hit.add(id);
+      if (dash.knock && isOrdinary(world, i)) slide(world, i, dash.knock.x * dash.knock.by, dash.knock.y * dash.knock.by);
+      hurtEnemy(world, i, dash.damage, p);
+    });
+  }
+  // Floodgate knocks thrown spit out of the air.
+  if (dash.carry) {
+    world.telegraphs = world.telegraphs.filter((t) => !(t.shot && !t.owner && dist2(t.x, t.y, p.x, p.y) <= (dash.halfWidth + t.r) ** 2));
+  }
+  // Rolling across his own coals gives Ombru the vent back.
+  if (p.hero === 'ombru' && !dash.dodge && world.zones.some((z) => z.coals && z.owner === p.id && dist2(p.x, p.y, z.x, z.y) <= z.r * z.r)) p.cd[0] = 0;
+  dash.left -= dt;
+  if (dash.left > 1e-9) return;
+  dash.path.shift();
+  if (!dash.path.length) { p.dash = null; return; }
+  dash.left = dash.legSeconds;
+  dash.hit.clear();
+}
+
+/** The nearest spot to a point that a hero can stand on. */
+function standable(world: World, x: number, y: number) {
+  const cell = openCell(world.map, x, y);
+  const out = { x, y };
+  if (collide(world.map, x, y, DASH_BODY, out)) return { x: cellX(cell), y: cellY(cell) };
+  return out;
+}
+
+const crabs = (p: Player) => p.weapons.find((w) => WEAPONS[w.id].kind === 'crab')?.minions ?? [];
+
+// ---------------------------------------------------------------- the ten kits
+
+const pella: CastFn[] = [
+  // Loose powder: a second blast when four are caught.
+  (c) => {
+    boom(c, c.x, c.y, c.radius);
+    if (strike(c, c.x, c.y, c.radius, c.power) >= 4) {
+      after(c, 0.15, () => { boom(c, c.x, c.y, c.radius); strike(c, c.x, c.y, c.radius, c.power); });
+    }
+    return true;
+  },
+  // Backstep bangers: a mine every 60 units back along the trail.
+  (c) => {
+    const { world, p } = c;
+    const path = [{ x: p.x, y: p.y }, ...[...p.trail].reverse()];
+    let seg = 0, walked = 0;
+    for (let k = 1; k <= 6; k++) {
+      const want = (k * c.length) / 6;
+      while (seg < path.length - 1) {
+        const len = Math.hypot(path[seg + 1].x - path[seg].x, path[seg + 1].y - path[seg].y);
+        if (walked + len >= want) break;
+        walked += len;
+        seg++;
+      }
+      const from = path[seg], to = path[seg + 1];
+      let at: { x: number; y: number };
+      if (to) {
+        const t = (want - walked) / (Math.hypot(to.x - from.x, to.y - from.y) || 1);
+        at = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      } else {
+        // Not walked far enough yet: carry on straight behind.
+        at = { x: from.x - p.faceX * (want - walked), y: from.y - p.faceY * (want - walked) };
+      }
+      dropMine(world, p, at.x, at.y, c.power, 105 * p.stats.area, c.duration);
+    }
+    return true;
+  },
+  // Signal kick: blast backward, throwing what it passes toward the aim.
+  (c) => {
+    boom(c, c.p.x, c.p.y, c.width / 2);
+    startDash(c, {
+      dir: c.dir + Math.PI, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power,
+      knock: { x: Math.cos(c.dir), y: Math.sin(c.dir) },
+    });
+    return true;
+  },
+  // Red sky order: three hits, one second apart.
+  (c) => {
+    warn(c, 2, { x: c.x, y: c.y, r: c.radius });
+    const hit = () => { boom(c, c.x, c.y, c.radius); strike(c, c.x, c.y, c.radius, c.power); };
+    hit();
+    later(c.world, 1, hit);
+    later(c.world, 2, hit);
+    return true;
+  },
+];
+
+const sivra: CastFn[] = [
+  // Soft landing: the ally with the least health. Double beside an XP orb.
+  (c) => {
+    const { world, p } = c;
+    let patient: Player | null = null;
+    for (const o of alliesIn(world, p.x, p.y, c.a.range)) {
+      if (o.hp < o.stats.maxHp && (!patient || o.hp / o.stats.maxHp < patient.hp / patient.stats.maxHp)) patient = o;
+    }
+    if (!patient) return false;
+    const amount = (48 + 4 * c.level) * (orbWithin(world, patient.x, patient.y, 120) ? 2 : 1);
+    heal(world, patient, amount);
+    c.x = patient.x;
+    c.y = patient.y;
+    if (patient !== p) world.fx.push({ k: 'chain', pts: [Math.round(p.x), Math.round(p.y), Math.round(patient.x), Math.round(patient.y)], o: p.id });
+    return true;
+  },
+  // Kelp nursery.
+  (c) => {
+    field(c, 'garden', { x: c.x, y: c.y, r: c.radius }, 1, (z) => {
+      strike(c, z.x, z.y, z.r, c.power);
+      for (const o of alliesIn(c.world, z.x, z.y, z.r)) heal(c.world, o, 30 + 3 * c.level);
+    });
+    return true;
+  },
+  // Tangle net: root, and reel the loot in.
+  (c) => {
+    const { world, p } = c;
+    forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => {
+      stunEnemy(world, i, c.duration);
+      hurtEnemy(world, i, c.power, p);
+    });
+    grabPickups(world, p, (x, y) => {
+      const off = Math.atan2(y - p.y, x - p.x) - c.dir;
+      return dist2(p.x, p.y, x, y) <= c.range ** 2 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= c.arc / 2;
+    }, false);
+    return true;
+  },
+  // Bloom watch.
+  (c) => {
+    const { world, p } = c;
+    boom(c, p.x, p.y, c.radius);
+    strike(c, p.x, p.y, c.radius, c.power);
+    for (const o of alliesIn(world, p.x, p.y, c.radius)) {
+      heal(world, o, 180 + 15 * c.level);
+      o.hasteBonus = 25;
+      o.hasteUntil = world.time + c.duration;
+      refreshStats(o);
+    }
+    return true;
+  },
+];
+
+const brontel: CastFn[] = [
+  // Dry pocket: a shield that gives back what it soaks.
+  (c) => {
+    addShield(c.world, c.p, 55 + 5 * c.level + c.p.stats.armor, c.duration);
+    c.p.reflectUntil = c.world.time + c.duration;
+    c.world.fx.push({ k: 'ring', x: c.p.x, y: c.p.y, r: 130, o: c.p.id });
+    return true;
+  },
+  // Gate crew.
+  (c) => {
+    const { world, p } = c;
+    boom(c, p.x, p.y, c.radius);
+    strike(c, p.x, p.y, c.radius, c.power);
+    for (const o of alliesIn(world, p.x, p.y, c.radius)) addShield(world, o, 90 + 8 * c.level + 2 * p.stats.armor, c.duration);
+    return true;
+  },
+  // Floodgate.
+  (c) => {
+    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power, carry: true });
+    return true;
+  },
+  // Hold the lock: slam, taunt and shelter.
+  (c) => {
+    boom(c, c.x, c.y, c.radius);
+    strike(c, c.x, c.y, c.radius, c.power);
+    addZone(c.world, 'lock', {
+      owner: c.p.id, x: c.x, y: c.y, r: c.radius, ttl: c.duration, every: 0, dr: 0.4, taunt: c.p.id, tick: () => {},
+    });
+    return true;
+  },
+];
+
+const ombru: CastFn[] = [
+  // Stoked clay.
+  (c) => {
+    const { world, p } = c;
+    boom(c, p.x, p.y, c.radius);
+    if (strike(c, p.x, p.y, c.radius, c.power) >= 5) heal(world, p, p.stats.maxHp * 0.02);
+    return true;
+  },
+  // Firebox roll.
+  (c) => {
+    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power + c.p.stats.maxHp * 0.08 });
+    return true;
+  },
+  // Coal bed.
+  (c) => {
+    field(c, 'coal', { x: c.x, y: c.y, r: c.radius, coals: true }, 1, (z) => strike(c, z.x, z.y, z.r, c.power));
+    return true;
+  },
+  // Long firing: six pulses that walk with him.
+  (c) => {
+    const { p } = c;
+    for (let k = 0; k < Math.ceil(c.duration); k++) {
+      const pulse = () => {
+        c.world.fx.push({ k: 'ring', x: p.x, y: p.y, r: c.radius, o: p.id });
+        strike(c, p.x, p.y, c.radius, c.power + p.stats.maxHp * 0.02, 0, -45);
+      };
+      if (k === 0) pulse();
+      else after(c, k, pulse);
+    }
+    return true;
+  },
+];
+
+const kestil: CastFn[] = [
+  // Running stitch: a slash, a full spin after 750 units of running.
+  (c) => {
+    const { world, p } = c;
+    const spin = p.travel >= 750;
+    if (spin) p.travel = 0;
+    const arc = spin ? TAU : c.arc;
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc, o: p.id });
+    forEachInCone(world, p.x, p.y, c.dir, c.range, arc, (i) => hurtEnemy(world, i, c.power, p));
+    return true;
+  },
+  // Slip seam: dash unharmed and leave a fast lane behind.
+  (c) => {
+    const { world, p } = c;
+    p.dashFrom = { x: p.x, y: p.y, until: world.time + 3 };
+    p.invulnUntil = Math.max(p.invulnUntil, world.time + c.a.duration);
+    addZone(world, 'seam', {
+      owner: p.id, x: p.x, y: p.y, r: c.width / 2, a: c.dir, len: c.length, ttl: 3 * p.stats.duration, every: 0, speed: true, tick: () => {},
+    });
+    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power });
+    return true;
+  },
+  // Unpick: back to where the last dash started.
+  (c) => {
+    const { world, p } = c;
+    const from = p.dashFrom;
+    if (!from || world.time > from.until) return false;
+    const a = Math.atan2(from.y - p.y, from.x - p.x);
+    const len = Math.min(c.length, Math.hypot(from.x - p.x, from.y - p.y));
+    lane(c, p.x, p.y, a, len, c.width, c.power);
+    c.dir = a;
+    p.x = from.x;
+    p.y = from.y;
+    p.trail = [];
+    p.dashFrom = null;
+    return true;
+  },
+  // Sail pattern: five crossings of the circle, then home.
+  (c) => {
+    const { p } = c;
+    const home = { x: p.x, y: p.y };
+    const path = Array.from({ length: 5 }, (_, k) => {
+      const a = c.dir + ((k * 4 + 2) * Math.PI) / 5;
+      return { x: home.x + Math.cos(a) * c.radius, y: home.y + Math.sin(a) * c.radius };
+    });
+    path.push(home);
+    const leg = c.duration / path.length;
+    p.dash = { path, legSeconds: leg, left: leg, halfWidth: 0, damage: 0, hit: new Set() };
+    p.invulnUntil = Math.max(p.invulnUntil, c.world.time + c.duration);
+    for (let k = 0; k < 5; k++) {
+      const cross = () => {
+        c.world.fx.push({ k: 'ring', x: home.x, y: home.y, r: c.radius, o: p.id });
+        strike(c, home.x, home.y, c.radius, c.power);
+      };
+      if (k === 0) cross();
+      else after(c, k * leg, cross);
+    }
+    return true;
+  },
+];
+
+const dorrum: CastFn[] = [
+  // Hard berth: what hits a wall is stunned and takes it again, with its neighbours.
+  (c) => {
+    const { world, p } = c;
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+    const walls: { x: number; y: number; i: number }[] = [];
+    forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => {
+      const stopped = pushEnemy(world, i, p.x, p.y, 260);
+      hurtEnemy(world, i, c.power, p);
+      if (stopped && world.enemies.alive[i]) walls.push({ x: world.enemies.x[i], y: world.enemies.y[i], i });
+    });
+    for (const wall of walls) {
+      boom(c, wall.x, wall.y, 90);
+      stunEnemy(world, wall.i, c.duration);
+      strike(c, wall.x, wall.y, 90, c.power);
+    }
+    return true;
+  },
+  // Deck sweep.
+  (c) => {
+    boom(c, c.p.x, c.p.y, c.radius);
+    strike(c, c.p.x, c.p.y, c.radius, c.power, c.duration, 240);
+    return true;
+  },
+  // Tow chain: hook the first one and haul it home through the rest.
+  (c) => {
+    const { world, p } = c;
+    const pool = world.enemies;
+    let hooked = -1, nearest = Infinity;
+    forEachInLane(world, p.x, p.y, c.dir, c.length, c.width, (i, along) => {
+      if (along < nearest) { nearest = along; hooked = i; }
+    });
+    const end = hooked < 0 ? c.length : Math.max(0, nearest);
+    world.fx.push({ k: 'chain', pts: [Math.round(p.x), Math.round(p.y), Math.round(p.x + Math.cos(c.dir) * end), Math.round(p.y + Math.sin(c.dir) * end)], o: p.id });
+    if (hooked < 0) return true;
+    const id = pool.id[hooked];
+    const haul = isOrdinary(world, hooked);
+    hurtEnemy(world, hooked, c.power, p);
+    if (!haul) return true;
+    const done = new Set<number>([id]);
+    const steps = 8;
+    for (let k = 1; k <= steps; k++) {
+      later(world, (c.a.duration * k) / steps, () => {
+        if (!pool.alive[hooked] || pool.id[hooked] !== id) return;
+        const dx = p.x - pool.x[hooked], dy = p.y - pool.y[hooked];
+        const d = Math.hypot(dx, dy);
+        const move = Math.max(0, d - 110) / (steps - k + 1);
+        if (move > 0) slide(world, hooked, (dx / d) * move, (dy / d) * move);
+        forEachInCircle(world, pool.x[hooked], pool.y[hooked], c.width / 2, (i) => {
+          if (done.has(pool.id[i])) return;
+          done.add(pool.id[i]);
+          hurtEnemy(world, i, c.power, p);
+        });
+      });
+    }
+    return true;
+  },
+  // Drop the pier.
+  (c) => {
+    boom(c, c.x, c.y, c.radius);
+    strike(c, c.x, c.y, c.radius, c.power, c.duration, 150);
+    return true;
+  },
+];
+
+const still = (p: Player) => !p.input.mx && !p.input.my;
+
+const veskir: CastFn[] = [
+  // Still sight: a charged piercing shot.
+  (c) => {
+    const { p } = c;
+    const braced = still(p);
+    warn(c, c.a.duration, { x: p.x, y: p.y, r: c.width / 2, len: c.length, a: c.dir });
+    after(c, c.a.duration, () => {
+      const crit = p.stats.crit;
+      if (braced && still(p)) p.stats.crit = crit + 0.25;
+      lane(c, p.x, p.y, c.dir, c.length, c.width, c.power);
+      p.stats.crit = crit;
+    });
+    return true;
+  },
+  // Survey pin: the first one struck takes more from everyone.
+  (c) => {
+    const { world, p } = c;
+    let first = -1, nearest = Infinity;
+    forEachInLane(world, p.x, p.y, c.dir, c.length, c.width, (i, along) => {
+      if (along < nearest) { nearest = along; first = i; }
+    });
+    lane(c, p.x, p.y, c.dir, c.length, c.width, c.power);
+    if (first >= 0 && world.enemies.alive[first]) world.enemies.markUntil[first] = world.time + c.duration;
+    return true;
+  },
+  // Parallax: a beacon that shoots the next arrow with her.
+  (c) => {
+    const { world, p } = c;
+    const beacon = { x: c.x, y: c.y, until: world.time + c.duration, damage: c.power };
+    p.beacon = beacon;
+    addZone(world, 'beacon', {
+      owner: p.id, x: c.x, y: c.y, r: c.radius, ttl: c.duration, every: 0, tick: () => p.beacon !== beacon,
+    });
+    return true;
+  },
+  // Far lantern.
+  (c) => {
+    const { p } = c;
+    warn(c, c.a.duration, { x: p.x, y: p.y, r: c.width / 2, len: c.length, a: c.dir });
+    after(c, c.a.duration, () => lane(c, p.x, p.y, c.dir, c.length, c.width, c.power));
+    return true;
+  },
+];
+
+const nacreth: CastFn[] = [
+  // Lost second: three strikes down one line, the third stuns.
+  (c) => {
+    const { p } = c;
+    const x = p.x, y = p.y;
+    const hit = (stun: number) => lane(c, x, y, c.dir, c.length, c.width, c.power, stun ? (i) => stunEnemy(c.world, i, stun) : undefined);
+    hit(0);
+    later(c.world, 0.4, () => hit(0));
+    later(c.world, 0.8, () => hit(c.a.duration));
+    return true;
+  },
+  // Ebb basin.
+  (c) => {
+    field(c, 'basin', { x: c.x, y: c.y, r: c.radius }, 1, (z) => strike(c, z.x, z.y, z.r, c.power, 0, -70));
+    return true;
+  },
+  // Backwash: where she stood three seconds ago, with half the harm undone.
+  (c) => {
+    const { world, p } = c;
+    const then = p.past[0];
+    if (!then || world.time - then.t < PAST_SECONDS / 2) return false;
+    const to = standable(world, then.x, then.y);
+    world.fx.push({ k: 'chain', pts: [Math.round(p.x), Math.round(p.y), Math.round(to.x), Math.round(to.y)], o: p.id });
+    const lost = Math.max(0, then.hp - p.hp);
+    p.x = to.x;
+    p.y = to.y;
+    p.trail = [];
+    p.past = [];
+    if (lost > 0) heal(world, p, lost / 2);
+    return true;
+  },
+  // Bottled noon: freeze, then shatter.
+  (c) => {
+    const { world, p } = c;
+    const pool = world.enemies;
+    const caught: [number, number][] = [];
+    forEachInCircle(world, p.x, p.y, c.radius, (i) => {
+      stunEnemy(world, i, c.duration);
+      caught.push([i, pool.id[i]]);
+    });
+    warn(c, c.duration, { x: p.x, y: p.y, r: c.radius });
+    later(world, c.duration, () => {
+      for (const [i, id] of caught) {
+        if (!pool.alive[i] || pool.id[i] !== id) continue;
+        boom(c, pool.x[i], pool.y[i], 60);
+        hurtEnemy(world, i, c.power, p);
+      }
+    });
+    return true;
+  },
+];
+
+const tullo: CastFn[] = [
+  // Beachcomber: rake, gather the orbs and patch up.
+  (c) => {
+    const { world, p } = c;
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+    forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => hurtEnemy(world, i, c.power, p));
+    const orbs = grabPickups(world, p, (x, y) => {
+      const off = Math.atan2(y - p.y, x - p.x) - c.dir;
+      return dist2(p.x, p.y, x, y) <= c.range ** 2 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= c.arc / 2;
+    }, true);
+    if (orbs) heal(world, p, (12 + c.level) * Math.min(5, orbs));
+    return true;
+  },
+  // Key whistle.
+  (c) => {
+    field(c, 'lure', { x: c.x, y: c.y, r: c.radius, lure: 340 }, 1, (z) => {
+      boom(c, z.x, z.y, z.r);
+      strike(c, z.x, z.y, z.r, c.power);
+    });
+    return true;
+  },
+  // Ratchet rush: every crab runs the lane once.
+  (c) => {
+    const { p } = c;
+    const x = p.x, y = p.y;
+    const tx = x + Math.cos(c.dir) * c.length, ty = y + Math.sin(c.dir) * c.length;
+    const squad = crabs(p);
+    const runs = Math.max(1, squad.length);
+    for (let k = 0; k < runs; k++) {
+      const m = squad[k];
+      if (m) Object.assign(m, { x, y, tx, ty, busy: c.a.duration + k * 0.08 });
+      later(c.world, k * 0.08, () => lane(c, x, y, c.dir, c.length, c.width, c.power));
+    }
+    return true;
+  },
+  // Mother cog: a giant crab that hunts for eight seconds.
+  (c) => {
+    const { world, p } = c;
+    let pulseIn = 0, pulses = Math.ceil(c.duration);
+    addZone(world, 'cog', {
+      owner: p.id, x: p.x, y: p.y, r: c.radius, ttl: c.duration, every: 0,
+      tick: (z) => {
+        const dt = 1 / 30;
+        const [i] = nearestEnemies(world, z.x, z.y, 900, 1);
+        if (i !== undefined) {
+          const dx = world.enemies.x[i] - z.x, dy = world.enemies.y[i] - z.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 40) collide(world.map, z.x + (dx / d) * 390 * dt, z.y + (dy / d) * 390 * dt, 40, z);
+        }
+        pulseIn -= dt;
+        if (pulseIn <= 1e-9 && pulses-- > 0) {
+          pulseIn += 1;
+          world.fx.push({ k: 'ring', x: z.x, y: z.y, r: z.r, o: p.id });
+          strike(c, z.x, z.y, z.r, c.power);
+        }
+      },
+    });
+    return true;
+  },
+];
+
+const torven: CastFn[] = [
+  // Pinning fire: three volleys down a cone.
+  (c) => {
+    const { world, p } = c;
+    const volley = () => {
+      world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+      forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => {
+        slowEnemy(world, i, 0.35, c.duration, 0.1);
+        hurtEnemy(world, i, c.power, p);
+      });
+    };
+    volley();
+    after(c, 0.5, volley);
+    after(c, 1, volley);
+    return true;
+  },
+  // Fog flash: thrown, so it lands a moment later.
+  (c) => {
+    warn(c, 0.35, { x: c.x, y: c.y, r: c.radius });
+    later(c.world, 0.35, () => { boom(c, c.x, c.y, c.radius); strike(c, c.x, c.y, c.radius, c.power, c.duration); });
+    return true;
+  },
+  // Covering fire: the lane keeps its angle and follows him.
+  (c) => {
+    const { p } = c;
+    const shots = Math.ceil(c.duration / 0.5 - 1e-6);
+    const fire = () => lane(c, p.x, p.y, c.dir, c.length, c.width, c.power);
+    fire();
+    for (let k = 1; k < shots; k++) after(c, k * 0.5, fire);
+    return true;
+  },
+  // Wolf call: shelter, and carbine rounds that pin.
+  (c) => {
+    addZone(c.world, 'rally', { owner: c.p.id, x: c.x, y: c.y, r: c.radius, ttl: c.duration, every: 0, dr: 0.25, rally: true, tick: () => {} });
+    return true;
+  },
+];
+
+export const KITS: Record<HeroId, CastFn[]> = { pella, sivra, brontel, ombru, kestil, dorrum, veskir, nacreth, tullo, torven };
+
+// ---------------------------------------------------------------- aiming and casting
+
+/** How far ahead a circle or zone lands when it is aimed by facing alone. */
+const FACING_REACH = 300;
+
+/** Aims and sizes a cast. */
+function aim(world: World, p: Player, slot: number): Cast {
+  const a = abilityBar(p.hero)[slot];
+  const level = world.team.level;
+  const area = p.stats.area;
+  const lasting = a.shape === 'dash' ? 1 : p.stats.duration * (slot === 3 && has(p, 'permanent_watch') ? 1.5 : 1);
+  const c: Cast = {
+    world, p, a, level, power: a.damage + a.perLevel * level,
+    dir: p.aim, x: p.x, y: p.y,
+    radius: a.radius * area, range: a.shape === 'cone' ? a.range * area : a.range,
+    length: a.length, width: a.width * area,
+    arc: (a.angle * Math.PI) / 180, duration: a.duration * lasting,
+  };
+  if (a.shape === 'self' || a.shape === 'ally') return c;
+  const circle = a.shape === 'circle' || a.shape === 'zone';
+  if (circle && a.range === 0) return c;
+  // Where the cast is pointed: the cursor, or straight ahead on full auto.
+  let distance = Math.min(a.range, FACING_REACH);
+  if (p.aimMode === 'auto') c.dir = Math.atan2(p.faceY, p.faceX);
+  else {
+    const dx = p.input.ax - p.x, dy = p.input.ay - p.y;
+    if (p.aimMode === 'cursor') c.dir = Math.atan2(dy, dx);
+    distance = Math.min(a.range, p.aimMode === 'cursor' ? Math.hypot(dx, dy) : p.aimDist);
+  }
+  if (circle) {
+    c.x = p.x + Math.cos(c.dir) * distance;
+    c.y = p.y + Math.sin(c.dir) * distance;
+  }
+  return c;
+}
+
+/** Casts one slot if it is unlocked, ready and has something to do. */
+export function cast(world: World, p: Player, slot: number): boolean {
+  const data = abilityBar(p.hero)[slot];
+  if (world.team.level < data.unlockLevel || p.cd[slot] > 0 || p.dash) return false;
+  const c = aim(world, p, slot);
+  const from = { x: p.x, y: p.y };
+  if (!KITS[p.hero][slot](c)) return false;
+
+  // The shape of the cast, drawn in the player's colour.
+  const centre = data.shape === 'circle' || data.shape === 'zone' || data.shape === 'ally' ? { x: c.x, y: c.y } : from;
+  world.fx.push({
+    k: 'cast', sh: data.shape, s: slot, x: Math.round(centre.x), y: Math.round(centre.y),
+    a: data.shape === 'dash' && p.hero === 'pella' ? c.dir + Math.PI : c.dir,
+    len: c.length, w: c.width,
+    r: data.shape === 'cone' ? c.range : data.shape === 'self' ? 140 : data.shape === 'ally' ? 80 : c.radius,
+    arc: c.arc, o: p.id,
+  });
+
+  let wait = cooldownFor(data.cooldown, p.stats);
+  if (slot === 0 && has(p, 'quick_draw')) wait *= 0.75;
+  if (slot === 3 && has(p, 'permanent_watch')) wait *= 0.4;
+  p.cd[slot] = wait;
+  if (slot === 1 && trigger(world, p, 'second_wind', 8)) heal(world, p, p.stats.maxHp * 0.06);
+  if (slot === 2 && trigger(world, p, 'fuse_box', 12)) p.cd[0] = 0;
+  if (slot === 3 && has(p, 'deadeye')) p.deadeyeUntil = world.time + 4;
+  return true;
+}
+
+export function updateAbilities(world: World, p: Player, dt: number) {
+  for (let slot = 0; slot < p.cd.length; slot++) p.cd[slot] = Math.max(0, p.cd[slot] - dt);
+  if (p.dash) updateDash(world, p, dt);
+  if (p.dash?.dodge) return; // a key pressed mid dodge is cast when it lands
+  const pressed = p.queued;
+  p.queued = 0;
+  for (let slot = 0; slot < p.cd.length; slot++) if (pressed & slotBit(slot)) cast(world, p, slot);
+}

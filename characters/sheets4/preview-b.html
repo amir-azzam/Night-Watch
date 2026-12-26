@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Directional heroes · B</title>
+<style>
+body{margin:auto;max-width:890px;background:#151c26;color:#eaf2fc;font:15px system-ui;padding:18px}header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:22px;margin-right:auto}button,select{color:inherit;background:#304155;padding:8px 14px;border:1px solid #526780;border-radius:6px}main{overflow:auto;max-height:82vh}table{border-spacing:4px}th{position:sticky;left:0;background:#151c26;text-align:left;padding:8px;white-space:nowrap}thead th{top:0;z-index:2;text-align:center}td{background:#303e50}canvas{display:block}small{display:block;color:#afc2d8;margin-top:5px}
+</style>
+<header><h1>Directional heroes · B</h1><button id="toggle">Pause</button><label>Speed <select id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option><option value="2">2×</option></select></label></header>
+<main><table><thead><tr><th>Animation</th></tr></thead><tbody></tbody></table></main>
+<script>
+const heroes=['Kestil','Dorrum','Veskir','Nacreth','Tullo'];
+const sprites=heroes.map(name=>{
+ const col=document.createElement('th');col.textContent=name;document.querySelector('tr').append(col);
+ const image=new Image();image.src=name.toLowerCase()+'.png';return image;
+});
+const rows=[];
+for(const [action,count,fps] of [['Idle',4,6],['Walk',6,10],['Attack',4,14],['Hurt',2,10],['Downed',2,3]]){
+ for(const direction of (rows.length<12?['down','up','right','left']:[''])){
+ const tr=document.querySelector('tbody').insertRow();
+ const label=document.createElement('th');label.innerHTML=action+' '+direction+'<small>'+count+' frames · '+fps+' fps</small>';tr.append(label);
+ const cells=sprites.map(()=>{const c=document.createElement('canvas');c.width=c.height=128;tr.insertCell().append(c);return c.getContext('2d')});
+ rows.push({cells,count,fps});
+ }}
+let running=true,time=0,last=0;
+toggle.onclick=()=>{running=!running;toggle.textContent=running?'Pause':'Play'};
+function tick(now){
+ if(running)time+=(now-last)*Number(speed.value);last=now;
+ rows.forEach((row,y)=>{
+ const x=Math.floor(time*row.fps/1000)%row.count;if(x===row.frame)return;row.frame=x;
+ row.cells.forEach((ctx,i)=>{ctx.clearRect(0,0,128,128);ctx.drawImage(sprites[i],128*x,128*y,128,128,0,0,128,128)});
+ });requestAnimationFrame(tick)
+}
+Promise.all(sprites.map(s=>s.decode())).then(()=>requestAnimationFrame(tick)).catch(()=>document.querySelector('h1').textContent='Missing sprite sheet');
+</script></html>

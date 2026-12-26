@@ -1,0 +1,36 @@
+{
+  "frameWidth": 160,
+  "frameHeight": 160,
+  "animations": {
+    "walk": {
+      "row": 0,
+      "frames": 6,
+      "fps": 7,
+      "loop": true
+    },
+    "attack": {
+      "row": 1,
+      "frames": 4,
+      "fps": 12,
+      "loop": false
+    },
+    "hurt": {
+      "row": 2,
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    "death": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "slam": {
+      "row": 4,
+      "frames": 5,
+      "fps": 9,
+      "loop": false
+    }
+  }
+}

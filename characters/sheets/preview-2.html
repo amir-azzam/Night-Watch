@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Hero animation preview</title>
+<style>body{background:#17202c;color:#f4e7ca;font:16px system-ui;margin:24px}main{display:grid;grid-template-columns:100px repeat(5,256px);width:max-content;align-items:center;text-align:center}b{position:sticky;top:0;background:#17202c;padding:12px}canvas{background:#283748;outline:1px solid #17202c}button{font:inherit;padding:6px 16px}</style>
+<button onclick="paused=!paused;this.textContent=paused?'Play':'Pause'">Pause</button>
+<main><b>2×</b><b>Idle</b><b>Walk</b><b>Attack</b><b>Hurt</b><b>Downed</b></main>
+<script>
+const grid=document.querySelector('main'), clips=[]
+let paused=false,time=0,last=0
+for(const name of 'Ombru Kestil Dorrum Veskir Nacreth Tullo'.split(' ')){
+ const img=new Image()
+ img.src=name.toLowerCase()+'.png'
+ grid.append(name)
+ for(const [row,count] of [4,6,4,2,2].entries()){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=256
+  grid.append(canvas)
+  const ctx=canvas.getContext('2d')
+  ctx.imageSmoothingEnabled=false
+  clips.push({img,ctx,row,count,fps:[6,10,14,10,3][row]})
+ }
+}
+function tick(now){
+ if(!paused) time+=now-last
+ last=now
+ for(const {img,ctx,row,count,fps} of clips){
+  if(!img.naturalWidth)continue
+  ctx.clearRect(0,0,256,256)
+  ctx.drawImage(img,Math.floor(time*fps/1000)%count*128,row*128,128,128,0,0,256,256)
+ }
+ requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)
+</script>

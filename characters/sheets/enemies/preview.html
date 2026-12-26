@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>Enemy animation library</title>
+<style>body{background:#151a1c;color:#def2af;font:16px system-ui;margin:4vw}section{display:flex;flex-wrap:wrap;gap:8px}figure{margin:0;background:#283035;padding:10px;text-align:center;color:#eee}canvas{display:block;margin:auto;image-rendering:pixelated}h2{text-transform:capitalize}</style><h1>Enemy animation library</h1><script>
+const maps={"shambler": {"frameWidth": 96, "frameHeight": 96, "animations": {"walk": {"row": 0, "frames": 6, "fps": 6, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}}}, "runner": {"frameWidth": 96, "frameHeight": 96, "animations": {"walk": {"row": 0, "frames": 6, "fps": 14, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}}}, "spitter": {"frameWidth": 96, "frameHeight": 96, "animations": {"walk": {"row": 0, "frames": 6, "fps": 8, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}, "spit": {"row": 4, "frames": 4, "fps": 9, "loop": false}}}, "bloater": {"frameWidth": 128, "frameHeight": 128, "animations": {"walk": {"row": 0, "frames": 6, "fps": 6, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}, "swell": {"row": 4, "frames": 4, "fps": 7, "loop": false}}}, "brute": {"frameWidth": 160, "frameHeight": 160, "animations": {"walk": {"row": 0, "frames": 6, "fps": 7, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}, "slam": {"row": 4, "frames": 5, "fps": 9, "loop": false}}}, "hive_mother": {"frameWidth": 320, "frameHeight": 320, "animations": {"walk": {"row": 0, "frames": 6, "fps": 6, "loop": true}, "attack": {"row": 1, "frames": 4, "fps": 12, "loop": false}, "hurt": {"row": 2, "frames": 2, "fps": 10, "loop": false}, "death": {"row": 3, "frames": 6, "fps": 10, "loop": false}, "idle": {"row": 4, "frames": 4, "fps": 5, "loop": true}, "windup": {"row": 5, "frames": 4, "fps": 7, "loop": false}, "charge": {"row": 6, "frames": 4, "fps": 13, "loop": true}, "stagger": {"row": 7, "frames": 3, "fps": 7, "loop": false}, "summon": {"row": 8, "frames": 4, "fps": 7, "loop": false}}}};
+const draws=[];
+for(const [name,m] of Object.entries(maps)){
+ const heading=document.createElement('h2'), section=document.createElement('section');
+ heading.textContent=name.replace('_',' ');document.body.append(heading,section);
+ const img=new Image();img.src=name+'.png';
+ for(const [action,a] of Object.entries(m.animations)){
+ const fig=document.createElement('figure'),canvas=document.createElement('canvas'),n=m.frameWidth;
+ canvas.width=canvas.height=n;canvas.style.width=Math.max(144,n)+'px';
+ fig.append(canvas,action+' · '+a.fps+' fps');section.append(fig);
+ const ctx=canvas.getContext('2d');let last=-1;
+ draws.push(t=>{const k=Math.floor(t*a.fps/1000)%a.frames;if(!img.naturalWidth||last===k)return;
+ ctx.clearRect(0,0,n,n);ctx.drawImage(img,k*n,a.row*n,n,n,0,0,n,n);last=k})
+ }}
+function play(t){for(const draw of draws)draw(t);requestAnimationFrame(play)}requestAnimationFrame(play)
+</script>

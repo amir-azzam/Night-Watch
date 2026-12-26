@@ -1,0 +1,79 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "directional": true,
+  "rows": {
+    "idle_down": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6
+    },
+    "idle_up": {
+      "row": 1,
+      "frames": 4,
+      "fps": 6
+    },
+    "idle_right": {
+      "row": 2,
+      "frames": 4,
+      "fps": 6
+    },
+    "idle_left": {
+      "row": 3,
+      "frames": 4,
+      "fps": 6
+    },
+    "walk_down": {
+      "row": 4,
+      "frames": 6,
+      "fps": 10
+    },
+    "walk_up": {
+      "row": 5,
+      "frames": 6,
+      "fps": 10
+    },
+    "walk_right": {
+      "row": 6,
+      "frames": 6,
+      "fps": 10
+    },
+    "walk_left": {
+      "row": 7,
+      "frames": 6,
+      "fps": 10
+    },
+    "attack_down": {
+      "row": 8,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_up": {
+      "row": 9,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_right": {
+      "row": 10,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_left": {
+      "row": 11,
+      "frames": 4,
+      "fps": 14
+    },
+    "hurt": {
+      "row": 12,
+      "frames": 2,
+      "fps": 10
+    },
+    "downed": {
+      "row": 13,
+      "frames": 2,
+      "fps": 3
+    }
+  },
+  "height": 224,
+  "originY": 0.898
+}

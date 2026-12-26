@@ -1,0 +1,168 @@
+// HTTP (client files) and WebSocket (/ws) on one port, plus the fixed-rate loop.
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocket, WebSocketServer } from 'ws';
+import { PING_EVERY_MS, SNAP_HZ, TICK_HZ } from '../shared/data/rules';
+import { parseClientMsg } from '../shared/protocol';
+import { Room, type Member } from './room';
+
+const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
+};
+const MAX_ROOMS = 50;
+
+/** The path of a request, or null if a stranger sent something unparseable. */
+export function requestPath(url: string | undefined): string | null {
+  try {
+    return decodeURIComponent(new URL(`http://x${url ?? '/'}`).pathname);
+  } catch {
+    return null;
+  }
+}
+
+function serveStatic(req: IncomingMessage, res: ServerResponse) {
+  const asked = requestPath(req.url);
+  if (asked === null || asked.includes('\0')) return void res.writeHead(400).end();
+  const path = normalize(asked);
+  let file = join(DIST, path);
+  if (file !== DIST && !file.startsWith(DIST + sep)) return void res.writeHead(403).end();
+  if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
+  if (!existsSync(file)) return void res.writeHead(503).end('Client not built. Run npm run build.');
+  res.writeHead(200, {
+    'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'cache-control': file.endsWith('.html') ? 'no-cache' : 'public, max-age=3600',
+  });
+  createReadStream(file).pipe(res);
+}
+
+export interface TickStats { ticks: number; totalMs: number; maxMs: number }
+
+export interface AppOptions {
+  port: number;
+  dev?: boolean;
+  runSeconds?: number;
+}
+
+export async function startApp(opts: AppOptions) {
+  // 0 leaves the length to the host of each room.
+  const fixedSeconds = opts.runSeconds ?? (Number(process.env.RUN_SECONDS) || 0);
+  const rooms = new Map<string, Room>();
+  const stats: TickStats = { ticks: 0, totalMs: 0, maxMs: 0 };
+
+  const http = createServer();
+  if (opts.dev) {
+    const { createServer: createVite } = await import('vite');
+    const vite = await createVite({
+      configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
+      server: { middlewareMode: true, ws: { server: http }, allowedHosts: true },
+      appType: 'spa',
+    });
+    http.on('request', vite.middlewares);
+  } else {
+    http.on('request', serveStatic);
+  }
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: { threshold: 128, zlibDeflateOptions: { level: 1 } } });
+  // Vite's HMR socket shares the port, so only /ws is ours.
+  http.on('upgrade', (req, socket, head) => {
+    if (requestPath(req.url) !== '/ws') {
+      if (!opts.dev) socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
+
+  wss.on('connection', (ws) => {
+    let room: Room | null = null;
+    let member: Member | null = null;
+    const send = (data: string | Uint8Array) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    };
+    // A slow link drops frames instead of building an ever longer queue.
+    const busy = () => ws.bufferedAmount > 64 * 1024;
+    ws.on('message', (raw) => {
+      const msg = parseClientMsg(String(raw));
+      if (!msg) return;
+      if (msg.t !== 'join') {
+        if (room && member) room.handle(member.id, msg);
+        return;
+      }
+      if (member) return;
+      let found = rooms.get(msg.room);
+      if (!found) {
+        if (rooms.size >= MAX_ROOMS) return send(JSON.stringify({ t: 'err', msg: 'The server is full' }));
+        found = new Room(msg.room, fixedSeconds);
+        rooms.set(msg.room, found);
+      }
+      const joined = found.join(msg.name, send, busy);
+      if (typeof joined === 'string') return send(JSON.stringify({ t: 'err', msg: joined }));
+      room = found;
+      member = joined;
+    });
+    ws.on('error', () => ws.terminate());
+    ws.on('close', () => {
+      if (!room || !member) return;
+      room.leave(member.id);
+      if (room.members.size === 0) rooms.delete(room.code);
+    });
+  });
+
+  // Fixed step with catch-up, so timer jitter does not slow the game down.
+  const step = 1 / TICK_HZ;
+  let last = performance.now();
+  let owed = 0;
+  let snapOwed = 0;
+  // Snapshots are stamped with the time the sim has covered, not with the wall clock. Ticks run
+  // late or in pairs, and a wall stamp would turn that into zombies speeding up and slowing down.
+  let simMs = performance.now();
+  const loop = setInterval(() => {
+    const now = performance.now();
+    owed = Math.min(owed + (now - last) / 1000, step * 5);
+    last = now;
+    while (owed >= step) {
+      owed -= step;
+      const began = performance.now();
+      for (const room of rooms.values()) room.step(step);
+      simMs += step * 1000;
+      snapOwed += step;
+      if (snapOwed >= 1 / SNAP_HZ - 1e-9) {
+        snapOwed -= 1 / SNAP_HZ;
+        for (const room of rooms.values()) room.sendSnapshots(Math.round(simMs));
+      }
+      if (rooms.size) {
+        const took = performance.now() - began;
+        stats.ticks++;
+        stats.totalMs += took;
+        stats.maxMs = Math.max(stats.maxMs, took);
+      }
+    }
+  }, 1000 / TICK_HZ / 2);
+
+  const pings = setInterval(() => {
+    for (const room of rooms.values()) room.sendPings(performance.now());
+  }, PING_EVERY_MS);
+
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject);
+    http.listen(opts.port, resolve);
+  });
+  const address = http.address();
+  const port = typeof address === 'object' && address ? address.port : opts.port;
+
+  return {
+    port,
+    rooms,
+    stats,
+    close: () => {
+      clearInterval(loop);
+      clearInterval(pings);
+      for (const ws of wss.clients) ws.terminate();
+      http.close();
+    },
+  };
+}

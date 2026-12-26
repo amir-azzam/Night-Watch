@@ -1,0 +1,32 @@
+{
+  "name": "swarm-coop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server/index.ts --dev",
+    "build": "vite build",
+    "start": "tsx server/index.ts",
+    "share": "node scripts/share.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "bots": "tsx scripts/bots.ts",
+    "stress": "tsx scripts/stress.ts",
+    "screenshot": "node scripts/screenshot.mjs",
+    "sprites": "python3 scripts/make-sprites.py",
+    "perf": "node scripts/perf.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0",
+    "tsx": "^4.23.16",
+    "vite": "^8.4.6",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,79 @@
+// Small pieces shared by several screens.
+import { AIM_MODES, type AimMode } from '../../shared/types';
+import { el } from '../dom';
+import { changeSettings, settings } from '../settings';
+
+export const AIM_LABEL: Record<AimMode, string> = {
+  manual: 'Manual aim',
+  auto: 'Auto attack',
+  cursor: 'Auto attack, mouse abilities',
+};
+
+/** The room code as four tiles, like a radio channel. */
+export const codeTiles = (room: string) =>
+  el('div', { class: 'code' }, ...[...room].map((letter) => el('span', { text: letter })));
+
+export function settingsForm() {
+  const slider = (label: string, key: 'master' | 'music' | 'sfx') => {
+    const value = el('span', { class: 'value', text: `${Math.round(settings[key] * 100)}` });
+    const input = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(settings[key] * 100)) });
+    input.oninput = () => {
+      changeSettings({ [key]: Number(input.value) / 100 });
+      value.textContent = input.value;
+    };
+    return el('label', { class: 'field' }, el('span', { text: label }), input, value);
+  };
+  const toggle = (label: string, key: 'showPing') => {
+    const input = el('input', { type: 'checkbox', checked: settings[key] });
+    input.onchange = () => changeSettings({ [key]: input.checked });
+    return el('label', { class: 'field toggle' }, el('span', { text: label }), input);
+  };
+  const aimPicker = () => {
+    const select = el('select', {}, ...AIM_MODES.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
+    select.value = settings.aim;
+    select.onchange = () => changeSettings({ aim: select.value as AimMode });
+    return el('label', { class: 'field toggle' }, el('span', { text: 'Start runs with this aim' }), select);
+  };
+  return el('div', { class: 'form' },
+    slider('Master volume', 'master'),
+    slider('Music volume', 'music'),
+    slider('Sound effects volume', 'sfx'),
+    aimPicker(),
+    toggle('Show your ping in the corner', 'showPing'),
+  );
+}
+
+const HELP: [title: string, lines: string[]][] = [
+  ['Goal', [
+    'Stay alive until the Hive Mother arrives, then kill it.',
+    'Zombies drop gems. Gems fill the team experience bar.',
+    'Each level pauses the game. Everyone picks one of three cards, or two late in the run.',
+  ]],
+  ['Controls', [
+    'Move with WASD or the arrow keys.',
+    'Press C to change aim. Manual aim sends everything at the mouse.',
+    'Auto attack fires at the nearest zombie and casts the way you face.',
+    'The third mode auto attacks and casts at the mouse.',
+    'Your weapons fire by themselves.',
+    'Press space to dodge. You cannot be hurt during it. It recharges in 4 seconds.',
+    'Press Q, E, F and R to cast. They unlock at levels 1, 2, 4 and 6.',
+    'Hold G at a crate to open it.',
+    'Press 1, 2 or 3 to pick a card.',
+    'Hold Tab for the scoreboard. Press Esc for settings.',
+  ]],
+  ['Crates', [
+    'A column of light marks a crate. Opening it starts a quest.',
+    'Win the quest before its timer runs out to earn the reward.',
+    'Quest marks are ivory. Follow the ivory arrow to find them.',
+  ]],
+  ['Reading the ground', [
+    'Orange areas are about to hurt and red areas hurt now.',
+    'Leave before the sweep on the edge closes.',
+    'Green heals. A green dashed ring marks a downed teammate.',
+    'Your attacks have your color. Attacks by teammates are faded.',
+  ]],
+];
+
+export const howToPlay = () =>
+  el('div', { class: 'help' }, ...HELP.map(([title, lines]) =>
+    el('section', {}, el('h2', { text: title }), el('ul', {}, ...lines.map((text) => el('li', { text }))))));

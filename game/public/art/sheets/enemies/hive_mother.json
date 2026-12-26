@@ -1,0 +1,54 @@
+{
+  "frameWidth": 320,
+  "frameHeight": 320,
+  "height": 768,
+  "originY": 0.62,
+  "facing": "flip",
+  "rows": {
+    "walk": {
+      "row": 0,
+      "frames": 6,
+      "fps": 6
+    },
+    "attack": {
+      "row": 1,
+      "frames": 4,
+      "fps": 12
+    },
+    "hurt": {
+      "row": 2,
+      "frames": 2,
+      "fps": 10
+    },
+    "death": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10
+    },
+    "idle": {
+      "row": 4,
+      "frames": 4,
+      "fps": 5
+    },
+    "windup": {
+      "row": 5,
+      "frames": 4,
+      "fps": 7
+    },
+    "charge": {
+      "row": 6,
+      "frames": 4,
+      "fps": 13
+    },
+    "stagger": {
+      "row": 7,
+      "frames": 3,
+      "fps": 7
+    },
+    "summon": {
+      "row": 8,
+      "frames": 4,
+      "fps": 7
+    }
+  }
+}
