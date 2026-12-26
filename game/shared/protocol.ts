@@ -105,7 +105,9 @@ export interface HeroSelectInfo {
   accent: string; // css colour
   abilities: { key: string; name: string; effect: string; unlockLevel: number; cooldown: number }[];
   backstory: string; // paragraphs split by a blank line
-  evolution: { name: string; effect: string; task: string };
+  // task holds the numbers of a full solo run. For the chosen run use
+  // evoTaskText(id, evoNeedFor(id, seconds, players)) from data/goals.ts.
+  evolution: { name: string; effect: string; task: string; taskTemplate: string };
   sets: { id: string; name: string; items: ItemId[]; bonus: string }[];
   locked: { gold: number; task: string } | null; // null for the heroes free from the start
 }
@@ -138,6 +140,8 @@ export interface SelfSnap {
   slots: number; // item slots, 6 or 7
   sets: SetProgress[]; // the 3 sets of the hero's class. have >= need means the bonus is on
   // The class weapon's evolution task. 'ready' means the card comes at the next level up.
+  // need is the goal of this run and team, and evoTaskText(hero, need) is its text.
+  // The map quest's text for this run is mapQuestTargets(map, bossAt).goal.
   evo: { n: number; need: number; state: 'working' | 'ready' | 'evolved' };
   rerolls: number; // pick rerolls left
   revives: number; // self revives left, from Second chance
