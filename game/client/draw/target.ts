@@ -1,5 +1,4 @@
-// The drawing calls the zone, telegraph, effect and quest code makes. Phaser's Graphics has them
-// all, and so does the ground painter of the 3D renderer.
+// The drawing calls the effect code makes on the ground painter.
 type Point = { x: number; y: number };
 
 export interface PaintTarget {

@@ -2,7 +2,7 @@
 import designV4 from '../../shared/data/design-v4.json';
 import type { AimMode } from '../../shared/types';
 import { el } from '../dom';
-import { changeSettings, settings } from '../settings';
+import { changeSettings, chooseAim, settings } from '../settings';
 
 const AIM_RULES = designV4.rulesV4.aimModes;
 /** The order C steps through. */
@@ -16,7 +16,8 @@ export const AIM_ICON: Record<AimMode, string> = { manual: 'aim_manual', auto: '
 export const codeTiles = (room: string) =>
   el('div', { class: 'code' }, ...[...room].map((letter) => el('span', { text: letter })));
 
-export function settingsForm() {
+/** `aim` is the mode now in use, which a rejoined seat may have kept from before. */
+export function settingsForm(aim: AimMode = settings.aim) {
   const slider = (label: string, key: 'master' | 'music' | 'sfx') => {
     const value = el('span', { class: 'value', text: `${Math.round(settings[key] * 100)}` });
     const input = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(settings[key] * 100)) });
@@ -33,9 +34,9 @@ export function settingsForm() {
   };
   const aimPicker = () => {
     const select = el('select', {}, ...AIM_CYCLE.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
-    select.value = settings.aim;
-    select.onchange = () => changeSettings({ aim: select.value as AimMode });
-    return el('label', { class: 'field toggle' }, el('span', { text: 'Aim mode, also changed with C' }), select);
+    select.value = aim;
+    select.onchange = () => chooseAim(select.value as AimMode);
+    return el('label', { class: 'field choice' }, el('span', { text: 'Aim mode, also changed with C' }), select);
   };
   return el('div', { class: 'form' },
     slider('Master volume', 'master'),

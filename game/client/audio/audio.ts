@@ -2,10 +2,11 @@
 // score.ts. A missing manifest or file means that sound is silent, never an error.
 import { onSettings, settings } from '../settings';
 import type { Snapshot } from '../../shared/protocol';
-import { SOUND_RULES, Throttle, Voices, type Music, type Sfx } from './cues';
+import { SOUND_RULES, Throttle, Voices, musicFor, warns, type Music, type Sfx } from './cues';
 import { mood } from './danger';
 import { MusicEngine, type Scene } from './engine';
 import { buses, type Buses } from './mix';
+import { MAP_LEAD, type Inst } from './score';
 
 const ROOT = 'audio/';
 /** Music is booked this far ahead, which covers the slow timers of a background tab. */
@@ -20,12 +21,29 @@ export class GameAudio {
   private engine: MusicEngine | null = null;
   private sounds = new Map<string, AudioBuffer[]>();
   private wanted: Music = 'menu';
+  private paused = false;
+  private picking = false;
+  private lead: Inst | undefined;
   private throttle = new Throttle();
   private voices = new Voices();
   /** How many times each sound has started, for the screenshot check. */
   readonly counts: Record<string, number> = {};
 
-  async load() {
+  /**
+   * Browsers only let sound start from a key or a press, so nothing is made until the first one.
+   * A later one resumes audio that the browser has since put to sleep.
+   */
+  load() {
+    const gesture = (e: Event) => {
+      // Escape does not count as using the page.
+      if (e instanceof KeyboardEvent && e.code === 'Escape') return;
+      if (!this.ctx) void this.start();
+      void this.ctx?.resume().catch(() => {});
+    };
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, gesture);
+  }
+
+  private async start() {
     let ctx: AudioContext;
     try {
       ctx = this.ctx = new AudioContext();
@@ -36,11 +54,6 @@ export class GameAudio {
     this.engine = new MusicEngine(ctx, this.out.music, Math.floor(Math.random() * 2 ** 31));
     this.applyVolume();
     onSettings(() => this.applyVolume());
-    // Browsers keep audio silent until the player does something.
-    const unlock = () => void ctx.resume().catch(() => {});
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
-    unlock();
     setInterval(() => this.tick(), TICK_MS);
 
     let manifest: Manifest;
@@ -94,9 +107,23 @@ export class GameAudio {
 
   /** Which part of the game the music is for. */
   music(name: Music) {
-    if (name === 'menu') mood.reset();
+    if (name === 'menu') {
+      mood.reset();
+      this.paused = this.picking = false;
+      this.lead = undefined;
+    }
     this.wanted = name;
     this.tick();
+  }
+
+  /** What of one snapshot the music answers to: the danger, the map, a pause, a pick and bad news. */
+  follow(before: Snapshot | null, s: Snapshot, you: number) {
+    const over = s.ph === 'won' || s.ph === 'lost';
+    this.paused = !over && !!s.pause?.paused;
+    this.picking = !over && !!s.lu;
+    this.lead = over ? undefined : MAP_LEAD[s.map];
+    if (!over && before && warns(before, s, you)) this.engine?.warn();
+    this.music(musicFor(s));
   }
 
   /**
@@ -114,6 +141,7 @@ export class GameAudio {
 
   /** The layers now playing. */
   get scene(): Scene {
+    if (this.paused) return 'paused';
     return this.wanted === 'menu' ? 'menu' : this.wanted === 'boss' ? 'boss' : mood.mood;
   }
 
@@ -121,6 +149,8 @@ export class GameAudio {
     const ctx = this.ctx;
     if (!ctx || !this.engine || ctx.state !== 'running') return;
     this.engine.set(this.scene);
+    this.engine.cards(this.picking);
+    this.engine.lead = this.lead;
     if (settings.master > 0 && settings.music > 0) this.engine.schedule(ctx.currentTime + AHEAD_SECONDS);
   }
 }

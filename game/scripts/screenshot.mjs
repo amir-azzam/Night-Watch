@@ -1,5 +1,5 @@
 // Screenshots and frame times of the 3D client, against a real server in this process.
-//   npm run screenshot [-- menu maps crowd boss quests escort old perf circles heroes chest pause]
+//   npm run screenshot [-- menu maps crowd boss quests escort perf circles heroes chest pause]
 // Writes to ../docs/screens/v4/. PORT sets the port (3130).
 import { register } from 'tsx/esm/api';
 import { spawnSync } from 'node:child_process';
@@ -46,8 +46,8 @@ async function visit(path) {
   return page;
 }
 
-async function join(name, code, extra = '') {
-  const page = await visit(`?room=${code}&debug=1${extra}`);
+async function join(name, code) {
+  const page = await visit(`?room=${code}&debug=1`);
   await page.getByPlaceholder('Your name').fill(name);
   await page.getByRole('button', { name: 'Join room' }).click();
   await page.getByRole('heading', { name: 'Pick a hero' }).waitFor();
@@ -93,8 +93,8 @@ function bot(code, index, hero) {
 }
 
 /** A fresh run: the browser player as `hero`, plus a bot for each of `others`. */
-async function run(code, hero, { map = 0, others = [], extra = '' } = {}) {
-  const page = await join('Ana', code, extra);
+async function run(code, hero, { map = 0, others = [] } = {}) {
+  const page = await join('Ana', code);
   await page.locator('.map').nth(map).click();
   // Every hero is open here, bought or not, so any of them can be shot.
   const lobby = app.rooms.get(code);
@@ -399,13 +399,6 @@ const scenes = {
     await page.context().close();
   },
 
-  async old() {
-    const { page } = await runOld();
-    await shot(page, 'renderer-2d');
-    console.log('2d', JSON.stringify(await report(page).then((r) => ({ renderer: r.renderer, heroes: r.heroes?.length }))));
-    await page.context().close();
-  },
-
   async perf() {
     const { page, world } = await run('PERF', 'Pella', { others: TEAM });
     const keep = crowd(world, 160);
@@ -436,16 +429,6 @@ const scenes = {
     await page.context().close();
   },
 };
-
-/** The Phaser renderer reports differently, so it has its own way in. */
-async function runOld() {
-  const page = await join('Ana', 'OLDR', '&renderer=2d');
-  await page.locator('.hero', { hasText: 'Torven' }).first().click();
-  await page.getByRole('button', { name: 'Start run' }).click();
-  await page.waitForFunction(() => window.animReport?.().heroes?.length >= 1);
-  await sleep(3000);
-  return { page };
-}
 
 try {
   for (const [name, scene] of Object.entries(scenes)) {

@@ -1,5 +1,5 @@
 import { audio } from './audio/audio';
-import { cuesFor, musicFor } from './audio/cues';
+import { cuesFor } from './audio/cues';
 import { ROOM_CODE, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { el } from './dom';
 import { Interpolator } from './interp';
@@ -13,7 +13,7 @@ import { hideLobby, showLobby } from './scenes/Lobby';
 import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
 import { showShop } from './scenes/Shop';
 import { keepSeat, lockedHeroes, onProfile, profile, profileId, savedSeat, setProfile } from './profile';
-import { hidePause, updatePause } from './scenes/Pause';
+import { hidePause, pauseCall, updatePause } from './scenes/Pause';
 import { settingsForm } from './ui/parts';
 
 const query = new URLSearchParams(location.search);
@@ -76,14 +76,24 @@ function leaveRoom() {
 
 const callVote = (v: boolean) => net.send({ t: 'vote', v });
 
+/** The pause button of the settings panel, kept true to the run while the panel is open. */
+const pauseButton = el('button', { onclick: () => { toggleSettings(false); callVote(true); } });
+function drawPauseButton() {
+  if (!previous) return;
+  const { label, spent } = pauseCall(previous);
+  pauseButton.textContent = label;
+  pauseButton.disabled = spent;
+}
+
 function toggleSettings(open?: boolean) {
   const node = document.getElementById('settings')!;
   const show = open ?? node.hidden;
   node.hidden = !show;
+  if (show) drawPauseButton();
   node.replaceChildren(...(show
-    ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(),
+    ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(inRun ? scene.aimMode : undefined),
         el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) }),
-        inRun ? el('button', { text: previous?.pause?.paused ? 'Vote to resume (P)' : 'Call a pause vote (P)', onclick: () => { toggleSettings(false); callVote(true); } }) : null,
+        inRun ? pauseButton : null,
         inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null)]
     : []));
 }
@@ -177,18 +187,19 @@ function receive(msg: ServerMsg) {
       scene.watchShots(msg);
       scene.addFx(msg.fx);
       for (const cue of cuesFor(previous, msg, you)) audio.play(cue);
+      audio.follow(previous, msg, you);
       previous = msg;
-      audio.music(musicFor(msg));
       updateHud(msg, you, scene.aimMode);
       updateLevelUp(msg, (r, i) => net.send({ t: 'choose', r, i }), (r) => net.send({ t: 'reroll', r }));
       updateEnd(msg, you, payout, () => net.send({ t: 'again' }));
       updatePause(msg, you, callVote);
+      drawPauseButton();
     }
   }
 }
 
 mountHud();
-void audio.load();
+audio.load();
 const deps: GameDeps = {
   net,
   interp,
@@ -197,16 +208,25 @@ const deps: GameDeps = {
   onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
   sound: (cue, loudness) => audio.play(cue, loudness),
 };
-// 3D unless the address asks for the old 2D renderer, or the browser cannot do WebGL 2. Only the
-// one in use is downloaded.
-const flat = async () => (await import('./scenes/start2d')).start2D(deps);
-const full = async () => new (await import('./three/game3d')).Renderer3D(deps, document.getElementById('game')!);
-const scene: Renderer = query.get('renderer') === '2d'
-  ? await flat()
-  : await full().catch((e) => {
-      console.error(e);
-      return flat();
-    });
+/** Says why there is no game, in place of the menu, and stops here. */
+function cannotPlay(e: unknown): never {
+  const webgl = !!document.createElement('canvas').getContext('webgl2');
+  const node = document.getElementById('lobby')!;
+  node.className = 'screen panel';
+  node.replaceChildren(el('div', { class: 'sheet narrow', role: 'alert' },
+    el('h1', { text: webgl ? 'The game could not start' : 'This browser cannot show the game' }),
+    el('p', { class: 'muted', text: webgl
+      ? 'Reload the page. If it happens again, try another browser.'
+      : 'Night watch is drawn in 3D and needs WebGL 2. Turn on hardware acceleration in your browser settings, or open the page in a current version of Chrome, Edge, Firefox or Safari.' }),
+    el('button', { class: 'primary', text: 'Reload', onclick: () => location.reload() }),
+  ));
+  throw e;
+}
+
+// Three.js is its own chunk. Without it there is no game, so a failure ends here.
+const scene: Renderer = await import('./three/game3d')
+  .then(({ Renderer3D }) => new Renderer3D(deps, document.getElementById('game')!))
+  .catch(cannotPlay);
 if (showDebug) {
   Object.assign(window, {
     animReport: () => ({ ...scene.animReport(), sounds: audio.counts, music: audio.track }),

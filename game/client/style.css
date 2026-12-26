@@ -108,7 +108,8 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .story { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; color: var(--second); font-size: 13px; line-height: 19px; padding-right: 8px; }
 .maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .map { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border-radius: 10px; font-size: 12px; line-height: 16px; background: var(--card); }
-.map img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.map img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+.map img.flat { aspect-ratio: 1; }
 .map.on { border-color: var(--accent); background: var(--raised); }
 .map:disabled:not(.on) { opacity: .55; }
 .map.on:disabled { opacity: 1; }
@@ -127,6 +128,8 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .field .value { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .field.toggle { grid-template-columns: 1fr 20px; }
 .field.toggle input { width: 18px; height: 18px; }
+.field.choice { grid-template-columns: 1fr auto; }
+.field select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; height: 32px; padding: 0 8px; }
 .help { display: flex; flex-direction: column; gap: 16px; }
 .help ul { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 
@@ -248,6 +251,7 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .vote-box h2 { font-size: 18px; }
 .voters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .voters span { color: var(--second); }
+#pause-note { position: fixed; z-index: 9; left: 50%; top: 96px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; white-space: nowrap; }
 .board .table { width: 100%; }
 .table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table td, .table th { padding: 6px 16px; border-bottom: 1px solid var(--line); text-align: left; }

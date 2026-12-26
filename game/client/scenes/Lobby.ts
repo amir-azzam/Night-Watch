@@ -109,10 +109,29 @@ function lengthChoice(v: LobbyView, isHost: boolean) {
     })));
 }
 
+/** Maps with no 3D thumbnail, so a redraw does not ask for it again. */
+const flatOnly = new Set<MapId>();
+
+/** The 3D view of a map, or its older square picture where there is none. */
+function mapImage(id: MapId, name: string) {
+  const image = el('img', { alt: name });
+  const fallBack = () => {
+    flatOnly.add(id);
+    image.className = 'flat';
+    image.src = `maps/${id}/thumb.png`;
+  };
+  if (flatOnly.has(id)) fallBack();
+  else {
+    image.addEventListener('error', fallBack, { once: true });
+    image.src = `art/maps/${id}.png`;
+  }
+  return image;
+}
+
 function mapTile(id: MapId, v: LobbyView, isHost: boolean) {
   const name = MAPS[id].name;
   return el('button', { class: id === v.map ? 'map on' : 'map', disabled: !isHost, onclick: () => v.onMap(id) },
-    el('img', { src: `maps/${id}/thumb.png`, alt: name }),
+    mapImage(id, name),
     el('span', { text: name }),
   );
 }
