@@ -48,14 +48,24 @@ const lying = {
 };
 const poles = new Set<HeroId>(['pella','tullo','dorrum']);
 
-function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
+function castEnvelopes(m:HeroMotion) {
+  if (m.cast >= 1) return { cast: 0, ult: 0 };
+  if (m.heavyCast) {
+    return { cast: 0, ult: smooth(m.cast / .2) * (1 - smooth((m.cast - .7) / .3)) };
+  }
+  return { cast: smooth(m.cast / .24) * (1 - smooth((m.cast - .48) / .52)), ult: 0 };
+}
+
+function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number, help:number) {
   const {spine,handL,handR,string} = rig.bones;
-  const hit = pulse(m.attack), cast = pulse(m.cast), victory = smooth(m.win*2.2);
+  const hit = pulse(m.attack), victory = smooth(m.win*2.2);
+  const { cast, ult } = castEnvelopes(m);
   const sway = Math.sin(m.stride*tau)*m.run;
   const right = new V(-27,-15,10+28*sway), left = new V(27,-15,10-28*sway);
   let pitch = .35, yaw = 0, roll = .05;
   let leftAngle:Point = [0,0,0];
   let brace:Point|undefined;
+  let bowDraw = 0;
   switch(id) {
     case 'pella':
       right.set(-10,3+hit*15,33+hit*11);
@@ -67,9 +77,10 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
       pitch=.78;
       break;
     case 'kestil':
-      right.set(-31+hit*m.swing*22,2+hit*23,14+hit*30);
-      yaw=-2.77+(m.swing>0?1:-1)*hit*2.72;
-      pitch=.44-hit*.53-1.37*victory;
+      // Angle the blade outward and forward so it reads clearly from front and 3/4 views without clipping during rolls.
+      right.set(-31+hit*m.swing*22,4+hit*23,18+hit*30);
+      yaw=-.95+(m.swing>0?1:-1)*hit*2.2;
+      pitch=.36-hit*.48-1.37*victory;
       break;
     case 'dorrum': {
       const drive=smooth(Math.min(m.attack/.48,(1-m.attack)/.52));
@@ -78,10 +89,12 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
       break;
     }
     case 'veskir': {
-      const draw = smooth(m.attack/.6)*(1-smooth((m.attack-.64)/.16));
-      left.set(17,22+24*hit,42+hit*16);
-      leftAngle=[.08,0,-.98+.8*hit];
-      right.set(3-16*draw,21+hit*25,20-13*draw+hit*10);
+      bowDraw = smooth(m.attack/.6)*(1-smooth((m.attack-.64)/.16));
+      left.set(22,18+26*hit,44+hit*14);
+      leftAngle=[.08,.22,-.92+.72*hit];
+      // Rest the right hand outside the poncho beside the quiver; raise to draw when firing.
+      right.set(-28+14*hit-14*bowDraw,-4+38*hit,14+14*hit-12*bowDraw);
+      pitch=.25-.2*hit; yaw=-.18;
       break;
     }
     case 'tullo':
@@ -102,10 +115,49 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
       brace=id==='torven'?[4,4,29]:[7,-2,23];
     }
   }
-  const salute = Math.max(cast,victory);
   if( brace ) left.copy(new V(...brace).applyEuler(new T.Euler(pitch,yaw,roll,'YXZ')).add(right));
-  left.lerp(new V(32,89,31),salute);
+  // Readable cast: purposeful forward off-hand thrust and weapon brace/lunge.
+  if (cast > 0) {
+    if (id === 'brontel') {
+      left.lerp(new V(28, 22, 54), cast);
+      leftAngle = [leftAngle[0] - .18 * cast, leftAngle[1] - .2 * cast, leftAngle[2]];
+      right.lerp(new V(-24, 38, 46), cast);
+      pitch += -.55 * cast;
+    } else if (poles.has(id)) {
+      left.lerp(new V(24, 48, 56), cast);
+      right.lerp(new V(-20, 32, 46), cast);
+      pitch = pitch * (1 - cast) + .24 * cast;
+      roll = roll * (1 - cast) + (-.22) * cast;
+    } else {
+      left.lerp(new V(24, 46, 58), cast);
+      leftAngle = [leftAngle[0] - .3 * cast, leftAngle[1], leftAngle[2] * (1 - cast * .5)];
+      right.lerp(new V(-26, 26, 36), cast);
+      pitch = pitch * (1 - cast) + (-.12) * cast;
+      yaw = yaw * (1 - cast) + (-.38) * cast;
+    }
+  }
+  // Dramatic heavy ultimate: both arms raised high in a channeling pose.
+  if (ult > 0) {
+    left.lerp(new V(38, 86, 30), ult);
+    right.lerp(new V(-36, 82, 32), ult);
+    leftAngle = [-.35 * ult, 0, -.2 * ult];
+    pitch = pitch * (1 - ult) + (poles.has(id) ? -.18 : -.52) * ult;
+    yaw = yaw * (1 - ult) + (-.15) * ult;
+    roll = roll * (1 - ult) + (-.22) * ult;
+  }
+  // Victory celebration.
+  left.lerp(new V(32,89,31),victory);
   right.lerp(new V(-33,67,30),victory);
+  // Crouched revive-helper pose: both hands reaching forward to tend a downed ally.
+  if (help > 0) {
+    const tend = Math.sin(m.time * 6.5) * 4;
+    left.lerp(new V(16, 10 + tend * .4, 44 + tend), help);
+    right.lerp(new V(-18, 10 - tend * .4, 42 - tend * .6), help);
+    leftAngle = [.2 * help, .25 * help, -.4 * help];
+    pitch = pitch * (1 - help) + (poles.has(id) ? .05 : -.1) * help;
+    yaw = yaw * (1 - help) + (-.85) * help;
+    roll = roll * (1 - help) + (poles.has(id) ? -1.15 : .1) * help;
+  }
   for(const side of ['R','L'] as const) {
     const s=side==='L'?1:-1;
     const target=side==='L'?left:right;
@@ -132,7 +184,9 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
     limb(rig.bones[`arm${side}`],rig.bones[`sleeve${side}`],start,hand.position,
       new V(.67*s,-.8,-.72).applyQuaternion(spine.quaternion),32);
   }
-  string.position.copy(handR.position);
+  // Keep the bowstring taut between the cams when idle, and pull it back with the drawing hand when firing.
+  const restString = new V(0,0,-22).applyQuaternion(handL.quaternion).add(handL.position);
+  string.position.copy(restString).lerp(handR.position, bowDraw * (1 - help) * (1 - ult) * (1 - tuck) * (1 - fall));
   string.quaternion.identity();
   // The bow's nock is authored 22 cm behind its grip.
   string.position.z+=22;
@@ -142,21 +196,30 @@ export function pose(rig:Rig,id:HeroId,m:HeroMotion) {
   const {bones:b,pivot} = rig;
   const {hips,spine,head,tail}=b;
   const fall=smooth(m.down), tuck=pulse(m.roll)**2;
-  const run=m.run*(1-fall)*(1-tuck), cycle=m.stride*tau;
+  const help=smooth(m.help)*(1-fall)*(1-tuck);
+  const { cast, ult } = castEnvelopes(m);
+  const run=m.run*(1-fall)*(1-tuck)*(1-help), cycle=m.stride*tau;
   const twist=Math.sin(cycle)*run, breathe=Math.sin(m.time*2.62);
   const hurt=pulse(m.hurt), strike=pulse(m.attack);
   const yaw=Math.atan2(Math.sin(m.facing-m.heading),Math.cos(m.facing-m.heading));
   const legYaw = (yaw-Math.sign(yaw)*Math.PI*(Math.abs(yaw)>Math.PI*.57?1:0))*run;
   const walking = new V(Math.sin(yaw)/patterns[id].width,0,Math.cos(yaw));
   const scale = patterns[id].height/180;
-  hips.position.set(1.8*twist,92.5-4*run+3*Math.cos(2*cycle)*run-21*tuck,0);
-  hips.rotation.set(0,legYaw+.1*twist,-.045*twist);
+  const hipY = (92.5-4*run+3*Math.cos(2*cycle)*run-21*tuck-4.5*cast-3*ult)*(1-help)+56*help;
+  hips.position.set(1.8*twist,hipY,6*help);
+  hips.rotation.set(.18*help,legYaw+.1*twist,-.045*twist);
   spine.position.copy(hips.position);
   const cut=(id==='kestil'?m.swing*.85:id==='dorrum'?-.45:0)*strike;
-  spine.rotation.set(.035+.19*run+.013*breathe-.2*hurt+1.02*tuck+.15*fall,.13*twist+cut,.04*twist+.13*hurt);
+  spine.rotation.set(
+    .035+.19*run+.013*breathe-.2*hurt+1.02*tuck+.15*fall+.26*cast-.22*ult+.52*help,
+    .13*twist+cut-.34*cast,
+    .04*twist+.13*hurt+.08*cast,
+  );
   spine.position.y+=.5*breathe;
   head.position.copy(point(spine,0,57.4,2));
-  head.rotation.set(-.045+.045*run-.18*hurt+.75*tuck+.28*fall,.04*Math.sin(m.time)+cut*.45,-.12*fall);
+  head.rotation.set(-.045+.045*run-.18*hurt+.75*tuck+.28*fall-.12*cast-.28*ult+.32*help,.04*Math.sin(m.time)+cut*.45+.2*cast,-.12*fall);
+  // Counter-scale head width so broad heroes (Dorrum, Brontel) keep natural head/helmet proportions.
+  head.scale.x = 1 / patterns[id].width;
   tail.position.copy(spine.position);
   tail.rotation.copy(spine.rotation); tail.rotation.z+=.1*twist;
   for(const side of ['R','L'] as const) {
@@ -171,8 +234,9 @@ export function pose(rig:Rig,id:HeroId,m:HeroMotion) {
     const from = point(hips,s*9,0,0);
     foot.position.set(s*14,9.6+30*lift*run,s*4).applyAxisAngle(up,legYaw);
     foot.position.addScaledVector(walking,step*252*.28*run/scale);
+    foot.position.lerp(new V(s>0?16:-15,s>0?9.6:11,s>0?26:-24),help);
     foot.position.lerp(new V(s*12,51,-15),tuck).lerp(new V(s*17,10+s*2,s*13),fall);
-    foot.rotation.set(.9*lift*run+.9*tuck,legYaw+s*.13,s*.36*fall,'YXZ');
+    foot.rotation.set(.9*lift*run+.9*tuck+(s<0?.82*help:0),legYaw+s*.13,s*.36*fall,'YXZ');
     limb(b[`thigh${side}`],b[`shin${side}`],from,foot.position,new V(.12*s,0,1).applyAxisAngle(up,legYaw),42.5);
   }
   pivot.rotation.set(tau*smooth(m.roll)-1.44*fall-.1*smooth(m.fallen*2),0,.16*fall);
@@ -180,5 +244,5 @@ export function pose(rig:Rig,id:HeroId,m:HeroMotion) {
   // Roll and fall on the hero's own outline: a backpack lifts the body, and nothing sinks.
   const weight=Math.max(tuck,fall), low=weight>0?lowest(rig,trunk):0;
   if(Number.isFinite(low)) pivot.position.y-=low<0?low:low*weight;
-  arms(id,rig,m,tuck,fall);
+  arms(id,rig,m,tuck,fall,help);
 }

@@ -27,6 +27,7 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
   const rig=makeRig(), group=new T.Group();
   const {height,width}=patterns[id];
   group.scale.set(width,1,1).multiplyScalar(height/18000);
+  rig.bones.head.scale.x=1/width;
   group.add(rig.pivot);
   const flash={value:0}, grey={value:0}, rim={value:mine?.14:.035}, open={value:mine?0:1};
   const body = new T.MeshLambertMaterial({vertexColors:true,map:atlas(id)});
@@ -52,9 +53,14 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         float grain = cloud(localP*vec3(1.9,1.1,1.9));
         vec3 dyed = diffuseColor.rgb*(.62+.5*stain+.2*grain);
         dyed = mix(dyed,vec3(.12,.066,.036),smoothstep(.62,.86,stain)*.3*finish.y);
-        // Dark cloth would sink into a dark street, so lift it without greying the light tones.
-        vec3 lifted = pow(ink,vec3(.8))*1.06;
-        diffuseColor.rgb = mix(dyed*1.25,lifted*(.9+.2*stain),finish.x);
+        // Lift dark cloth so it does not sink into dark streets, while keeping pale skin and bright yellows rich and unbleached.
+        float dyedLuma = dot(diffuseColor.rgb, vec3(.299, .587, .114));
+        float inkLuma = dot(ink, vec3(.299, .587, .114));
+        float liftMix = 1. - smoothstep(.14, .45, inkLuma);
+        vec3 lifted = mix(ink, pow(max(ink, vec3(1e-4)), vec3(.8)) * 1.06, liftMix);
+        float highDamp = mix(1., .84, smoothstep(.34, .65, inkLuma));
+        float dyedBoost = mix(1.25, .86, smoothstep(.2, .52, dyedLuma));
+        diffuseColor.rgb = mix(dyed*dyedBoost, lifted*highDamp*(.92+.16*stain), finish.x);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))*.55),grey);`)
       // Folds, straps and rivets stand out where the drawing is light and sink where it is inked.
       .replace('#include <normal_fragment_maps>', `

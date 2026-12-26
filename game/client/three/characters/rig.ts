@@ -119,8 +119,8 @@ export class Tailor {
     return piece;
   }
 
-  cloth(bone:Joint, color:number, panel:Panel|Lay, rows:Section[], pleat=.018, shine=.06, fall=0) {
-    return this.put(bone,cut(rows,20,panel,pleat,fall),color,shine,0,typeof panel==='function'?1:panel[2] ?? 1);
+  cloth(bone:Joint, color:number, panel:Panel|Lay, rows:Section[], pleat=.018, shine=.06, fall=0, fabric?:number) {
+    return this.put(bone,cut(rows,20,panel,pleat,fall),color,shine,0,fabric ?? (typeof panel==='function'?1:panel[2] ?? 1));
   }
 
   /** A piece of gear that carries its own part of the drawing. `lay` turns a point of it into pixels. */
