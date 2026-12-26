@@ -3,7 +3,7 @@ import { HERO_BODY } from '../../shared/data/map';
 import type { BoonId } from '../../shared/data/cards';
 import { CARD_RULES, type SetId, type StatOp } from '../../shared/data/design';
 import {
-  DODGE, DOWNED_SECONDS, REVIVE_HP, REVIVE_INVULN, REVIVE_RADIUS, REVIVE_SECONDS, respawnSeconds,
+  DODGE, DOWNED_SECONDS, REVIVE_HP, REVIVE_INVULN, REVIVE_RADIUS, REVIVE_SECONDS, respawnSeconds, enemyDamageScale,
 } from '../../shared/data/rules';
 import { circleType } from '../../shared/protocol';
 import { signatureOf } from '../../shared/data/weapons';
@@ -225,7 +225,7 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
   const wasAbove = p.hp >= half;
   const armor = p.stats.armor + (has(p, 'last_stand') && p.hp < p.stats.maxHp * 0.35 ? 35 : 0)
     + (has(p, 'stand_ground') && p.stillFor >= CARD_RULES.stand_ground.afterSeconds! ? CARD_RULES.stand_ground.armor! : 0);
-  let amount = damageAfterArmor(raw, armor) * (1 - reduction);
+  let amount = damageAfterArmor(raw * enemyDamageScale(world.bossAt), armor) * (1 - reduction);
   if (anyNear(world, p.x, p.y, 300, (o) => hasSet(o, 'wall'))) amount *= 0.85;
   if (hasSet(p, 'handler')) amount *= 1 - Math.min(0.2, robotsOf(p) * 0.03);
   if (sideBySide(world, p)) amount *= CARD_RULES.side_by_side.damageTaken!;

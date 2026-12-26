@@ -132,7 +132,7 @@ Marksman and Fighter have two heroes each. The other six classes have one. No he
       {"id": "auto", "name": "Auto attack", "text": "Your weapon fires on its own. Abilities go the way you face."},
       {"id": "auto_mouse", "name": "Auto attack, mouse aim", "text": "Your weapon fires on its own. Abilities go toward the cursor."}
     ],
-    "balance": {"fullRunHp": 55, "testRunHp": 1.85, "nestDamageFrac": 0.05, "growth": {"lateFrom": 5, "hpLate": 0.07, "damage": 0.08, "damageLate": 0.35}}
+    "balance": {"fullRunHp": 55, "testRunHp": 3.1, "testRunDamage": 1.55, "nestDamageFrac": 0.05, "growth": {"lateFrom": 5, "hpLate": 0.07, "damage": 0.08, "damageLate": 0.35}}
   }
 }
 ```
@@ -580,7 +580,7 @@ All points use props and open ground that exist on the current maps. The team ca
 
 The players liked the game hard. The first version of this round made it easier: bot heroes went down less in 5-minute runs, full runs were won 12 of 12 and the boss often died in under 60 seconds. The boss claw sweep also covered 2 degrees instead of 120. These are the numbers after the fix.
 
-- **Boss health.** `BOSS.fullRunHp` is 55 in a full run. `BOSS.testRunHp` is 1.85 in a test run, on top of the zombie growth the boss already gets there.
+- **Boss health.** `BOSS.fullRunHp` is 55 in a full run. `BOSS.testRunHp` is 3.1 in a test run, on top of the zombie growth the boss already gets there.
 - **Nests.** A destroyed nest takes 5% of the boss's maximum health, down from 8%. At 8%, nests were so large a share of the fight that more health hardly lengthened it.
 - **Zombie health after minute 5.** `hpGrowth` adds `0.07 * max(0, k - 5) ** 2`.
 - **Zombie damage after minute 5.** `damageGrowth` adds `0.35` for each minute past 5, on top of 8% a minute.

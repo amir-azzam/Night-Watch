@@ -5,7 +5,7 @@ import { BOON_TABLE, V4_CARD_IDS, cardOffer, type BoonId } from '../shared/data/
 import designV4 from '../shared/data/design-v4.json';
 import { MAPS, MAP_IDS, blocked } from '../shared/data/map';
 import { PASSIVES } from '../shared/data/passives';
-import { PASSIVE_MAX, WEAPON_MAX } from '../shared/data/rules';
+import { PASSIVE_MAX, TEST_RUN_DAMAGE, WEAPON_MAX } from '../shared/data/rules';
 import { SHARED_WEAPON_IDS, signatureOf } from '../shared/data/weapons';
 import { AURAS, CIRCLE_TYPES, circleType, type Fx } from '../shared/protocol';
 import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
@@ -725,5 +725,17 @@ describe('the two new maps', () => {
     expect(world.mapQuest!.phase).toBe('done');
     expect(car.x).toBeCloseTo(4150);
     expect(a.stats.damage).toBeCloseTo(1.1);
+  });
+});
+
+describe('short runs', () => {
+  it('hit harder than full runs', () => {
+    const lostIn = (runSeconds: number) => {
+      const world = arena(['pella'], { runSeconds });
+      const [p] = world.players;
+      damagePlayer(world, p, 50);
+      return p.stats.maxHp - p.hp;
+    };
+    expect(lostIn(300)).toBeCloseTo(lostIn(900) * TEST_RUN_DAMAGE);
   });
 });

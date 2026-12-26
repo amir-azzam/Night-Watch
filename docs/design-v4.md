@@ -1284,6 +1284,28 @@ These are the decisions of [plan-v4.md](plan-v4.md) as data. The wave 1 server a
 }
 ```
 
+## Balance measured in wave 2
+
+Four bots on full auto pick cards at random, take an evolution when it is offered, and can die for good. "Before" is the wave 1 build with its bots, 8 seeds per map on 3 maps. "After" is 10 seeds per map on all 5 maps.
+
+| | Test run, before | Test run, after | Full run, before | Full run, after |
+| --- | ---: | ---: | ---: | ---: |
+| Runs won | 21 of 24 | 26 of 50 | 21 of 24 | 34 of 50 |
+| Boss fight, median | 78 s | 87 s | 92 s | 94 s |
+| Boss fight, shortest | 46 s | 71 s | 73 s | 74 s |
+| Fights under 60 s | 2 | 0 | 0 | 0 |
+| Evolution task done, median | 2:21 | 2:19 | 6:39 | 6:35 |
+
+| Map | Test runs won, after | Full runs won, after |
+| --- | ---: | ---: |
+| City | 5 of 10 | 7 of 10 |
+| Camp | 5 of 10 | 6 of 10 |
+| Farm | 7 of 10 | 8 of 10 |
+| Hospital | 4 of 10 | 6 of 10 |
+| Rail yard | 5 of 10 | 7 of 10 |
+
+Only the test run needed new numbers. The boss has 3.1 times her HP there (it was 1.85), and every enemy hit does 1.55 times the damage. Full runs got harder from full auto and the new cards alone.
+
 ## What was checked
 
 - **Maps.** Both layouts were loaded into the game's own map code and passed its map and terrain tests: every zone and the boss arena can be reached from the start, zombies walk around the props, and a hero who walks into any prop keeps moving or can step away. A separate script measured every gap.
@@ -1293,7 +1315,8 @@ These are the decisions of [plan-v4.md](plan-v4.md) as data. The wave 1 server a
 
 ### Not checked
 
-- No new card, map quest or `autoCast` rule has been played or built yet. The balance is reasoned from the v3 numbers, and win rates have to be measured again with the bots once the cards are in.
+- The new cards, both new map quests and `autoCast` are built and covered by tests, but no person has played them.
+- The bots don't do map quests, so their rewards are not in the win rates.
 - Nobody has seen the hospital, the rail yard or the circles in 3D. Building heights and what they hide are calculated from the camera angle.
 - The bases of the figures were chosen from the packed models. The Quaternius zombie pack's page allows commercial use but doesn't say CC0, so `LICENSES.md` has to quote the license file that came with the download.
 - Color-blind players were simulated, not asked.

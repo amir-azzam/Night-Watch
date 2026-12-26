@@ -2,12 +2,13 @@
 //   npm run bots -- --seconds 540            over real WebSockets, in real time
 //   npm run bots -- --fast --seeds 5         the same bots on the sim alone, as fast as it goes
 //   npm run bots -- --duel --seeds 5         a level 8 team that cannot die, against the boss
-// Also --map city|camp|farm and --length test|full.
+// Also --map city|camp|farm|hospital|railyard and --length test|full.
 // --seconds is wall time. The sim pauses for every card pick and its countdown, so a test run
 // needs well over its 300 s to reach the boss. RUN_SECONDS=60 overrides the length.
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app';
 import { sharedFrame, snapshotFor } from '../server/snapshot';
+import { evoReady, evolved } from '../server/sim/evolution';
 import { rollChoices } from '../server/sim/levelup';
 import { isAlive, refreshStats } from '../server/sim/players';
 import { World } from '../server/sim/world';
@@ -30,9 +31,11 @@ const USAGE = `Four bots play a run to the boss.
   npm run bots -- --fast --seeds 5         the same bots on the sim alone, as fast as it goes
   npm run bots -- --duel --seeds 5         a level 8 team that cannot die, against the boss
 Options:
-  --map city|camp|farm     the map (default ${DEFAULT_MAP})
+  --map ${MAP_IDS.join('|')}
+                           the map (default ${DEFAULT_MAP})
   --length test|full       run length (default test)
   --seeds N                how many runs with --fast or --duel (default 3)
+  --from N                 the first seed of them (default 1)
   --seconds N              wall time limit of a WebSocket run (default 150)
   --team N                 which four heroes the WebSocket run takes (default 1)
   -h, --help               print this and exit
@@ -45,6 +48,7 @@ const seconds = Number(arg('--seconds') ?? 150);
 const length = (arg('--length') ?? 'test') as RunLength;
 const map = (arg('--map') ?? DEFAULT_MAP) as MapId;
 const seeds = Number(arg('--seeds') ?? 3);
+const from = Number(arg('--from') ?? 1); // the first seed, so that a batch can be split
 const teamSeed = Number(arg('--team') ?? 1); // which four heroes the socket run takes
 if (!MAP_IDS.includes(map)) throw new Error(`no map ${map}`);
 const failures: string[] = [];
@@ -56,6 +60,8 @@ interface Run {
   levelAtBoss: number | null;
   bossSpawnedAt: number | null;
   bossSeconds: number | null; // arrival to death
+  taskAt: (number | null)[]; // when each bot's evolution task was done
+  evoAt: (number | null)[]; // when its class weapon evolved
   end: string;
   ticks: number;
   total: number;
@@ -86,7 +92,7 @@ function fastRun(seed: number, duel: boolean): Run {
     }
     world.time = runSeconds - 1 / TICK_HZ;
   }
-  const out: Run = { levelAtBoss: null, bossSpawnedAt: null, bossSeconds: null, end: '', ticks: 0, total: 0, max: 0, world };
+  const out: Run = { levelAtBoss: null, bossSpawnedAt: null, bossSeconds: null, taskAt: world.players.map(() => null), evoAt: world.players.map(() => null), end: '', ticks: 0, total: 0, max: 0, world };
   let snapOwed = 0;
   const encoders = world.players.map(() => snapshotEncoder());
   // Twice the run is enough for any boss fight, enrage included.
@@ -95,7 +101,10 @@ function fastRun(seed: number, duel: boolean): Run {
     if (world.state.kind === 'levelup') {
       const round = world.state.round;
       for (const p of world.players) {
-        if (p.choices) world.choose(p.id, round, Math.floor(world.rng() * p.choices.length));
+        if (!p.choices) continue;
+        // Any card, except that nobody passes an evolution by.
+        const evolve = p.choices.findIndex((c) => c.t === 'evolve');
+        world.choose(p.id, round, evolve >= 0 ? evolve : Math.floor(world.rng() * p.choices.length));
       }
       continue;
     }
@@ -115,6 +124,10 @@ function fastRun(seed: number, duel: boolean): Run {
     out.ticks++;
     out.total += took;
     out.max = Math.max(out.max, took);
+    world.players.forEach((p, i) => {
+      if (out.taskAt[i] === null && (evoReady(world, p) || evolved(p))) out.taskAt[i] = world.time;
+      if (out.evoAt[i] === null && evolved(p)) out.evoAt[i] = world.time;
+    });
     if (world.boss && out.bossSpawnedAt === null) {
       out.bossSpawnedAt = world.time;
       out.levelAtBoss = world.team.level;
@@ -131,16 +144,35 @@ const bossLeft = (world: World) => {
   return `${Math.round((world.enemies.hp[b.idx] / world.enemies.maxHp[b.idx]) * 100)}%`;
 };
 
+const times = (at: (number | null)[]) => at.map((t) => (t === null ? '-' : t.toFixed(0))).join(' ');
+
 function describe(label: string, run: Run) {
   const q = run.world.questStats;
   console.log(
     `${label}  end ${run.end}, game time ${run.world.time.toFixed(0)} s, level at boss ${run.levelAtBoss ?? '-'}, `
     + `boss ${run.bossSeconds !== null ? `died after ${run.bossSeconds.toFixed(0)} s` : run.bossSpawnedAt !== null ? `alive at ${bossLeft(run.world)} after ${(run.world.time - run.bossSpawnedAt).toFixed(0)} s` : 'not reached'}, `
     + `quests ${q.marked} marked, ${q.started} started, ${q.succeeded} won, ${q.failed} lost, kills ${run.world.team.kills}, `
-    + `tick ${(run.total / run.ticks).toFixed(2)} ms (max ${run.max.toFixed(1)})`,
+    + `tick ${(run.total / run.ticks).toFixed(2)} ms (max ${run.max.toFixed(1)}), `
+    + `task done at ${times(run.taskAt)}, evolved at ${times(run.evoAt)}`,
   );
   if (run.bossSeconds !== null && run.bossSeconds < BOSS_FLOOR) failures.push(`${label}: boss died in ${run.bossSeconds.toFixed(0)} s`);
   if (run.total / run.ticks >= TICK_BUDGET_MS) failures.push(`${label}: average tick over budget`);
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+
+/** One line for a batch of runs: wins, boss fights and evolution times. */
+function summary(runs: Run[]) {
+  const boss = runs.flatMap((r) => (r.bossSeconds !== null ? [r.bossSeconds] : []));
+  const done = (of: (r: Run) => (number | null)[]) => runs.flatMap((r) => of(r).filter((t): t is number => t !== null));
+  const at = (xs: number[]) => `${xs.length}/${runs.length * 4}${xs.length ? ` at median ${clock(median(xs))}` : ''}`;
+  console.log(
+    `SUMMARY ${map} ${length}: won ${runs.filter((r) => r.world.state.kind === 'won').length}/${runs.length}, `
+    + `reached boss ${runs.filter((r) => r.bossSpawnedAt !== null).length}, `
+    + `boss fight ${boss.length ? `${Math.min(...boss).toFixed(0)}/${median(boss).toFixed(0)}/${Math.max(...boss).toFixed(0)} s (min/median/max)` : '-'}, `
+    + `task done ${at(done((r) => r.taskAt))}, evolved ${at(done((r) => r.evoAt))}`,
+  );
 }
 
 function finish() {
@@ -151,7 +183,13 @@ function finish() {
 if (has('--fast') || has('--duel')) {
   const duel = has('--duel');
   console.log(`--- ${duel ? 'boss duel, level 8, the team cannot die' : 'fast runs'}: ${map}, ${length}, ${seeds} seeds ---`);
-  for (let seed = 1; seed <= seeds; seed++) describe(`seed ${seed} (${team(seed).join(' ')})`, fastRun(seed, duel));
+  const runs: Run[] = [];
+  for (let seed = from; seed < from + seeds; seed++) {
+    const run = fastRun(seed, duel);
+    runs.push(run);
+    describe(`seed ${seed} (${team(seed).join(' ')})`, run);
+  }
+  summary(runs);
   finish();
 }
 
