@@ -1,10 +1,10 @@
 // Crates and quest markers, all in ivory with their own shapes: nothing here is a filled
 // warning, so an objective never reads as something to run from.
-import type Phaser from 'phaser';
 import type { MapQuestSnap, QuestSnap } from '../../shared/protocol';
 import { OBJECTIVE } from '../palette';
+import type { PaintTarget } from './target';
 
-type G = Phaser.GameObjects.Graphics;
+type G = PaintTarget;
 const TAU = Math.PI * 2;
 const DARK = 0x14120d;
 
@@ -58,7 +58,8 @@ function generator(g: G, x: number, y: number, time: number) {
   g.fillStyle(OBJECTIVE, 0.6 + 0.4 * Math.sin(time / 130)).fillCircle(x, y + 26, 9);
 }
 
-export function drawQuest(under: G, over: G, q: QuestSnap, time: number) {
+/** `solid` says the crate, flag, generator and cans are 3D objects, so only their marks are drawn. */
+export function drawQuest(under: G, over: G, q: QuestSnap, time: number, solid = false) {
   const pulse = 0.5 + 0.5 * Math.sin((time / 900) * TAU);
   if (q.phase !== 'active') {
     brackets(under, q.x, q.y, 92 + 10 * pulse);
@@ -66,13 +67,15 @@ export function drawQuest(under: G, over: G, q: QuestSnap, time: number) {
       under.lineStyle(4, OBJECTIVE, 0.5).strokeCircle(q.x, q.y, 60);
       return;
     }
-    beam(over, q.x, q.y);
-    shadow(under, q.x, q.y);
+    if (!solid) {
+      beam(over, q.x, q.y);
+      shadow(under, q.x, q.y);
+    }
     under.lineStyle(3, OBJECTIVE, 0.45).strokeCircle(q.x, q.y, 100);
     meter(over, q.x, q.y, 100, q.hold, 14);
     return;
   }
-  shadow(under, q.x, q.y);
+  if (!solid) shadow(under, q.x, q.y);
   for (const [x, y, r, pct] of q.zones) {
     under.lineStyle(3, OBJECTIVE, 0.9).strokeCircle(x, y, r);
     under.lineStyle(2, OBJECTIVE, 0.45).strokeCircle(x, y, r - 14);
@@ -97,13 +100,13 @@ export function drawQuest(under: G, over: G, q: QuestSnap, time: number) {
   }
   if (q.flag) {
     const [x, y, carrier, drop] = q.flag;
-    flag(carrier ? over : under, x + (carrier ? 36 : 0), y - (carrier ? 20 : 0), time);
+    if (!solid) flag(carrier ? over : under, x + (carrier ? 36 : 0), y - (carrier ? 20 : 0), time);
     if (!carrier) brackets(under, x, y, 80 + 10 * pulse);
     if (drop > 0) meter(over, x, y, 80, drop / 12, 8);
   }
   if (q.gen) {
     const [x, y, hp, mhp] = q.gen;
-    generator(under, x, y, time);
+    if (!solid) generator(under, x, y, time);
     brackets(under, x, y, 100);
     bar(over, x, y - 90, 160, hp / mhp);
   }
@@ -125,7 +128,7 @@ function can(g: G, x: number, y: number) {
 }
 
 /** The map's own quest: places to search or hold, cans to carry and root clusters to break. */
-export function drawMapQuest(under: G, over: G, q: MapQuestSnap, time: number) {
+export function drawMapQuest(under: G, over: G, q: MapQuestSnap, time: number, solid = false) {
   if (q.phase !== 'active') return;
   const pulse = 0.5 + 0.5 * Math.sin((time / 900) * TAU);
   for (const [x, y, r, pct, done] of q.points) {
@@ -138,11 +141,11 @@ export function drawMapQuest(under: G, over: G, q: MapQuestSnap, time: number) {
     }
     under.lineStyle(3, OBJECTIVE, 0.7).strokeCircle(x, y, r);
     brackets(under, x, y, r * 0.55 + 8 * pulse);
-    if (q.kind === 'carry') generator(under, x, y, time);
+    if (q.kind === 'carry' && !solid) generator(under, x, y, time);
     meter(over, x, y, r, pct, 12);
   }
   for (const [x, y, carrier] of q.cans) {
-    can(carrier ? over : under, x, y - (carrier ? 70 : 0));
+    if (!solid) can(carrier ? over : under, x, y - (carrier ? 70 : 0));
     if (!carrier) brackets(under, x, y, 56 + 8 * pulse, 4);
   }
 }

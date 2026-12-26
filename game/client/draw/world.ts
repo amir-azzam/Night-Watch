@@ -2,11 +2,12 @@
 // enemy danger is an orange filled area while it warns and red while it hurts, with a pulsing
 // edge, inward teeth and a sweep that closes when it lands. Healing is green with plus signs.
 // Player effects are open shapes in the owner's colour, faded when the owner is someone else.
-import type Phaser from 'phaser';
 import { ZONE_KINDS, type Fx, type Snapshot, type TelegraphSnap } from '../../shared/protocol';
 import { HAZARD, HAZARD_WARN, HEAL, type Tone } from '../palette';
+import type { PaintTarget } from './target';
 
-type G = Phaser.GameObjects.Graphics;
+/** A Phaser Graphics in the 2D renderer, the ground painter in the 3D one. */
+type G = PaintTarget;
 type ToneOf = (owner: number) => Tone;
 type Point = { x: number; y: number };
 
