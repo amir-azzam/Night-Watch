@@ -1,9 +1,13 @@
 // Wire protocol. JSON with short keys. Client messages are parsed at the server boundary.
-import { AIM_MODES, type AimMode, type Choice, type HeroId, type Phase, type PickSource, type QuestKind, type Team } from './types';
+import { AIM_MODES, type AimMode, type Choice, type HeroId, type ItemId, type Phase, type PickSource, type QuestKind, type Rarity, type Team } from './types';
+import type { CardKind } from './data/cards';
+import type { CardTag, ClassId, QuestStep } from './data/design';
 import { HERO_IDS } from './data/heroIds';
 import { MAP_IDS, type MapId } from './data/map';
 import type { Shape } from './data/heroes';
-import { CARDS_PER_PICK, RUN_LENGTHS, type RunLength } from './data/rules';
+import { MAX_CHOICES, RUN_LENGTHS, type RunLength } from './data/rules';
+
+export type { CardKind, CardTag, ClassId };
 
 export interface InputMsg {
   t: 'in';
@@ -15,8 +19,24 @@ export interface InputMsg {
   u: boolean; // interact key held
 }
 
+/**
+ * The meta shop works outside rooms: profile, buy, refund and unlock may be sent before join.
+ * `pid` is a random id the browser makes once (crypto.randomUUID) and keeps in localStorage.
+ * Each of them is answered with a 'profile' message.
+ */
+export type ProfileMsg =
+  | { t: 'profile'; pid: string }
+  | { t: 'buy'; pid: string; id: string } // one rank of a shop upgrade
+  | { t: 'refund'; pid: string } // refund all upgrades, hero unlocks stay
+  | { t: 'unlock'; pid: string; hero: HeroId }; // buy a locked hero
+
 export type ClientMsg =
-  | { t: 'join'; room: string; name: string }
+  | ProfileMsg
+  // pid makes the seat survive a page refresh: join the same room with the same pid to take it back.
+  // Without a pid there is no profile: no shop upgrades, no payout and no rejoin.
+  | { t: 'join'; room: string; name: string; pid?: string }
+  | { t: 'leave' } // quit on purpose: pays out now and frees the seat
+  | { t: 'reroll'; r: number } // replace the cards of this pick, when me.rerolls is above 0
   | { t: 'hero'; id: HeroId }
   | { t: 'ready'; v: boolean }
   | { t: 'start' }
@@ -24,10 +44,71 @@ export type ClientMsg =
   | { t: 'map'; id: MapId } // host only
   | { t: 'pong'; n: number } // answer to ping
   | InputMsg
-  | { t: 'choose'; r: number; i: number } // r: pick round, so a late double click cannot spill over
+  | { t: 'choose'; r: number; i: number } // r: pick round, so a late double click cannot spill over. i: 0 to 3
   | { t: 'again' };
 
-export interface LobbyPlayer { id: number; name: string; hero: HeroId; ready: boolean }
+export interface LobbyPlayer { id: number; name: string; hero: HeroId; ready: boolean; away: boolean } // away: disconnected, seat held
+
+// ---------------------------------------------------------------- cards, items and sets
+
+export interface SetProgress {
+  id: string;
+  name: string; // "Wall"
+  have: number; // items of this set the player carries
+  need: number; // 3, or 2 with Set expert
+  bonus: string; // the bonus text
+}
+
+/**
+ * One card of a pick. It is a Choice with everything a card shows, so the client needs no lookup.
+ * Show rarity 'broken' as "Endgame".
+ */
+export type CardOffer = Choice & {
+  key: string; // `${kind}:${id}`. An evolution card shares its id with its weapon, so never key on id alone
+  kind: CardKind; // weapon, passive, upgrade, endgame, fallback, evolution or item
+  name: string;
+  effect: string; // final player text for this level
+  rarity: Rarity;
+  tag: CardTag; // offense, defense, utility or build
+  rank: number; // the level or rank held after picking, 1 for a card taken once
+  maxRank: number; // 0 = no limit
+  endgame: boolean;
+  evolution: boolean;
+  set: SetProgress | null; // item cards: the set of the player's class, with have counted after picking
+};
+
+/** The lasting result of a run, paid into the profile. The parts add up to total. */
+export interface PayoutParts {
+  base: number; time: number; kills: number; pickups: number;
+  crates: number; mapQuest: number; boss: number; win: number;
+  bonus: number; // from the Better pay upgrade
+}
+
+export interface ProfileView {
+  gold: number;
+  ranks: Record<string, number>; // shop upgrade id -> ranks owned
+  unlocked: HeroId[]; // heroes this profile may pick, the free ones included
+}
+
+/** What hero select shows. Static data: build it with heroInfo() from data/heroInfo.ts. */
+export interface HeroSelectInfo {
+  id: HeroId;
+  name: string;
+  classId: ClassId;
+  className: string;
+  classText: string;
+  weaponType: string;
+  weaponName: string;
+  range: 'melee' | 'ranged';
+  difficulty: 'easy' | 'medium' | 'hard';
+  tagline: string;
+  accent: string; // css colour
+  abilities: { key: string; name: string; effect: string; unlockLevel: number; cooldown: number }[];
+  backstory: string; // paragraphs split by a blank line
+  evolution: { name: string; effect: string; task: string };
+  sets: { id: string; name: string; items: ItemId[]; bonus: string }[];
+  locked: { gold: number; task: string } | null; // null for the heroes free from the start
+}
 
 export interface PlayerSnap {
   id: number; n: string; h: HeroId;
@@ -42,6 +123,8 @@ export interface PlayerSnap {
   c: number; // colour slot
   pg: number; // round trip in ms, -1 until measured
   dsh: boolean; // mid dash, so the client does not predict
+  ev: boolean; // the class weapon has evolved, for the evolved look
+  away: boolean; // disconnected, seat held for a rejoin
 }
 
 export interface SelfSnap {
@@ -51,6 +134,13 @@ export interface SelfSnap {
   speed: number; // for client prediction
   dodge: number; // seconds until the next dodge, 0 = ready
   ack: number; // the last input this position includes
+  items: ItemId[]; // build items carried, in the order taken
+  slots: number; // item slots, 6 or 7
+  sets: SetProgress[]; // the 3 sets of the hero's class. have >= need means the bonus is on
+  // The class weapon's evolution task. 'ready' means the card comes at the next level up.
+  evo: { n: number; need: number; state: 'working' | 'ready' | 'evolved' };
+  rerolls: number; // pick rerolls left
+  revives: number; // self revives left, from Second chance
 }
 
 export interface BossSnap {
@@ -75,6 +165,27 @@ export interface QuestSnap {
   hunt: [x: number, y: number, hp: number, mhp: number] | null;
 }
 
+/** The map's own quest. It runs next to the crate quest and ends when the boss arrives. */
+export interface MapQuestSnap {
+  id: string; // key of MAP_QUESTS data: name, goal and reward text come from there
+  phase: 'active' | 'done' | 'failed';
+  step: number; // index of the current step
+  kind: QuestStep['kind'];
+  count: number; // finished parts of this step: points searched, cans delivered, clusters destroyed
+  need: number;
+  // search spots, the hold circle, delivery targets or root clusters. pct is 0..1: search or hold
+  // progress, cans delivered to a target, or health left on a cluster
+  points: [x: number, y: number, r: number, pct: number, done: 0 | 1][];
+  cans: [x: number, y: number, carrier: number][]; // carry step: cans not delivered yet. carrier 0 = on the ground
+}
+
+/** The item chest. Hold the interact key next to it to open it. */
+export interface ChestSnap {
+  x: number; y: number;
+  left: number; // seconds before it is gone
+  hold: number; // opening, 0..1
+}
+
 export type Fx =
   // o is the player who caused it, 0 for the enemy.
   | { k: 'boom'; x: number; y: number; r: number; o: number }
@@ -89,7 +200,8 @@ export type Fx =
 
 /** [id, typeIndex, x, y, hpPct, flags] */
 export const ENEMY_STRIDE = 6;
-export const EF = { swell: 1, slow: 2, stun: 4, hit: 8 } as const;
+/** root marks a map quest root cluster, which travels as a 'nest'. */
+export const EF = { swell: 1, slow: 2, stun: 4, hit: 8, root: 16 } as const;
 
 export const PROJ_KINDS = ['shell', 'seed', 'round', 'hook', 'blade', 'arrow', 'rivet', 'drop', 'crab', 'drone'] as const;
 export type ProjKind = (typeof PROJ_KINDS)[number];
@@ -101,7 +213,7 @@ export const ZONE_KINDS = [
 ] as const;
 export type ZoneKind = (typeof ZONE_KINDS)[number];
 
-export const PICKUP_KINDS = ['xp1', 'xp2', 'xp3', 'card', 'heal', 'vacuum', 'gold'] as const;
+export const PICKUP_KINDS = ['xp1', 'xp2', 'xp3', 'card', 'heal', 'vacuum', 'gold', 'item'] as const; // item: a brute's build item drop
 export type PickupKind = (typeof PICKUP_KINDS)[number];
 
 export interface TelegraphSnap {
@@ -121,7 +233,7 @@ export interface Snapshot {
   ph: Phase;
   time: number;
   bossAt: number;
-  team: Team & { next: number };
+  team: Team & { next: number }; // gold: what the run would pay if it ended now, before Better pay
   ps: PlayerSnap[];
   me: SelfSnap | null;
   e: number[];
@@ -131,9 +243,12 @@ export interface Snapshot {
   pk: [id: number, kind: number, x: number, y: number][];
   fx: Fx[];
   boss: BossSnap | null;
-  lu: { r: number; source: PickSource; left: number; choices: Choice[] | null; waiting: number[] } | null; // waiting: player ids
+  // waiting: player ids. source 'item' is a pick of 3 or 4 build items. choices holds 2 to 4 cards
+  lu: { r: number; source: PickSource; left: number; choices: CardOffer[] | null; waiting: number[] } | null;
   cd: number; // seconds left of the countdown, 0 outside it
   q: QuestSnap | null;
+  mq: MapQuestSnap | null;
+  chest: ChestSnap | null;
   map: MapId;
   lost: 'wiped' | 'enrage' | null;
   host: number;
@@ -144,6 +259,9 @@ export type ServerMsg =
   // seconds is what the run will last. fixed means the server set it and the host cannot change it.
   | { t: 'lobby'; host: number; players: LobbyPlayer[]; running: boolean; length: RunLength; seconds: number; fixed: boolean; map: MapId }
   | { t: 'ping'; n: number }
+  | { t: 'profile'; profile: ProfileView; error?: string } // error says why a buy or unlock was refused
+  // Sent once when the run ends, or on leaving. gold is the new balance.
+  | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[] }
   | Snapshot
   | { t: 'err'; msg: string };
 
@@ -152,6 +270,10 @@ const num = (v: unknown, lo: number, hi: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
 
 export const ROOM_CODE = /^[A-Z]{4}$/;
+/** A browser's profile id. crypto.randomUUID() fits. */
+export const PROFILE_ID = /^[A-Za-z0-9-]{16,64}$/;
+
+const pidOf = (v: unknown) => (typeof v === 'string' && PROFILE_ID.test(v) ? v : null);
 
 /** Returns null for anything that is not a well formed client message. */
 export function parseClientMsg(raw: string): ClientMsg | null {
@@ -166,7 +288,27 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'join': {
       if (typeof m.room !== 'string' || !ROOM_CODE.test(m.room)) return null;
       const name = typeof m.name === 'string' ? m.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14) : '';
-      return { t: 'join', room: m.room, name: name || 'Keeper' };
+      const pid = pidOf(m.pid);
+      return { t: 'join', room: m.room, name: name || 'Keeper', ...(pid ? { pid } : {}) };
+    }
+    case 'profile':
+    case 'refund': {
+      const pid = pidOf(m.pid);
+      return pid ? { t: m.t, pid } : null;
+    }
+    case 'buy': {
+      const pid = pidOf(m.pid);
+      return pid && typeof m.id === 'string' && m.id.length <= 32 ? { t: 'buy', pid, id: m.id } : null;
+    }
+    case 'unlock': {
+      const pid = pidOf(m.pid);
+      return pid && HERO_IDS.includes(m.hero as HeroId) ? { t: 'unlock', pid, hero: m.hero as HeroId } : null;
+    }
+    case 'leave':
+      return { t: 'leave' };
+    case 'reroll': {
+      const r = num(m.r, 0, 1e9);
+      return r === null ? null : { t: 'reroll', r };
     }
     case 'hero':
       return HERO_IDS.includes(m.id as HeroId) ? { t: 'hero', id: m.id as HeroId } : null;
@@ -187,7 +329,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'choose': {
       const r = num(m.r, 0, 1e9);
       const i = m.i;
-      return r === null || typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= CARDS_PER_PICK ? null : { t: 'choose', r, i };
+      return r === null || typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= MAX_CHOICES ? null : { t: 'choose', r, i };
     }
     case 'in': {
       const s = num(m.s, 0, 1e12);

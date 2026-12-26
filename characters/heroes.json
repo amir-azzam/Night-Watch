@@ -65,17 +65,7 @@
           "damage": 32,
           "area": 115
         }
-      ],
-      "evolution": {
-        "name": "Magnesium rain",
-        "pairedPassive": "Projectile Count",
-        "level": 6,
-        "cooldown": 1.5,
-        "count": 8,
-        "damage": 38,
-        "area": 135,
-        "effect": "Every burst goes off a second time after 0.6 seconds for 18 damage."
-      }
+      ]
     },
     "abilities": [
       {
@@ -130,7 +120,8 @@
         "duration": 2,
         "effect": "Call 3 flare strikes on one area, 1 second apart."
       }
-    ]
+    ],
+    "backstory": "Pella's family fired the winter fair displays over the Varrow river for three generations. On the ninth night she was loading shells on the east bank when the hospital lights went out. The dead came down to the water toward the noise of her test shots, and she understood what that meant. She fired the whole show from the far end of the bridge. It took four hours. The streets behind her emptied, and Brontel brought 300 patients out through the gap.\n\nShe has been the crew's bait ever since. Ombru gives her magnesium from the steelworks, and she packs it into tubes on a staff cut from a street lamp. Nacreth complains that every flare warms up what she has just frozen, and then freezes the next crowd for her anyway.\n\nPella's mother drives the second bus. The two of them argue about fuse lengths on the radio until Torven asks for the channel back."
   },
   {
     "id": "sivra",
@@ -198,17 +189,7 @@
           "damage": 41,
           "area": 90
         }
-      ],
-      "evolution": {
-        "name": "Living cure",
-        "pairedPassive": "Health Regen",
-        "level": 6,
-        "cooldown": 0.8,
-        "count": 2,
-        "damage": 46,
-        "area": 105,
-        "effect": "The first splash of each attack also heals the weakest ally within 300 units for 12."
-      }
+      ]
     },
     "abilities": [
       {
@@ -262,7 +243,8 @@
         "duration": 8,
         "effect": "Heal allies for 180 or more and cut their cooldowns 20% for 8 seconds."
       }
-    ]
+    ],
+    "backstory": "Sivra was a paramedic for 31 years and came out of retirement to cover nights on ward 3. She was the one who wrote down that the first patient's pulse stopped at 02:10 and started again at 02:14. Ondrel told her the monitor was faulty. On the ninth night she locked the ward doors from the inside, sent eleven people down the laundry chute, and left with a cooler of samples that Nacreth had kept cold against orders.\n\nIn the hospital kitchen she found that a virus in the river water eats Mend. In a living wound it clears the rot and lets the skin close. In the dead it dissolves what holds them up. She brews it in stock pots on the lead bus and fires it in glass vials.\n\nShe keeps a list of everyone she could not save. Ombru burned them and said each name aloud, because she asked him to. Dorrum's son is on the first page."
   },
   {
     "id": "brontel",
@@ -330,17 +312,7 @@
           "damage": 76,
           "area": 220
         }
-      ],
-      "evolution": {
-        "name": "Siege gate",
-        "pairedPassive": "Armor",
-        "level": 6,
-        "cooldown": 1.1,
-        "count": 1,
-        "damage": 90,
-        "area": 245,
-        "effect": "Bashes the full circle, then hits behind for half damage after 0.3 seconds."
-      }
+      ]
     },
     "abilities": [
       {
@@ -394,7 +366,8 @@
         "duration": 6,
         "effect": "Slam, draw enemies to you, and cut allied damage taken 40% for 6 seconds."
       }
-    ]
+    ],
+    "backstory": "Brontel ran the city police bomb squad, which was himself, one partner and a robot. When the hospital stopped answering on the ninth night, he had the only suit in Varrow that teeth could not get through, so he walked in. He walked in eleven times. On the last trip he held a stairwell door for twenty minutes while Pella's fireworks pulled the crowd to the river, and 300 patients went down the stairs behind him.\n\nAt Gate Six he stood next to Torven until the gate shut. The two men barely speak and always end up shoulder to shoulder.\n\nAn old blast took most of his hearing, so he watches hands and faces instead. He counts people onto the bus out loud, every time, and nobody drives until he reaches the number. Tullo kept his robot running for years on spare parts. Its tracks now move her heavy loader. He says it was always the braver partner."
   },
   {
     "id": "ombru",
@@ -462,17 +435,7 @@
           "damage": 40,
           "area": 260
         }
-      ],
-      "evolution": {
-        "name": "Blast furnace",
-        "pairedPassive": "Max HP",
-        "level": 6,
-        "cooldown": 0.85,
-        "count": 1,
-        "damage": 48,
-        "area": 290,
-        "effect": "Adds 2.5% of your maximum HP instead. Enemies the pulse kills explode for 60 damage."
-      }
+      ]
     },
     "abilities": [
       {
@@ -527,7 +490,8 @@
         "duration": 6,
         "effect": "Release 6 fire pulses, 1 a second, that drag enemies 45 units closer."
       }
-    ]
+    ],
+    "backstory": "Ombru tended the number two furnace at the Varrow steelworks for nineteen years. When the morgues filled up, the city asked the works for help, and he was the one who didn't say no. In the first week he learned that fire stops the dead and little else does. In the second he learned that they walk toward the heat. When the works fell on day 15, he opened the furnace doors, stood beside them in his silver suit, and let the dead walk in past him until the gas ran out.\n\nHe took the burner ring off a ladle heater and hung it on his belt. Before he burned the patients of ward 3, Sivra gave him their names. He can still say all 61.\n\nHe saves the magnesium scraps for Pella and has asked her twice to stop testing them near the fuel. After most runs he and Dorrum share one flask and very few words."
   },
   {
     "id": "kestil",
@@ -595,17 +559,7 @@
           "damage": 40,
           "area": 190
         }
-      ],
-      "evolution": {
-        "name": "Wind cutter",
-        "pairedPassive": "Move Speed",
-        "level": 6,
-        "cooldown": 0.6,
-        "count": 2,
-        "damage": 46,
-        "area": 215,
-        "effect": "Every cut also throws a piercing slash 220 units forward for half damage."
-      }
+      ]
     },
     "abilities": [
       {
@@ -660,7 +614,8 @@
         "duration": 1.5,
         "effect": "Cut everything within 290 units 5 times in 1.5 seconds while untouchable."
       }
-    ]
+    ],
+    "backstory": "Kestil carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.\n\nHer sword is a leaf spring from a dead bus. Dorrum cut it free and Ombru tempered it in the last heat of the furnace. She goes for the tendons first, because the gel needs something to pull on.\n\nBefore each run she scouts the streets alone and chalks the corners for the buses, red for blocked and white for open. Twice now she has found chalk marks that are not hers. Someone else is running the city at night, and they are faster."
   },
   {
     "id": "dorrum",
@@ -728,17 +683,7 @@
           "damage": 132,
           "area": 300
         }
-      ],
-      "evolution": {
-        "name": "Aftershock",
-        "pairedPassive": "Area Size",
-        "level": 6,
-        "cooldown": 1.25,
-        "count": 1,
-        "damage": 154,
-        "area": 335,
-        "effect": "A second wave hits the same arc after 0.4 seconds for 75 damage."
-      }
+      ]
     },
     "abilities": [
       {
@@ -793,7 +738,8 @@
         "duration": 2,
         "effect": "Slam ahead, stunning enemies for 2 seconds and pushing them 150 units away."
       }
-    ]
+    ],
+    "backstory": "Dorrum took down buildings for forty years and never hurt a passer-by. He was foreman on the rail tunnel under Varrow when the roof came in. The inquiry had just cleared him when there was nobody left to hold an inquiry. The tunnel crushed 61 people, and one of them was his son Ivo. The doctors had nothing else to offer, so Ivo signed for Mend. He walked again for nine days.\n\nDorrum's hammer is a length of that tunnel's rail welded to a pipe. He drops stairwells and walls to steer the dead, and he can tell you to the brick which way a house will fall.\n\nSivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Kestil \"the kid\" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing."
   },
   {
     "id": "veskir",
@@ -861,17 +807,7 @@
           "damage": 111,
           "area": 52
         }
-      ],
-      "evolution": {
-        "name": "True flight",
-        "pairedPassive": "Crit",
-        "level": 6,
-        "cooldown": 0.85,
-        "count": 1,
-        "damage": 130,
-        "area": 65,
-        "effect": "Arrows pass through every enemy, and every third arrow is a critical hit."
-      }
+      ]
     },
     "abilities": [
       {
@@ -926,7 +862,8 @@
         "duration": 1,
         "effect": "Aim for 1 second, then pierce every enemy in a 1,400-unit line."
       }
-    ]
+    ],
+    "backstory": "Veskir was the ranger for the pine woods above the Hask farm. Two years before the outbreak she reported deer that had been dead for days and were still standing at the tree line. She sent photographs, soil samples and a map. Ondrel Medical bought the land the next month and thanked her for the tip. She has read that letter aloud to the crew exactly once.\n\nShe shoots a bow because sound brings the dead, and because an arrow can be pulled out and used again. She picks the toughest body in a crowd, marks it, and leaves the rest of the crew to break it.\n\nThe Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Kestil to read tracks."
   },
   {
     "id": "nacreth",
@@ -994,17 +931,7 @@
           "damage": 62,
           "area": 120
         }
-      ],
-      "evolution": {
-        "name": "Black ice",
-        "pairedPassive": "Duration",
-        "level": 6,
-        "cooldown": 1,
-        "count": 4,
-        "damage": 72,
-        "area": 140,
-        "effect": "Every splash leaves ice for 2 seconds that slows and deals 18 damage a second."
-      }
+      ]
     },
     "abilities": [
       {
@@ -1058,7 +985,8 @@
         "duration": 3,
         "effect": "Freeze enemies within 440 units for 3 seconds, then shatter them for damage."
       }
-    ]
+    ],
+    "backstory": "Nacreth ran the cold chain for Ondrel Medical. Every vial of Mend left the lab in her flasks at minus seventy degrees. She was told it was a skin gel. She noticed that vials which warmed up early kept moving inside the glass, wrote three reports about it, and kept the copies. On day 8 Sivra called to ask what the gel did when a patient died. Nacreth looked into the freezer, then drove to the hospital with every cooler she had.\n\nCold is the one thing Mend can't work through. It stiffens, and then it cracks. She rebuilt a transport flask so that it fires canisters of coolant. In the first week she lost two people on a floor she could not get back across, so she now runs a cable from her belt to safe ground. Tullo built the reel.\n\nOndrel's recovery teams still call her by her staff number and ask for the reports. Veskir has a better idea about who should read them."
   },
   {
     "id": "tullo",
@@ -1126,17 +1054,7 @@
           "damage": 31,
           "area": 65
         }
-      ],
-      "evolution": {
-        "name": "Breaker robots",
-        "pairedPassive": "Ability Haste",
-        "level": 6,
-        "cooldown": 1,
-        "count": 4,
-        "damage": 36,
-        "area": 75,
-        "effect": "Every second clamp hits the same enemy again for 18 damage after 0.2 seconds."
-      }
+      ]
     },
     "abilities": [
       {
@@ -1191,7 +1109,8 @@
         "duration": 8,
         "effect": "Call a heavy loader for 8 seconds. It hunts enemies and slams around itself."
       }
-    ]
+    ],
+    "backstory": "Tullo fixed the picking robots at a parcel warehouse on the Varrow ring road. There were forty of them, flat machines with one clamp each, built to find a box and not let go. She was on the night shift when the dead came through the loading doors. The robots had been told to clear the floor, so they cleared it. By morning she had changed what counted as a box, and six of them followed her out.\n\nShe had looked after Brontel's bomb robot for years, for cash and for fun, and he came to find her before anyone else did. She has since built Nacreth's cable reel, the pump on Ombru's burner and the door motors on all four buses. She keeps a list of who owes her bolts.\n\nAt twenty-two she is the youngest on the crew. Torven gives her the safest position in every plan. She leaves it every time, because her robots can't see around corners. Each one has a name, and she won't tell anyone what the names are."
   },
   {
     "id": "torven",
@@ -1205,7 +1124,7 @@
     "concept": "A veteran of a special forces bioterror response unit, Torven holds the quarantine line while his team evacuates survivors.",
     "look": "Torven always wears a ballistic helmet with an NVG mount, side rails and a headset. Smoked goggles and a black balaclava hide his face. A gray wolf patch marks the shoulder of his dark olive jacket. A plate carrier with magazine pouches and a chest radio fits his broad frame. He wears tactical gloves, a thigh holster, knee pads and combat boots and carries a suppressed M4-style carbine in desert MultiCam.",
     "personality": "Keep talking. I can find you by your voice.",
-    "unlock": "Defeat 500 enemies in one run",
+    "unlock": "Free",
     "synergy": "Flash the crowd around a downed keeper, then call the pack to cover the revive.",
     "art": "art/torven.png",
     "stats": {
@@ -1259,17 +1178,7 @@
           "damage": 15,
           "area": 16
         }
-      ],
-      "evolution": {
-        "name": "Hard Target",
-        "pairedPassive": "Armor",
-        "level": 6,
-        "cooldown": 0.1,
-        "count": 1,
-        "damage": 17,
-        "area": 16,
-        "effect": "Rounds pass through suppressed foes and can hit up to three enemies each."
-      }
+      ]
     },
     "innate": {
       "name": "Pinning Fire",
@@ -1354,6 +1263,7 @@
         "duration": 8,
         "effect": "Allies take 25% less damage. Carbine hits apply Pinning fire's slow."
       }
-    ]
+    ],
+    "backstory": "Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Kestil ran the last group in with the dead one street behind her.\n\nFive of his section died in those 41 minutes, and two went missing. The Cordon charged him for the delay and never found the time to arrest him.\n\nThe gray wolf patch was the section's own, and he is the one left to wear it. He took his rifle and his radio to Line Nine, where he plans every run and talks the crew through it. He still leaves the old channel open. Twice, at night, someone on it has answered with the section's wolf call. He has told only Sivra."
   }
 ]

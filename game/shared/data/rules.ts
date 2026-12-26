@@ -20,6 +20,8 @@ export const PICK_SECONDS = 30;
 export const COUNTDOWN_SECONDS = 3; // after the last pick, before the run resumes
 export const CARDS_PER_PICK = 3;
 export const ENDGAME_CARDS = 2;
+/** The most cards one pick can hold: 3 and an evolution card, or 4 items. */
+export const MAX_CHOICES = 4;
 /** Picks from this share of the run on are endgame picks. */
 export const ENDGAME_FROM = 0.8;
 export const cardsForPick = (time: number, bossAt: number) => (time >= bossAt * ENDGAME_FROM ? ENDGAME_CARDS : CARDS_PER_PICK);

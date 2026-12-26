@@ -142,7 +142,7 @@ export class Room {
   }
 
   private sendLobby() {
-    const players: LobbyPlayer[] = [...this.members.values()].map(({ id, name, hero, ready }) => ({ id, name, hero, ready }));
+    const players: LobbyPlayer[] = [...this.members.values()].map(({ id, name, hero, ready }) => ({ id, name, hero, ready, away: false }));
     const msg: ServerMsg = {
       t: 'lobby', host: this.host, players, running: this.world !== null,
       length: this.length, seconds: this.runSeconds, fixed: this.fixedSeconds > 0, map: this.map,
