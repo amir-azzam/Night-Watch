@@ -33,6 +33,7 @@ export interface LobbyView {
   onStart: () => void;
   onLeave: () => void;
   onSettings: () => void;
+  onShop: () => void;
 }
 
 /** A locked hero can be read about without being picked, so this is kept apart from the pick. */
@@ -55,6 +56,7 @@ export function showLobby(v: LobbyView) {
       el('header', { class: 'row spread' },
         el('div', { class: 'row' }, el('h1', { text: 'Room' }), codeTiles(v.room), copyButton(v.room)),
         el('div', { class: 'row' },
+          el('button', { text: 'Shop', onclick: v.onShop }),
           el('button', { text: 'Settings', onclick: v.onSettings }),
           el('button', { text: 'Leave', onclick: v.onLeave }),
         ),

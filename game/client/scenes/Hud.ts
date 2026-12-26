@@ -1,7 +1,7 @@
 // The in run overlay: timer and boss at the top, team on the left, and your own HP, abilities,
 // build and XP along the bottom.
 import { abilityBar, ABILITY_KEYS } from '../../shared/data/abilityBar';
-import { EVOLUTIONS, ITEMS, MAP_QUESTS } from '../../shared/data/design';
+import { BUILD_SETS, EVOLUTIONS, ITEMS, MAP_QUESTS } from '../../shared/data/design';
 import { WEAPON_ICON, cardFace } from '../../shared/data/cards';
 import { HEROES } from '../../shared/data/heroes';
 import { PASSIVES } from '../../shared/data/passives';
@@ -14,6 +14,7 @@ import { css, slotColor } from '../palette';
 import { settings } from '../settings';
 import { AIM_ICON, AIM_LABEL } from '../ui/parts';
 import { icon } from '../ui/icons';
+import { itemIcon, setCount } from '../ui/itemIcons';
 import type { Arrow } from './Game';
 
 /** Countdowns round up, so they reach 0:00 only when the time is really out. */
@@ -94,12 +95,12 @@ function renderItems(mine: NonNullable<Snapshot['me']>) {
   renderWhenChanged(items, JSON.stringify([mine.items, mine.slots, mine.sets]), () => {
     if (!mine.items.length) return [];
     return [
-      el('span', { class: 'slot' },
-        ...mine.items.map((id) => el('img', { src: `art/ui/${ITEMS[id].tag}.png`, alt: ITEMS[id].name })),
+      el('span', { class: 'slot', title: mine.items.map((id) => `${ITEMS[id].name}: ${ITEMS[id].effect}`).join('\n') },
+        ...mine.items.map((id) => itemIcon(id, 20)),
         el('b', { text: `${mine.items.length} of ${mine.slots} items` })),
       ...mine.sets.filter((set) => set.have > 0).map((set) =>
-        el('span', { class: set.have >= set.need ? 'slot set on' : 'slot set' },
-          el('b', { text: `${set.name} ${Math.min(set.have, set.need)} of ${set.need}` }))),
+        el('span', { class: set.have >= set.need ? 'slot set on' : 'slot set', title: `Set bonus: ${set.bonus}` },
+          el('b', { text: `${set.name}: ${setCount(set)}` }))),
     ];
   });
 }
@@ -114,7 +115,7 @@ const timer = el('div', { class: 'timer' });
 const objective = el('div', { class: 'objective' });
 const bossBar = bar('boss');
 const bossNote = el('div', { class: 'note' });
-const bossBox = el('div', { class: 'boss-box' }, el('div', { text: 'The Hive Mother' }), bossBar.box, bossNote);
+const bossBox = el('div', { class: 'boss-box' }, el('div', { class: 'boss-name', text: 'The Hive Mother' }), bossBar.box, bossNote);
 const team = el('div', { class: 'team' });
 const stats = el('div', { class: 'stats' });
 const loadout = el('div', { class: 'loadout' });
@@ -174,8 +175,9 @@ function mate(p: PlayerSnap) {
 
 export function updateHud(s: Snapshot, you: number, aim: AimMode) {
   timer.textContent = clock(s.time, Math.floor);
-  objective.textContent = s.q ? questLine(s.q, you)
-    : s.boss ? 'Kill the Hive Mother' : `The Hive Mother arrives in ${clock(s.bossAt - s.time)}`;
+  // With the boss up, her bar is the objective, and the line would only cover more of her.
+  objective.hidden = !!s.boss;
+  objective.textContent = s.q ? questLine(s.q, you) : `The Hive Mother arrives in ${clock(s.bossAt - s.time)}`;
 
   bossBox.hidden = !s.boss;
   if (s.boss) {
@@ -223,7 +225,8 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
 
 function renderBoard(s: Snapshot, you: number) {
   const owned = s.me?.items ?? [];
-  renderWhenChanged(board, `${s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|')}|${owned.join()}`, () => [
+  const sets = s.me?.sets ?? [];
+  renderWhenChanged(board, `${s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|')}|${owned.join()}|${sets.map((set) => `${set.have}/${set.need}`).join()}`, () => [
     el('h2', { text: 'Team' }),
     el('table', { class: 'table' },
       el('thead', {}, el('tr', {}, ...['Player', 'Hero', 'HP', 'Ping'].map((text) => el('th', { text })))),
@@ -233,7 +236,15 @@ function renderBoard(s: Snapshot, you: number) {
     ),
     owned.length ? el('h2', { text: 'Your items' }) : null,
     owned.length
-      ? el('ul', { class: 'board-items' }, ...owned.map((id) => el('li', {}, el('b', { text: ITEMS[id].name }), el('span', { text: ITEMS[id].effect }))))
+      ? el('ul', { class: 'board-items' }, ...owned.map((id) =>
+        el('li', {}, itemIcon(id, 20), el('b', { text: ITEMS[id].name }), el('span', { text: ITEMS[id].effect }))))
+      : null,
+    sets.length ? el('h2', { text: 'Item sets of your class' }) : null,
+    sets.length
+      ? el('ul', { class: 'board-items' }, ...sets.map((set) => el('li', { class: set.have >= set.need ? 'on' : '' },
+        el('b', { text: `${set.name}: ${setCount(set)}` }),
+        el('span', { text: set.bonus }),
+        el('small', { text: (BUILD_SETS.find((row) => row.id === set.id)?.items ?? []).map((id) => ITEMS[id].name).join(', ') }))))
       : null,
   ]);
 }
@@ -296,6 +307,12 @@ export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number
     div.style.cssText = `left:${a.x}px;top:${a.y}px;transform:rotate(${a.angle}rad)`;
   });
   debug.textContent = showDebug ? `FPS ${fps.toFixed(0)}, entities ${entities}` : '';
+}
+
+/** Where the HUD is on screen right now, so markers can stay off it. */
+export function hudBoxes() {
+  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .boss-box, .stats, .task, .mate, .bottom)');
+  return [...parts].map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
 }
 
 export function showHud(visible: boolean) {

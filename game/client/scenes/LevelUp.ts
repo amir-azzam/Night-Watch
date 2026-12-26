@@ -19,6 +19,32 @@ window.addEventListener('keydown', (e) => {
 
 let chosen = -1;
 
+const CARD = { width: 240, height: 336, gap: 18 };
+
+/**
+ * Sizes the row of cards to the window, on one line or two, whichever keeps the cards larger.
+ * The footer and the titles above need about 190 px, plus the level up screen's bottom padding.
+ */
+function fit() {
+  const row = root().querySelector<HTMLElement>('.choices');
+  if (!row) return;
+  const count = row.children.length;
+  const cap = innerWidth <= 1100 || innerHeight <= 660 ? 0.8 : 1;
+  const wide = innerWidth - 40;
+  const tall = innerHeight - 190 - Math.min(120, innerHeight * 0.15);
+  const layout = (perLine: number) => {
+    const lines = Math.ceil(count / perLine);
+    const width = perLine * CARD.width + (perLine - 1) * CARD.gap + 16;
+    return { width, zoom: Math.min(cap, wide / width, tall / (lines * CARD.height + (lines - 1) * CARD.gap)) };
+  };
+  const one = layout(count);
+  const two = layout(Math.ceil(count / 2));
+  const best = two.zoom > one.zoom ? two : one;
+  row.style.zoom = String(best.zoom);
+  row.style.width = `${best.width}px`;
+}
+addEventListener('resize', fit);
+
 /** The cards already on screen leave on their own layer, so the next screen need not wait. */
 function dismiss(node: HTMLElement) {
   const row = node.querySelector<HTMLElement>('.choices');
@@ -80,6 +106,7 @@ export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number)
         ? el('button', { class: 'reroll', text: `Replace these cards (${rerolls} left)`, onclick: () => reroll(lu.r) })
         : null),
   ]);
+  fit();
   const waiting = new Set(lu.waiting);
   renderWhenChanged(node.querySelector<HTMLElement>('.pickers')!, lu.waiting.join(), () => s.ps.map((p) => {
     const dot = el('i', { class: 'dot' });

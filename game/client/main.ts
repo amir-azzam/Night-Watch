@@ -9,7 +9,7 @@ import { newRoomCode } from './invite';
 import { Net } from './net';
 import { hideEnd, updateEnd, type Payout } from './scenes/End';
 import { GameScene, type GameDeps } from './scenes/Game';
-import { mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
+import { hudBoxes, mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
 import { updateLevelUp } from './scenes/LevelUp';
 import { hideLobby, showLobby } from './scenes/Lobby';
 import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
@@ -28,6 +28,7 @@ let inRun = false;
 let previous: Snapshot | null = null;
 let payout: Payout | null = null;
 let lobbyMsg: Extract<ServerMsg, { t: 'lobby' }> | null = null;
+let shopping = false; // the shop is open over the lobby, so lobby news must not redraw over it
 const pid = profileId();
 const scene = new GameScene();
 
@@ -55,13 +56,17 @@ function enter(code: string, chosen: string) {
 const menu: MenuActions = {
   play: (chosen) => enter(newRoomCode(), chosen),
   join: enter,
-  shop: () => showShop({
+  shop: () => openShop(() => showMenu(menu)),
+};
+
+function openShop(back: () => void) {
+  showShop({
     buy: (id) => net.send({ t: 'buy', pid, id }),
     refund: () => net.send({ t: 'refund', pid }),
     unlock: (hero) => net.send({ t: 'unlock', pid, hero }),
-    back: () => showMenu(menu),
-  }),
-};
+    back,
+  });
+}
 
 function leaveRoom() {
   net.send({ t: 'leave' });
@@ -101,7 +106,7 @@ function leaveRun() {
 /** Drawn again when the save changes, so locks and unlock buttons stay current. */
 function drawLobby() {
   const msg = lobbyMsg;
-  if (!msg || inRun) return;
+  if (!msg || inRun || shopping) return;
   showLobby({
     room, you, host: msg.host, players: msg.players,
     length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
@@ -114,6 +119,13 @@ function drawLobby() {
     onStart: () => net.send({ t: 'start' }),
     onLeave: leaveRoom,
     onSettings: () => toggleSettings(true),
+    onShop: () => {
+      shopping = true;
+      openShop(() => {
+        shopping = false;
+        drawLobby();
+      });
+    },
   });
 }
 onProfile(drawLobby);
@@ -148,6 +160,7 @@ function receive(msg: ServerMsg) {
     case 's': {
       if (!inRun) {
         inRun = true;
+        shopping = false;
         hideLobby();
         toggleSettings(false);
         showHud(true);
@@ -185,6 +198,7 @@ const deps: GameDeps = {
   interp,
   sheets,
   you: () => you,
+  hudBoxes,
   onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
   sound: (cue, loudness) => audio.play(cue, loudness),
 };

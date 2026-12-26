@@ -4,7 +4,7 @@ export interface Settings {
   master: number; // 0..1
   music: number;
   sfx: number;
-  aim: AimMode; // how a run starts, C still switches it
+  aim: AimMode; // the last one chosen, here or with C
   showPing: boolean;
 }
 
