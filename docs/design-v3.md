@@ -578,7 +578,7 @@ All points use props and open ground that exist on the current maps. The team ca
 
 ## Balance
 
-The players liked the game hard. The first version of this round made it easier: in 90 bot runs heroes went down less, full runs were never lost and the boss often died in under 60 seconds. The boss claw sweep also covered 2 degrees instead of 120. These are the numbers after the fix.
+The players liked the game hard. The first version of this round made it easier: bot heroes went down less in 5-minute runs, full runs were won 12 of 12 and the boss often died in under 60 seconds. The boss claw sweep also covered 2 degrees instead of 120. These are the numbers after the fix.
 
 - **Boss health.** `BOSS.fullRunHp` is 55 in a full run. `BOSS.testRunHp` is 1.85 in a test run, on top of the zombie growth the boss already gets there.
 - **Nests.** A destroyed nest takes 5% of the boss's maximum health, down from 8%. At 8%, nests were so large a share of the fight that more health hardly lengthened it.
@@ -598,6 +598,6 @@ Bot runs, 4 players, 6 seeds on each map (`npm run bots -- --fast --seeds 6`):
 ### Not checked
 
 - The bots pick cards at random and don't use Space, so how hard the game is for a person is not measured.
-- Every full run the bots lost was lost before the boss, between minute 7.5 and 10. No bot team lost a full run at the boss.
+- Every full run the bots lost was lost before the boss, between 7:50 and 10:05. No bot team lost a full run at the boss.
 - The difficulty numbers are for 4 players. Solo, 2 and 3 player difficulty is not measured.
 - The set bonuses were judged by eye against each other.
