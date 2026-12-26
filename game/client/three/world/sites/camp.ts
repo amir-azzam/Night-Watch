@@ -1,4 +1,4 @@
-import { Finish as F, Leaf, type Model, noise, sides, timber } from '../model';
+import { Finish as F, Leaf, type Model, noise, sides } from '../model';
 import { ammo, barrierBlock, boom, chainFence, fence, fuel, gateArch, gatePost, genset, jeep, jersey, lampMast, radio, sandbags, tent, tower, wire } from '../army';
 import { boulder, bush, litter, rough, tree, tuft } from '../nature';
 import { containers } from '../structures';
@@ -70,11 +70,15 @@ function dress(g: Grounds) {
     if (i % 4 === 0) log(at(x, z), x, z, i * 1.7, 1.1 + noise(i) * 0.8, 0.06);
     else for (let j = 0; j < 5; j++) boulder(at(x, z), x + noise(i + j) * 0.7, z + noise(i * 3 + j) * 0.6, 0.05 + noise(j + i) * 0.08, i + j, 0x8d8878);
   }
+  for (let i = 0; i < 70; i++) {
+    const x = 1 + noise(i * 4.41) * 46, z = 1 + noise(i * 8.17 + 3) * 46;
+    if (!g.clear(x, z, 0.3) || offRoad(x, z) < 0.9) continue;
+    for (let k = 0; k < 2; k++) bush(at(x, z), x + k * 0.24, z + (noise(i + k) - 0.5) * 0.3, 0.32 + noise(i * 3 + k) * 0.2, i * 5 + k, [0xf6d462, 0xe0c870, 0xf4c85c][(i + k) % 3], k ? Leaf.Shrub : Leaf.Oak);
+  }
   // Cables from the generators to the tents, sunk in the dirt.
   for (const [x0, z0, x1, z1] of [[13.4, 19.9, 9.6, 15.4], [13.4, 19.9, 15, 15.4], [26.4, 29.8, 31, 31.4], [19.8, 17.9, 14, 19.2]]) {
     at(x0, z0).hose(0x2b2825, [[x0, 0.02, z0], [x0 + (x1 - x0) * 0.3, 0.02, z0 + (z1 - z0) * 0.1 + 0.4], [x0 + (x1 - x0) * 0.7, 0.02, z0 + (z1 - z0) * 0.7 - 0.3], [x1, 0.02, z1]], 0.022, F.Plain, 5);
   }
-  m.box(timber, 0.01, 0.01, 0.01, 23, -0.05, 0);
 }
 
 export const camp: Site = {
@@ -83,8 +87,9 @@ export const camp: Site = {
   reach: [3.2, 4.4, 5, 4.2],
   ragged: 0.8,
   damp: 0,
-  sky: 0x9fa4b4,
-  gain: [0.9, 0.95, 1, 1.45],
+  sky: 0x7d7f8b,
+  gain: [1.02, 1.12, 1.14, 1.55],
+  ease: [0.36, 0.56, 0.5, 0.4],
   skip: /^(tracks|landing_pad)$/,
   paint(p) {
     // Grass drifts over bare earth. The same noise decides where the tufts stand.

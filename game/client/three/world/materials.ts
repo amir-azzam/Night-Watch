@@ -288,13 +288,19 @@ export function halos(lights: Lamp[]) {
   g.setAttribute('position', new T.Float32BufferAttribute(lights.flatMap((p) => [p.x, p.y, p.z]), 3));
   g.setAttribute('color', new T.Float32BufferAttribute(lights.flatMap((p) => new T.Color(p.color).toArray()), 3));
   g.setAttribute('radius', new T.Float32BufferAttribute(lights.map((p) => p.size), 1));
+  const time = { value: 0 };
   const material = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true,
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true, uniforms: { time },
     vertexShader: `
+      uniform float time;
       attribute float radius;
       varying vec3 rgb;
       void main(){
-        rgb=color;
+        /* Fires gutter all the time. One electric lamp in seven has a loose wire. */
+        float id=fract(sin(dot(position.xz,vec2(12.99,78.23)))*4375.8), fire=smoothstep(.62,.5,color.g/color.r);
+        float gutter=.82+.18*sin(time*11.+id*50.)*sin(time*7.3+id*20.);
+        float loose=id>.86?1.-.65*step(.55,sin(time*23.+id*9.)*sin(time*3.1+id*40.)*sin(time*.9+id*60.)):1.;
+        rgb=color*mix(loose,gutter,fire);
         vec4 p=modelViewMatrix*vec4(position,1.);
         p.z+=.09;
         gl_Position=projectionMatrix*p;
@@ -310,5 +316,6 @@ export function halos(lights: Lamp[]) {
   });
   const points = new T.Points(g, material);
   points.renderOrder = -5;
+  points.onBeforeRender = () => { time.value = performance.now() * 0.001; };
   return points;
 }

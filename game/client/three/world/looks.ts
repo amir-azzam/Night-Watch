@@ -26,7 +26,7 @@ export const LOOKS: Record<MapId, Look> = {
   city: {
     sky: 0x959cab, ground: 0x57504c, hemi: 1.75, sun: 0xb6bfd0, sunPower: 1.9, from: [-1, -1, 45], fog: 0x2f3238, shine: 0.5, horizon: 0x9a9ca4,
     leafShade: 0, dust: 0x54585c, mud: 0x3b3b3c, damp: 1,
-    grade: { exposure: 1.02, contrast: 0.32, saturation: 0.74, shadows: [0.95, 0.98, 1.07], lights: [1.05, 1, 0.94], bloom: 0.45, vignette: 0.5 },
+    grade: { exposure: 1.02, contrast: 0.32, saturation: 0.76, shadows: [0.95, 0.98, 1.07], lights: [1.05, 1, 0.94], bloom: 0.45, vignette: 0.5 },
   },
   camp: {
     sky: 0xa4a6b4, ground: 0x6a5946, hemi: 1.4, sun: 0xffd6a8, sunPower: 4.1, from: [-1, 0.2, 33], fog: 0x75664f, shine: 0.45, horizon: 0xe0b78c,
@@ -41,7 +41,7 @@ export const LOOKS: Record<MapId, Look> = {
   hospital: {
     sky: 0x95a0ab, ground: 0x4c5150, hemi: 1.7, sun: 0xb2bfd0, sunPower: 1.8, from: [1, -1, 55], fog: 0x292d32, shine: 0.55, horizon: 0x959ca2,
     leafShade: 0, dust: 0x555c62, mud: 0x3c4043, damp: 1,
-    grade: { exposure: 1.02, contrast: 0.32, saturation: 0.68, shadows: [0.95, 0.99, 1.05], lights: [1.03, 1.01, 0.96], bloom: 0.45, vignette: 0.52 },
+    grade: { exposure: 1.02, contrast: 0.32, saturation: 0.58, shadows: [0.95, 0.99, 1.05], lights: [1.03, 1.01, 0.96], bloom: 0.45, vignette: 0.52 },
   },
   railyard: {
     sky: 0xa2a4b8, ground: 0x6d5a4b, hemi: 1.35, sun: 0xffcd9c, sunPower: 4.3, from: [-1, 0.38, 29], fog: 0x6d574a, shine: 0.5, horizon: 0xdcae86,

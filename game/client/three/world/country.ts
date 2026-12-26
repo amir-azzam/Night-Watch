@@ -1,5 +1,5 @@
 import { along, black, type Builder, Finish as F, iron, Leaf, type Model, noise, type Point, rust, sides, steel, timber } from './model';
-import { barrel, crate, jerrycan, plank, rope } from './kit';
+import { barrel, crate, jerrycan, rope } from './kit';
 import { boulder, tuft } from './nature';
 import { sign } from './materials';
 import { casement, dim } from './structures';
@@ -146,13 +146,13 @@ export const silo: Builder = (m, w, d, s) => {
 
 /** A tractor from the fifties, pointing along x. */
 export const tractor: Builder = along((m, w, d, s) => {
-  const c = 0x93453a, l = w, b = d, big = 0.36, small = 0.19, rear = -l / 2 + big + 0.01, front = l / 2 - small - 0.01;
+  const c = 0xa8503c, l = w, b = d, big = 0.36, small = 0.19, rear = -l / 2 + big + 0.01, front = l / 2 - small - 0.01;
   const wheel = (x: number, z: number, r: number, wide: number) => {
     const side = Math.sign(z);
-    m.pipe(0x2b2826, [x, r, z - wide / 2], [x, r, z + wide / 2], r * 0.94, F.Plain, 20);
+    m.pipe(0x423d39, [x, r, z - wide / 2], [x, r, z + wide / 2], r * 0.94, F.Plain, 20);
     for (let i = 0; i < 20; i++) for (const j of sides) {
       const a = i * 0.314 + j * 0.06;
-      m.box(0x35312e, r * 0.12, r * 0.12, wide * 0.52, x + Math.cos(a) * r * 0.94, r + Math.sin(a) * r * 0.94 - r * 0.06, z + j * wide * 0.25, F.Plain, 0, j * 0.4, a);
+      m.box(0x59524c, r * 0.12, r * 0.12, wide * 0.52, x + Math.cos(a) * r * 0.94, r + Math.sin(a) * r * 0.94 - r * 0.06, z + j * wide * 0.25, F.Plain, 0, j * 0.4, a);
     }
     m.pipe(c, [x, r, z], [x, r, z + side * (wide / 2 + 0.01)], r * 0.6, F.Paint, 14);
     m.pipe(0x5b2f28, [x, r, z], [x, r, z + side * (wide / 2 + 0.02)], r * 0.42, F.Rust, 14);
@@ -161,11 +161,12 @@ export const tractor: Builder = along((m, w, d, s) => {
   for (const j of sides) {
     wheel(rear, j * (b / 2 - 0.13), big, 0.2);
     wheel(front, j * (b / 2 - 0.24), small, 0.12);
-    // Curved mudguards.
-    m.hose(c, Array.from({ length: 7 }, (_, i): Point => [rear + Math.cos(0.2 + i * 0.42) * (big + 0.05), big + Math.sin(0.2 + i * 0.42) * (big + 0.05), j * (b / 2 - 0.13)]), 0.02, F.Paint, 5);
-    for (let i = 0; i < 6; i++) {
-      const a = 0.4 + i * 0.42;
-      m.box(c, 0.17, 0.02, 0.22, rear + Math.cos(a) * (big + 0.05), big + Math.sin(a) * (big + 0.05), j * (b / 2 - 0.13), F.Paint, 0, 0, a + Math.PI / 2);
+    // Mudguards cover the inner half of the tyre, so its tread shows from above.
+    const guard = j * (b / 2 - 0.21);
+    m.hose(c, Array.from({ length: 9 }, (_, i): Point => [rear + Math.cos(0.1 + i * 0.33) * (big + 0.05), big + Math.sin(0.1 + i * 0.33) * (big + 0.05), guard + j * 0.07]), 0.018, F.Paint, 5);
+    for (let i = 0; i < 9; i++) {
+      const a = 0.26 + i * 0.3;
+      m.box(c, 0.135, 0.02, 0.15, rear + Math.cos(a) * (big + 0.05), big + Math.sin(a) * (big + 0.05), guard, F.Paint, 0, 0, a + Math.PI / 2);
     }
     m.pipe(0xd8cfae, [front + 0.02, 0.62, j * 0.13], [front + 0.07, 0.62, j * 0.13], 0.045, F.Glass, 10);
   }
@@ -173,12 +174,14 @@ export const tractor: Builder = along((m, w, d, s) => {
   m.pipe(iron, [rear, big, -b / 2 + 0.1], [rear, big, b / 2 - 0.1], 0.05, F.Iron, 8);
   m.pipe(iron, [front, small, -b / 2 + 0.26], [front, small, b / 2 - 0.26], 0.03, F.Iron, 7);
   m.box(iron, 0.09, 0.22, 0.12, front, small, 0, F.Iron);
-  const bl = front - rear - 0.32, bx = front - bl / 2 + 0.04;
+  // The footplate closes the gap between the guards.
+  m.box(0x4d4540, 0.34, 0.03, b - 0.5, rear + 0.2, 0.44, 0, F.Iron);
+  const bl = front - rear - 0.22, bx = front - bl / 2 + 0.04;
   m.box(0x55504a, bl * 0.86, 0.2, 0.2, bx - 0.04, 0.36, 0, F.Iron);
-  m.hull(c, [[0.54, bl, 0.27, bx], [0.7, bl, 0.27, bx], [0.76, bl * 0.96, 0.18, bx]]);
+  m.hull(c, [[0.5, bl, 0.34, bx], [0.7, bl, 0.34, bx], [0.78, bl * 0.97, 0.2, bx]]);
   m.box(0x2f2b28, 0.02, 0.32, 0.2, front + 0.045, 0.38, 0, F.Plain);
   for (let i = 0; i < 5; i++) m.box(0x9a8f80, 0.012, 0.3, 0.012, front + 0.058, 0.39, (i - 2) * 0.042, F.Iron);
-  for (const j of sides) for (let i = 0; i < 4; i++) m.box(0x3b2723, bl * 0.5, 0.012, 0.01, bx + 0.08, 0.57 + i * 0.03, j * 0.138, F.Plain);
+  for (const j of sides) for (let i = 0; i < 4; i++) m.box(0x3b2723, bl * 0.5, 0.012, 0.01, bx + 0.08, 0.57 + i * 0.03, j * 0.173, F.Plain);
   m.post(0x4b3d35, 0.024, 0.42, bx + 0.12, 0.74, 0.05, F.Rust, 8);
   m.post(0x4b3d35, 0.035, 0.12, bx + 0.12, 0.98, 0.05, F.Rust, 8);
   m.post(iron, 0.03, 0.1, bx - 0.14, 0.75, 0, F.Iron, 8);
@@ -236,6 +239,7 @@ export const house: Builder = (m, w, d, s) => {
   casement(m, 0, h + 0.24, front + 0.01, 0.42, 0.4, 0, 2, 2, 0xaaa294);
   m.box(0x8c6455, 0.42, 1.5, 0.42, -x * 0.5, h + 0.3, zc - 0.5, F.Brick);
   m.box(0x8b857a, 0.5, 0.08, 0.5, -x * 0.5, h + 1.8, zc - 0.5, F.Concrete);
+  m.smoke(-x * 0.5, h + 1.92, zc - 0.5, 0xb4bcc0, 1.8);
   crate(m, 0.36, 0.3, x * 0.78, 0.16, front + 0.24, 0.28);
   m.box(0x74553f, 0.3, 0.04, 0.28, -x * 0.74, 0.42, front + 0.34, F.Wood);
   m.box(0x74553f, 0.3, 0.4, 0.03, -x * 0.74, 0.44, front + 0.2, F.Wood, -0.14);

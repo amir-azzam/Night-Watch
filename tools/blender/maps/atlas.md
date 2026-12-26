@@ -1,6 +1,10 @@
 # Environment atlases
 
-Original textures generated with the built-in imagegen tool. The client samples the cells directly. Convert the returned PNGs to WebP at quality 92 with alpha preserved.
+`pack_textures.py` builds everything the client loads from `game/public/art/maps`: a wall and prop sheet with normal maps, a plant sheet, four soils with normal maps for each map, and noise masks. It mixes CC0 scans from Poly Haven, listed in `game/public/models/LICENSES.md`, with the paintings below. It keeps the scans in `~/.cache/swarm-map-textures`, or in the folder that `MAP_TEXTURE_CACHE` names.
+
+`capture.mjs` takes the pictures next to the paintings, and with `--thumbs` the pictures in the lobby. `play.mjs` plays minute 12 with four players and prints frame times, draw calls and triangles.
+
+The paintings were made with an image generator from the text under each name. `surfaces.webp` and `foliage.webp` are in `source`, and `details.webp` is in `game/public/art/maps`.
 
 ## surfaces.webp
 
@@ -8,7 +12,7 @@ Square production video game PBR albedo texture atlas, perfectly flat orthograph
 
 ## foliage.webp
 
-undefined
+The text for this painting was not saved. The script draws the grass, the weeds, the ivy and the stubble in the lower row itself.
 
 ## details.webp
 

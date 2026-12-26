@@ -91,7 +91,7 @@ try {
         execFileSync('magick', [...from, file, '-resize', '960x540', '+append', '-quality', '88', file.replace('.png', '.jpg')]);
         execFileSync('rm', [file]);
       }
-      if (thumbs && art === 'concept') execFileSync('magick', [file, '-resize', '480x270', root + `game/public/art/maps/${id}.png`]);
+      if (thumbs && (id === 'railyard' ? name === 'shed' : art === 'concept')) execFileSync('magick', [file, '-resize', '480x270', root + `game/public/art/maps/${id}.png`]);
     }
   }
 } finally {

@@ -66,6 +66,8 @@ export class World {
   readonly soilTone = { value: new T.Color(0x5b4a3a) };
   readonly haze = { value: new T.Color(0xffffff) };
   readonly wet = { value: 0 };
+  /** Where the local hero stands, for the soft light round their feet. */
+  readonly focus = { value: new T.Vector2(-99, -99) };
   readonly shared: Promise<unknown>;
   private soils = new Map<string, Promise<void>>();
 
@@ -102,6 +104,7 @@ export const COMMON = `
   uniform highp sampler2DArray surfaces, surfaceBumps, soil, soilBumps;
   uniform sampler2D masks, heights, spill;
   uniform vec3 sunward, dustTone, soilTone, hazeTone;
+  uniform vec2 focus;
   uniform float leafShade, clock, damp;
   vec2 fieldUV(vec2 p) { return (p + 8.) / 64.; }
   /** Sunlight left after leaves above and outside the picture. */
@@ -118,7 +121,7 @@ export const COMMON = `
 export function share(s: T.WebGLProgramParametersWithUniforms, w: World) {
   Object.assign(s.uniforms, {
     surfaces: w.surfaces, surfaceBumps: w.surfaceBumps, soil: w.soil, soilBumps: w.soilBumps, masks: w.masks, heights: w.heights,
-    sunward: w.sun, dustTone: w.dust, soilTone: w.soilTone, leafShade: w.leafShade, clock: w.time, damp: w.wet, spill: w.spill, hazeTone: w.haze,
+    sunward: w.sun, dustTone: w.dust, soilTone: w.soilTone, leafShade: w.leafShade, clock: w.time, damp: w.wet, spill: w.spill, hazeTone: w.haze, focus: w.focus,
     foliage: w.foliage, details: w.details,
   });
 }

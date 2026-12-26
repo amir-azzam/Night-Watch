@@ -94,12 +94,13 @@ async function run(map) {
     if (world.boss) world.boss.maxHp && (world.enemies.hp[world.boss.idx] = world.boss.maxHp * 0.8);
     world.players.forEach((p, i) => Object.assign(p, { hp: p.stats.maxHp, invulnUntil: 1e12, life: { kind: 'alive' }, x: stand[0] + [0, 190, -170, 60][i], y: stand[1] + [0, 40, 60, -150][i] }));
     const p = world.players[0], pool = world.enemies;
-    let near = 0, brutes = 0;
+    let near = 0, brutes = 0, all = 0;
     for (let i = 0; i < pool.high; i++) if (pool.alive[i]) {
+      all++;
       if (ENEMY_TYPES[pool.type[i]] === 'brute') brutes++;
       if (Math.abs(pool.x[i] - p.x) < 900 && Math.abs(pool.y[i] - p.y) < 560) near++;
     }
-    for (let i = near; i < (boss ? 40 : 155) && i < near + 8; i++) {
+    for (let i = near; i < (boss ? 40 : 155) && i < near + 8 && all < 200; i++, all++) {
       const a = Math.random() * Math.PI * 2, r = 280 + Math.random() * 480;
       const type = TYPES[Math.floor(Math.random() * TYPES.length)];
       spawnEnemy(world, type === 'brute' && brutes > 3 ? 'shambler' : type, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.6);

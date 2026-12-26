@@ -142,7 +142,7 @@ export const block = (kind: 'flats' | 'shop'): Builder => (m, w, d, s) => {
   m.box(0x4a4b48, wide + 0.12, 1.08, 0.06, sx, 0.22, front + 0.01, F.Paint);
   m.box(lit ? 0xe0a252 : 0x222b30, wide, 0.94, 0.03, sx, 0.3, front + 0.04, lit ? F.Blinds : F.Cracked);
   for (let i = 1; i < 3; i++) m.box(0x4a4b48, 0.035, 0.94, 0.03, sx - wide / 2 + i * wide / 3, 0.3, front + 0.055, F.Paint);
-  if (lit) { m.light(sx, 0.7, front + 0.3, 0xffae58, 0.85); planks(m, sx + wide * 0.32, 0.36, front + 0.02, wide * 0.36, 0.86, s); }
+  if (lit) { m.light(sx, 0.7, front + 0.3, 0xff9c40, 0.85); planks(m, sx + wide * 0.32, 0.36, front + 0.02, wide * 0.36, 0.86, s); }
   else for (let i = 0; i < 4; i++) m.box(dim(plank, 0.8 + pick(30 + i) * 0.35), wide * 0.27, 0.98, 0.02, sx + (i - 1.5) * wide * 0.26, 0.28, front + 0.06, F.Wood, 0, 0, (pick(i + 40) - 0.5) * 0.05);
   m.box(stone, 0.72, 0.09, 0.3, 0, 0, front + 0.16, F.Concrete);
   m.box(0x55402f, 0.56, 1.24, 0.05, 0, 0.09, front + 0.02, F.Planks);
@@ -187,7 +187,7 @@ export const kiosk: Builder = (m, w, d, s) => {
   for (let i = 0; i < 9; i++) m.box([0x9a4a3a, 0xc9c0a4, 0x4a6878, 0xb08a3c][i % 4], 0.1, 0.13, 0.012, (i - 4) * w * 0.074, 0.84 + (i % 2) * 0.18, front + 0.05, F.Paint);
   m.box(plank, w * 0.84, 0.045, 0.2, 0, 0.56, front + 0.1, F.Wood);
   for (let i = 0; i < 4; i++) m.box(0xc4bfae, 0.17, 0.03 + i * 0.012, 0.13, (i - 1.5) * w * 0.2, 0.605, front + 0.1, F.Plain, 0, noise(i + s) * 0.4);
-  m.light(0, 0.9, front + 0.3, 0xffae58, 0.8);
+  m.light(0, 0.9, front + 0.3, 0xff9c40, 0.8);
   for (let i = 0; i < 6; i++) m.box(i % 2 ? 0xb9b5a4 : dim(c, 0.9), w * 0.16, 0.02, 0.44, (i - 2.5) * w * 0.16, 1.3, front + 0.22, F.Cloth, 0.36);
   for (const i of sides) m.beam(iron, [i * w * 0.42, 0.98, front + 0.02], [i * w * 0.46, 1.22, front + 0.4], 0.016, 0.016, F.Iron);
   for (const i of sides) {
@@ -209,7 +209,7 @@ export const lamp: Builder = (m, w, d, s) => {
     m.post(c, 0.2, 0.15, 0.56, 2.58, 0, F.Paint, 16, 0.26);
     m.post(0x2d2b27, 0.2, 0.02, 0.56, 2.565, 0, F.Plain, 16);
     m.post(0xffbd66, 0.085, 0.08, 0.56, 2.5, 0, F.Bulb, 10);
-    m.light(0.56, 2.52, 0.03, 0xffa945, 1.4);
+    m.light(0.56, 2.52, 0.03, 0xff902a, 1.4);
   });
 };
 

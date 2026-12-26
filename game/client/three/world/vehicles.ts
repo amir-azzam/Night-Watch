@@ -1,4 +1,4 @@
-import { along, black, type Builder, Finish as F, iron, type Model, noise, type Point, rust, sides, steel } from './model';
+import { along, black, type Builder, Finish as F, iron, type Model, noise, rust, sides, steel } from './model';
 import { sign } from './materials';
 import { litter } from './nature';
 import { dim } from './structures';

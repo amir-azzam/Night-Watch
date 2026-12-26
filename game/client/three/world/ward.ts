@@ -202,4 +202,6 @@ export const cradle: Builder = (m, w, d, s) => {
   }
   for (let i = 0; i < 12; i++) m.rock(i % 3 ? 0x9a3a22 : 0xd0602c, 0.05 + noise(i) * 0.06, 0.035, 0.06, (noise(i * 3) - 0.5) * 0.7, 0.33 - (i % 4) * 0.09, r + 0.06 + (i % 4) * 0.035, i % 3 ? F.Glass : F.Bulb);
   m.light(0, 0.35, r + 0.16, 0xff7a3a, 0.7);
+  m.smoke(0, 0.2, 0, 0xa8705a, 1.3);
+  m.smoke(0.1, 0.3, r + 0.12, 0xc08060, 0.7);
 };

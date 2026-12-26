@@ -97,6 +97,7 @@ export class Model {
   private transform = new T.Matrix4();
   private part = 0;
   lights: Lamp[] = [];
+  smokes: Lamp[] = [];
   get count() { return this.hard.count; }
   get leafCount() { return this.soft.count; }
   height(from: number) {
@@ -110,7 +111,7 @@ export class Model {
    * lamps and suspended roofs can project past their supports. Foliage is never counted.
    */
   solid(build: Builder, x: number, z: number, w: number, d: number, seed: number) {
-    const first = this.count, firstLeaf = this.soft.count, firstLow = this.low.count, firstLamp = this.lights.length;
+    const first = this.count, firstLeaf = this.soft.count, firstLow = this.low.count, firstLamp = this.lights.length, firstSmoke = this.smokes.length;
     build(this, w, d, seed);
     const at = this.hard.positions;
     let xMin = 0, xMax = 0, zMin = 0, zMax = 0;
@@ -133,9 +134,9 @@ export class Model {
     move(at, first, this.count);
     move(this.soft.positions, firstLeaf, this.soft.count);
     move(this.low.positions, firstLow, this.low.count);
-    for (const light of this.lights.slice(firstLamp)) {
-      light.x = tx + light.x * scaleX;
-      light.z = tz + light.z * scaleZ;
+    for (const p of [...this.lights.slice(firstLamp), ...this.smokes.slice(firstSmoke)]) {
+      p.x = tx + p.x * scaleX;
+      p.z = tz + p.z * scaleZ;
     }
   }
 
@@ -149,6 +150,12 @@ export class Model {
   light(x: number, y: number, z: number, color = 0xffb24c, size = 1) {
     const p = vertex.set(x, y, z).applyMatrix4(this.transform);
     this.lights.push({ x: p.x, y: p.y, z: p.z, color, size });
+  }
+
+  /** Smoke or steam that rises from a point and leans with the wind. `size` is its reach in metres, about. */
+  smoke(x: number, y: number, z: number, color: number, size = 1) {
+    const p = vertex.set(x, y, z).applyMatrix4(this.transform);
+    this.smokes.push({ x: p.x, y: p.y, z: p.z, color, size });
   }
 
   /** The fraction of the surface number seeds the texture offset, so no two parts look the same. */

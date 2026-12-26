@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { MAPS, type MapDef, type MapId, type Prop, type Rect } from '../../shared/data/map';
-import { props, rubble } from './props';
-import { v4 } from './propsV4';
 import { PITCH, S } from './stage';
 import { type Builder, Finish, type Lamp, Model, noise } from './world/model';
 import { halos, materials } from './world/materials';
 import { bakeMirror, bakeShade, Ground } from './world/ground';
 import { sunThroughLeaves, share, World, COMMON } from './world/textures';
 import { LOOKS } from './world/looks';
-import { air } from './world/air';
+import { rubble } from './world/street';
+import { air, plumes } from './world/air';
 import { StillShade } from './world/still';
 import { sites } from './world/sites';
 
@@ -56,7 +55,9 @@ const nameOf = (image: string) => image.replace(/^.*\/|\.png$/g, '');
 /** The model of a prop. Everything it draws near the ground has to fit the prop's solid. */
 export function propBuilder(id: MapId, prop: Prop): Builder {
   const name = nameOf(prop.image);
-  return sites[id]?.builder?.(name, prop) ?? v4[name] ?? props[name];
+  const build = sites[id].builder(name, prop);
+  if (!build) throw new Error(`${id} has no model for ${name}`);
+  return build;
 }
 
 export class MapScene {
@@ -201,7 +202,7 @@ export class MapScene {
       },
     });
 
-    const lights: Lamp[] = [], solids: THREE.Mesh[] = [], casters: Parameters<StillShade['bake']>[1] = [];
+    const lights: Lamp[] = [], vents: Lamp[] = [], solids: THREE.Mesh[] = [], casters: Parameters<StillShade['bake']>[1] = [];
     for (const cell of cells.values()) {
       const mesh = boxed(new THREE.Mesh(cell.model.geometry(), this.paints.opaque));
       mesh.receiveShadow = true;
@@ -209,6 +210,7 @@ export class MapScene {
       this.root.add(mesh);
       solids.push(mesh);
       lights.push(...cell.model.lights);
+      vents.push(...cell.model.smokes);
       const [crowns, plants] = [cell.model.crowns(), cell.model.plants()].map((g, i) => {
         if (!g) return undefined;
         const cards = boxed(new THREE.Mesh(g, this.paints.cards));
@@ -241,14 +243,15 @@ export class MapScene {
     w.heights.value = baked.heights.texture;
     const pit = map.decals.find((p) => nameOf(p.image) === 'turntable');
     const ground = this.ground = new Ground(w, map, site, lights, baked, pit && { x: pit.x * S, z: pit.y * S, r: 3.265 });
-    this.root.add(ground.mesh, air(map.id));
+    const smoke = plumes(vents);
+    this.root.add(ground.mesh, air(map.id), smoke);
     this.ready = Promise.all([w.shared, w.ground(map.id), ...this.decals(map)]).then(() => {
       if (this.ground !== ground) return;
       this.still.bake(this.renderer, casters, w.sun.value);
       const keep = new Set<THREE.Object3D>([this.root, this.still.caster]);
-      ground.mesh.visible = glow.visible = false;
+      ground.mesh.visible = glow.visible = smoke.visible = false;
       ground.reflect(bakeMirror(this.renderer, this.scene, keep, PITCH));
-      ground.mesh.visible = glow.visible = true;
+      ground.mesh.visible = glow.visible = smoke.visible = true;
     });
   }
 
@@ -275,7 +278,10 @@ export class MapScene {
   /** Cuts away whatever stands between the camera and a living hero, and lights the nearest lamps. */
   reveal(heroes: { x: number; y: number }[], dt: number, focus?: { x: number; y: number }) {
     this.world.time.value = performance.now() * 0.001;
-    if (focus) this.illuminate(focus.x * S, focus.y * S, dt);
+    if (focus) {
+      this.world.focus.value.set(focus.x * S, focus.y * S);
+      this.illuminate(focus.x * S, focus.y * S, dt);
+    }
     for (const cell of this.cells) {
       let visible = false;
       for (const p of cell.props) {

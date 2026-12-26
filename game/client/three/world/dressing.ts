@@ -84,7 +84,8 @@ export function kerbs({ at }: Grounds, plots: Plot[], c: number, along: (x: numb
 }
 
 /** An iron grate over a drain, level with the road. */
-export function grate(m: Model, x: number, z: number, yaw: number, w = 0.5, d = 0.3) {
+export function grate(m: Model, x: number, z: number, yaw: number, w = 0.5, d = 0.3, steam = noise(x * 3 + z) > 0.45) {
+  if (steam) m.smoke(x, 0.02, z, 0x9aa6b2, 1.1);
   m.at(x, 0, z, yaw, () => {
     m.box(0x4a443c, w + 0.1, 0.012, d + 0.1, 0, 0, 0, F.Concrete);
     m.box(0x0d0d0e, w, 0.006, d, 0, 0.01, 0, F.Plain);

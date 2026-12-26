@@ -1,11 +1,12 @@
-import { along, black, type Builder, Finish as F, iron, Leaf, type Model, noise, rust, sides, steel, timber } from '../model';
+import { along, black, type Builder, Finish as F, iron, Leaf, type Model, noise, sides, steel, timber } from '../model';
 import { barrel, barrow, caseBox, crate, jerrycan, lantern, mesh, pallet, plank, railway, rope, type Scrap, scrap, tarp, timbers, weeds, workbench } from '../kit';
 import { boulder, bush, cliff, ivy, litter, mound, rough, tree, tuft } from '../nature';
 import { boxcar, shunter, tankCar } from '../rail';
+import { bus } from '../vehicles';
 import { containers, dim, engineShed, fuelTank, goodsShed, reel, signalTower } from '../structures';
 import type { Grounds, Site } from '../site';
 
-const yellow = 0xc79432, straw = [0xd9d0b0, 0xcbb98f, 0xa9ae88, 0xb9a783], fall = [0xb8742c, 0x9a5a26, 0xc79238, 0x7d5a30];
+const yellow = 0xc79432, rail = 0xc98f2a, straw = [0xd9d0b0, 0xcbb98f, 0xa9ae88, 0xb9a783], fall = [0xb8742c, 0x9a5a26, 0xc79238, 0x7d5a30];
 const PIT = { x: 13.5, z: 35, r: 3.3 };
 
 /** Heaps of goods. Each stack in the yard gets another load, so none is a plain pile of boards. */
@@ -170,7 +171,7 @@ const portal: Builder = (m, w, d, s) => {
  */
 export function turntable(m: Model) {
   const r = PIT.r, floor = -1.5, n = 48;
-  m.sheet(0x93887a, 16, 16, r * 2, r * 2, (u, v) => [(u - 0.5) * r * 2.05, floor, (v - 0.5) * r * 2.05], F.Masonry);
+  m.sheet(0xa3978a, 16, 16, r * 2, r * 2, (u, v) => [(u - 0.5) * r * 2.05, floor, (v - 0.5) * r * 2.05], F.Tar);
   // Rain that never drained.
   for (const [x, z, a, b] of [[-1.3, -1.5, 0.8, 0.5], [1.5, 1.2, 0.9, 0.5], [0.4, -2.2, 0.6, 0.3], [-1.9, 1.3, 0.5, 0.6], [2.2, -0.9, 0.4, 0.5]]) {
     const at = (t: number): [number, number, number] => [x + Math.cos(t) * a * (0.8 + noise(t * 3 + x) * 0.4), floor + 0.012, z + Math.sin(t) * b * (0.8 + noise(t * 5 + z) * 0.4)];
@@ -179,18 +180,18 @@ export function turntable(m: Model) {
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2, arc = Math.PI * 2 * r / n;
     m.at(0, 0, 0, a, () => {
-      m.box(dim(0x9a8d7d, 0.9 + noise(i) * 0.16), arc * 1.03, 1.52, 0.16, 0, floor, r - 0.02, F.Concrete);
-      m.box(dim(0xa89b89, 0.92 + noise(i * 3) * 0.14), arc * 0.985, 0.05, 0.36, 0, -0.018, r + 0.11, F.Masonry);
+      m.box(dim(0xa89a89, 0.9 + noise(i) * 0.16), arc * 1.03, 1.52, 0.16, 0, floor, r - 0.02, F.Concrete);
+      m.box(dim(0xb8ab99, 0.92 + noise(i * 3) * 0.14), arc * 0.985, 0.05, 0.36, 0, -0.018, r + 0.11, F.Tar);
       // The lip is painted in warning colours, and the walk round it is laid with boards.
-      m.box(i % 2 ? 0xa87a28 : 0x3a3733, arc * 1.0, 0.052, 0.1, 0, -0.018, r - 0.02);
+      m.box(i % 2 ? 0xb8862a : 0x3a3733, arc * 1.0, 0.052, 0.1, 0, -0.018, r - 0.02, F.Plain);
       m.box(dim(0x8a745c, 0.8 + noise(i * 7) * 0.4), arc * 1.06, 0.03, 0.5, 0, 0, r + 0.56, F.Planks);
-      if (i % 4 === 1) m.box(0x5f554b, 0.05, 0.04, 0.62, 0, 0.012, r + 0.56, F.Rust);
+      if (i % 4 === 1) m.box(0x5f554b, 0.05, 0.038, 0.62, 0, 0.008, r + 0.56, F.Rust);
       m.box(0x6b4a3a, arc * 1.02, 0.05, 0.05, 0, floor + 0.05, r - 0.62, F.Rust);
       // A ledge runs round the wall, with a yellow rail whose top is level with the ground.
       m.box(0x6f675d, arc * 1.02, 0.035, 0.34, 0, -0.62, r - 0.28, F.Iron);
-      m.box(yellow, arc * 1.02, 0.03, 0.03, 0, -0.045, r - 0.44);
-      m.box(yellow, arc * 1.02, 0.02, 0.02, 0, -0.32, r - 0.44);
-      if (i % 2 === 0) m.box(yellow, 0.028, 0.6, 0.028, 0, -0.62, r - 0.44);
+      m.box(rail, arc * 1.02, 0.036, 0.036, 0, -0.045, r - 0.44, F.Plain);
+      m.box(rail, arc * 1.02, 0.026, 0.026, 0, -0.32, r - 0.44, F.Plain);
+      if (i % 2 === 0) m.box(rail, 0.032, 0.6, 0.032, 0, -0.62, r - 0.44, F.Plain);
       if (i % 4 === 0) m.beam(0x5c4c42, [0, -0.63, r - 0.14], [0, -0.95, r - 0.04], 0.04, 0.04, F.Rust);
       if (i % 6 === 0) {
         m.box(0x8a4433, 0.1, 0.07, r * 0.8, 0, floor, r * 0.46, F.Paint);
@@ -208,9 +209,9 @@ export function turntable(m: Model) {
       for (let k = -7; k <= 7; k++) m.box(0x4d5b61, 0.035, 0.36, 0.12, k * half / 7.4, deck - 0.36, i * 0.59, F.Iron);
       m.box(0x6b4a3a, half * 2, 0.04, 0.16, 0, deck - 0.03, i * 0.58, F.Rust);
       m.box(steel, half * 2, 0.05, 0.045, 0, deck + 0.05, i * 0.3, F.Iron);
-      m.box(yellow, half * 2, 0.032, 0.032, 0, -0.05, i * 0.72);
-      m.box(yellow, half * 2, 0.022, 0.022, 0, -0.32, i * 0.72);
-      for (let k = -8; k <= 8; k++) m.box(yellow, 0.03, 0.62, 0.03, k * half / 8, deck, i * 0.72);
+      m.box(rail, half * 2, 0.042, 0.042, 0, -0.05, i * 0.72, F.Plain);
+      m.box(rail, half * 2, 0.03, 0.03, 0, -0.32, i * 0.72, F.Plain);
+      for (let k = -8; k <= 8; k++) m.box(rail, 0.036, 0.62, 0.036, k * half / 8, deck, i * 0.72, F.Plain);
       m.box(0x8f8371, half * 2, 0.025, 0.2, 0, deck + 0.02, i * 0.62, F.Iron);
     }
     for (let k = -15; k <= 15; k++) m.box(0x7a654f, 0.13, 0.07, 1.08, k * half / 15.6, deck - 0.02, 0, F.Wood);
@@ -339,7 +340,7 @@ function dress(g: Grounds) {
   }
   for (let i = 0; i < 460; i++) {
     const x = noise(i * 8.751) * 48, z = noise(i * 2.393) * 48;
-    if (!clear(x, z, 0.2) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.3) continue;
+    if (!clear(x, z, 0.2) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.3 || (Math.abs(x - 42.6) < 2 && Math.abs(z - 28.3) < 1)) continue;
     const m = at(x, z), k = noise(i * 24), slab = z > 27 && z < 46 && x > 5 && x < 46;
     // On the concrete they root in the joints.
     const X = slab && i % 2 ? Math.round(x / 3) * 3 : x, Z = slab && i % 2 === 0 ? Math.round(z / 3) * 3 : z;
@@ -348,6 +349,19 @@ function dress(g: Grounds) {
     if (i % 5 === 0 && !slab) for (let j = 0; j < 4; j++) boulder(m, x + noise(i + j) * 0.7, z + noise(i * 3 + j) * 0.6, 0.05 + noise(j + i) * 0.07, i + j, 0x8a7d6e, F.Rock);
   }
   // What a yard leaves lying about, mostly along the edges of the ways through it.
+  // Autumn brush: at the corners of what stands in the yard, and in the ballast nobody walks.
+  const gold = [0xffda5e, 0xffcc50, 0xf0d474];
+  const brush = (x: number, z: number, size: number, i: number) => {
+    if (!clear(x, z, 0.02) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.7) return;
+    for (let k = 0; k < 3; k++) bush(at(x, z), x + (noise(i + k * 5) - 0.5) * 0.6, z + (noise(i * 3 + k) - 0.5) * 0.4, size * (0.7 + noise(i * 7 + k) * 0.5), i + k * 13, gold[(i + k) % 3], k === 1 ? Leaf.Shrub : Leaf.Oak);
+    litter(at(x, z), x, z, 0.8, 8, i, fall);
+  };
+  map.props.forEach((p, i) => {
+    if (!p.collide || noise(i * 5.3) < 0.42) return;
+    const [x, z, w, d] = p.collide.map((v) => v / 100), side = noise(i * 9.1) > 0.5;
+    brush(side ? x - 0.22 : x + w + 0.22, z + d * (0.15 + noise(i) * 0.5), 0.5, i);
+  });
+  for (let i = 0; i < 46; i++) brush(1 + noise(i * 6.13) * 46, 1 + noise(i * 2.71 + 4) * (i % 3 ? 26 : 46), 0.42, i + 90);
   const kinds: Scrap[] = ['wheel', 'planks', 'coal', 'rails', 'tools', 'canvas', 'bricks', 'pallet', 'chips', 'pipes', 'ladder', 'rope', 'lid', 'sacks', 'flags', 'coal', 'sheets', 'wheel', 'papers', 'tins', 'planks', 'tyre'];
   const taken: [number, number][] = [];
   let n = 0;
@@ -384,7 +398,9 @@ export const railyard: Site = {
   base: 1,
   reach: [3.4, 4.6, 5.6, 4.2],
   ragged: 0.34,
-  cracks: [0, 0.25, 1, 0.1],
+  ease: [0.36, 0.58, 0.72, 0.46],
+  gain: [1, 1.02, [1.14, 1.05, 0.98], 1],
+  cracks: [0, 0.2, 0.62, 0.1],
   slabs: 3,
   damp: 0,
   sky: 0x8d7d86,
@@ -411,6 +427,7 @@ export const railyard: Site = {
       case 'fuel_tank': return fuelTank;
       case 'cable_reel': return reel;
       case 'sleeper_stack': return along(loads[[2120, 3700, 2930, 420, 2050].indexOf(prop.x)] ?? loads[0]);
+      case 'bus_nine': return bus;
       case 'crane_leg': return craneLeg;
       case 'water_tower': return waterTower;
       case 'light_mast': return mast;

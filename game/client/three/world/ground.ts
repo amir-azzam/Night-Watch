@@ -168,8 +168,8 @@ function lampLight(lights: Lamp[], wet: boolean) {
   for (const p of lights) {
     pool(spill, p.x, p.z + 0.16, p.size * 2.5, p.size * 2.1, p.color, 0.8);
     if (wet) {
-      pool(glint, p.x, p.z + 0.7 * p.y, 0.42 * p.size, 1.5 * p.size, p.color, 0.5);
-      pool(glint, p.x, p.z + 0.7 * p.y, 0.12 * p.size, 1.25 * p.size, p.color, 0.9);
+      pool(glint, p.x, p.z + 0.7 * p.y + 0.5 * p.size, 0.66 * p.size, 2.6 * p.size, p.color, 0.66);
+      pool(glint, p.x, p.z + 0.7 * p.y + 0.4 * p.size, 0.22 * p.size, 2.2 * p.size, p.color, 1);
     }
   }
   return [drawn(spill), drawn(glint)];
@@ -363,7 +363,7 @@ export class Ground {
           skin *= .62 + .76 * broad.g;
           /* Two sizes of crack: long ones across the road and a finer net between them. */
           vec2 bend = wp + (mid.gr - .5) * .5;
-          float split = min(1., smoothstep(.12, .6, texture2D(masks, bend / 11.7 + .13).r) + .6 * texture2D(masks, wp / 7.3).r) * dot(part, cracks);
+          float split = min(1., .85 * smoothstep(.3, .85, texture2D(masks, bend / 10.3 + .13).r) + .7 * texture2D(masks, wp / 6.1).r + .5 * smoothstep(.2, .8, texture2D(masks, bend.yx / 4.4).r) * smoothstep(.5, .62, broad.g)) * dot(part, cracks);
           ${plan.slabs ? `
             vec2 slab = abs(fract(wp / ${plan.slabs.toFixed(2)} + .5) - .5) * ${plan.slabs.toFixed(2)};
             split = max(split, (1. - smoothstep(.004, .024, min(slab.x + (mid.g - .5) * .1, slab.y + (broad.g - .5) * .14) + (fine.g - .5) * .035)) * part.z * .8);
@@ -409,13 +409,15 @@ export class Ground {
             }` : ''}
           rough = mix(mix(rough, .42, coat), .09, water);
           float open = texture2D(shade, fieldUV(wp)).r;
+          vec2 away = wp - focus;
+          skin *= 1. + .42 * exp(-dot(away, away) * .42);
           diffuseColor.rgb = skin;
           vec3 lamp = texture2D(spill, fieldUV(wp)).rgb;
           totalEmissiveRadiance += lamp * lamp * (skin * 5.5 + .012 + .022 * coat) * open;
           {
-            float gloss = water * .5 + coat * .16 + shore * .03;
+            float gloss = water * .5 + coat * coat * .3 + shore * .03;
             if (gloss > .005) {
-              vec2 ripple = bent.xy * (.55 - .4 * water) + (fine.gr - .5) * .1 * (1. - water);
+              vec2 ripple = bent.xy * (.5 - .36 * water) + (fine.gr - .5) * .1 * (1. - water);
               vec2 at = fieldUV(wp + ripple * vec2(.35, .8));
               vec4 image = texture2D(mirror, at);
               /* Bare branches and cloud break up the sky in still water. */
@@ -423,7 +425,8 @@ export class Ground {
               seen = mix(seen, image.rgb, clamp(image.a, 0., 1.));
               totalEmissiveRadiance += seen * gloss * (.55 + .45 * open);
               vec3 streak = texture2D(glint, at).rgb;
-              totalEmissiveRadiance += streak * streak * (coat * 1.9 + water * 1.6) * (.4 + 1.2 * fine.g);
+              /* The film of water is thicker in places, so a lamp's image breaks into flakes. */
+              totalEmissiveRadiance += streak * streak * (coat * 3.1 + water * 2.2) * (.25 + 1.5 * smoothstep(.3, .75, fine.g));
             }
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, .06, 1.);')

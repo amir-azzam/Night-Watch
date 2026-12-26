@@ -1,5 +1,5 @@
-import { along, black, type Builder, Finish as F, iron, type Model, noise, type Point, rust, sides, steel, timber } from './model';
-import { barrel, caseBox, coils, crate, jerrycan, lantern, mesh, olive, pallet, plank, rope, sacks, tarp } from './kit';
+import { along, black, type Builder, Finish as F, iron, type Model, type Point, rust, sides, steel, timber } from './model';
+import { barrel, caseBox, coils, crate, jerrycan, lantern, mesh, olive, plank, rope, sacks, tarp } from './kit';
 import { sign } from './materials';
 import { dim } from './structures';
 
@@ -155,6 +155,12 @@ export const tent = (medical: boolean, cloth = canvas, wall = 0.92): Builder => 
   }
   m.quad(cloth, [-gap - 0.06, head, front + 0.012], [gap + 0.06, head, front + 0.012], [gap * 0.4, ridge - 0.1, front + 0.012], [-gap * 0.4, ridge - 0.1, front + 0.012], F.Cloth);
   m.pipe(dim(cloth, 0.9), [-gap - 0.1, head, front + 0.05], [gap + 0.1, head, front + 0.05], 0.06, F.Cloth, 9);
+  if (!medical) {
+    // A stove pipe through the cloth.
+    m.pipe(0x57504a, [half * 0.42, 1.2, z0 + long * 0.3], [half * 0.42, 1.98, z0 + long * 0.3], 0.05, F.Rust, 9);
+    m.post(0x57504a, 0.085, 0.05, half * 0.42, 1.98, z0 + long * 0.3, F.Rust, 9, 0.5);
+    m.smoke(half * 0.42, 2.06, z0 + long * 0.3, 0xc2b3a0, 1.2);
+  }
   // Inside.
   m.box(0x81694f, half * 1.9, 0.02, long * 0.96, 0, 0.004, 0, F.Planks);
   m.hull(dim(cloth, 0.55), [[0, half * 1.9, 0.03, 0, z0 + 0.4], [wall - 0.06, half * 1.9, 0.03, 0, z0 + 0.4], [ridge - 0.12, 0.1, 0.03, 0, z0 + 0.4]], F.Cloth);
@@ -272,6 +278,7 @@ export const genset: Builder = along((m, w, d) => {
   m.box(0xff8a3c, 0.03, 0.03, 0.012, L * 0.86, 0.29, B * 0.765, F.Bulb);
   m.pipe(rust, [L * 0.3, 0.6, -B * 0.4], [L * 0.3, 1.02, -B * 0.4], 0.042, F.Rust, 9);
   m.pipe(rust, [L * 0.3, 1.0, -B * 0.4], [L * 0.44, 1.1, -B * 0.4], 0.04, F.Rust, 9);
+  m.smoke(L * 0.46, 1.12, -B * 0.4, 0x9a8f86, 0.75);
   m.hose(black, [[L * 0.7, 0.24, B * 0.76], [L * 0.8, 0.04, d * 0.46], [L * 0.3, 0.025, d * 0.47], [-L * 0.5, 0.025, d * 0.46]], 0.02);
 });
 
@@ -377,4 +384,3 @@ export function boom(m: Model) {
 }
 
 export const sandbags: Builder = along((m, w, d, s) => sacks(m, w, d, 4, s * 90, 0xa28c68));
-export const crates: Builder = (m, w, d) => { pallet(m, w, d, 0, 0, 0); crate(m, w * 0.5, d * 0.8, -w * 0.22, 0.08, 0, 0.5); crate(m, w * 0.42, d * 0.6, w * 0.24, 0.08, 0.04, 0.4); };

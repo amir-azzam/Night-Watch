@@ -87,12 +87,12 @@ export const city: Site = {
   base: 0,
   reach: [4, 3.2, 3.2, 4],
   laid: [0, 1, 1, 0],
-  gain: [0.8, 0.9, 0.86, 0.9],
-  ease: [0.3, 0.5, 0.8, 0.34],
+  gain: [[1.04, 1, 0.84], 0.88, 0.86, 0.9],
+  ease: [0.62, 0.55, 0.8, 0.34],
   cracks: [1, 0.5, 0.45, 0],
   ragged: 0.02,
   damp: 1,
-  sky: 0x4f5662,
+  sky: 0x5b6474,
   skip: /^puddle$/,
   paint(p, map) {
     for (const plot of walks) p.slab(1, plot);

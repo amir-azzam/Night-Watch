@@ -105,6 +105,7 @@ export const engineShed: Builder = (m, w, d, s) => {
   }
   m.box(brick, 0.42, 1.35, 0.42, w * 0.3, h + 0.35, -d * 0.25, F.Brick);
   m.box(stone, 0.52, 0.09, 0.52, w * 0.3, h + 1.66, -d * 0.25, F.Concrete);
+  m.smoke(w * 0.3, h + 1.8, -d * 0.25, 0xb3a598, 1.9);
   for (const i of sides) {
     m.pipe(0x5a4c42, [i * (w / 2 + 0.14), h - 0.03, back], [i * (w / 2 + 0.14), h - 0.03, front], 0.045, F.Rust, 7);
     m.pipe(0x5a4c42, [i * (w / 2 + 0.03), 0.1, front - 0.05], [i * (w / 2 + 0.03), h, front - 0.05], 0.035, F.Rust, 7);
@@ -141,6 +142,9 @@ export const goodsShed: Builder = (m, w, d, s) => {
     m.box([0x8d6d58, 0x7a6a5e, 0x9b6a4d][Math.floor(noise(k * 5 + i * 3 + s) * 3)], span / n - 0.008, 0.05, long, x, h + 0.95 - reach * Math.tan(a) / 2, z + i * reach / 2, F.Roof, i * a);
   }
   m.box(0x6d5546, span, 0.05, 0.2, 0, h + 0.97, z, F.Rust);
+  m.box(0x9a5a45, 0.36, 1.1, 0.36, left - cabin * 0.22, h + 0.42, z - 0.3, F.Brick);
+  m.box(stone, 0.45, 0.08, 0.45, left - cabin * 0.22, h + 1.5, z - 0.3, F.Concrete);
+  m.smoke(left - cabin * 0.22, h + 1.62, z - 0.3, 0xb9aa9c, 1.7);
   // Porch: two posts, a beam, and a bench in the light of a lantern.
   const edge = w / 2 - 0.1;
   for (const [x, zz] of [[edge, front - 0.25], [left + cabin / 2 + 0.3, front - 0.25]]) {

@@ -1,7 +1,7 @@
 import { barn, hay, house, mill, railFence, riverbed, scarecrow, silo, tractor, wagon, well } from '../country';
 import { edges, footings, meadow, scraps } from '../dressing';
 import { Finish as F, iron, Leaf, type Model, noise, sides } from '../model';
-import { boulder, bush, litter, rough, tree, tuft } from '../nature';
+import { boulder, bush, litter, tree, tuft } from '../nature';
 import { dim } from '../structures';
 import type { Grounds, Site } from '../site';
 
@@ -72,7 +72,7 @@ function dress(g: Grounds) {
     }
     if (edge === 2) for (let k = 0; k < 5; k++) if (!inRiver(x)) tuft(m, k * 0.6 - 1.2, 0.2, 0.75, i * 3 + k, sage[k % 4]);
   });
-  for (const [z0, z1] of [[7.53, 9.5], [22.5, 25.1], [38.6, 41.2]]) bridge(at(33.8, (z0 + z1) / 2), z0, z1, RIVER[0] - 0.5, RIVER[1] + 0.5);
+  for (const [z0, z1] of [[6.9, 9.5], [22.5, 25.1], [38.6, 41.2]]) bridge(at(33.8, (z0 + z1) / 2), z0, z1, RIVER[0] - 0.5, RIVER[1] + 0.5);
 
   // Stubble on the ridges of the ploughed fields.
   for (const [x0, z0, w, d] of fields) for (let z = z0 + 0.35; z < z0 + d; z += 0.7) for (let x = x0 + 0.2; x < x0 + w; x += 0.34) {
@@ -95,6 +95,12 @@ function dress(g: Grounds) {
     for (let k = 0; k < 4; k++) boulder(m, x + (noise(i + k) - 0.5) * 0.9, z + (noise(i * 3 + k) - 0.5) * 0.6, 0.05 + noise(k + i) * 0.09, i + k, 0x858c8c);
     for (let k = 0; k < 3; k++) bush(m, x + (noise(i * 5 + k) - 0.5) * 0.9, z + (noise(i * 7 + k) - 0.5) * 0.6, 0.42 + noise(i + k * 3) * 0.24, i + k, [0xffb486, 0xf2a478, 0xd8b088][k], k === 2 ? Leaf.Shrub : Leaf.Oak);
     litter(m, x, z, 0.8, 9, i, embers);
+  }
+  // Single rust-red shrubs through the meadow.
+  for (let i = 0; i < 150; i++) {
+    const x = 0.5 + noise(i * 3.77 + 5) * 47, z = 0.5 + noise(i * 9.13 + 2) * 47;
+    if (!clear(x, z, 0.4) || inRiver(x) || inField(x, z) || offTrack(x, z) < 1.1) continue;
+    for (let k = 0; k < 2; k++) bush(at(x, z), x + k * 0.22, z + (noise(i + k) - 0.5) * 0.3, 0.26 + noise(i * 3 + k) * 0.2, i * 5 + k, [0xffb486, 0xe8b488, 0xf2a478][(i + k) % 3], k ? Leaf.Shrub : Leaf.Oak);
   }
   scraps(g, ['logs', 'chips', 'planks', 'flags', 'canvas', 'lid', 'chips', 'rope', 'sacks', 'ladder', 'tools', 'tins'], 130, (x, z) => !inRiver(x) && offTrack(x, z) > 1);
   // A plough left at the end of its last furrow.

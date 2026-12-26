@@ -125,7 +125,7 @@ export const tree = (kind: Wood, tint = 0xffffff, grow = 1): Builder => (m, w, d
       } else {
         for (let k = 0; k < 2; k++) {
           const size = (1.02 + noise(i + k * 7) * 0.4) * grow;
-          m.leaf(k ? Leaf.Shrub : Leaf.Oak, twig[0], twig[1] - size * 0.42, twig[2], size * 1.1, size * 0.86, a * 0.3 + j * 0.6 + k * 1.2, -size * 0.62, tint, true);
+          m.leaf(k ? Leaf.Shrub : Leaf.Oak, twig[0], twig[1] - size * 0.42, twig[2], size * 1.1, size * 0.86, Math.sin(a * 0.9 + j * 1.6 + k * 2.4) * 0.75, -size * 0.62, tint, true);
         }
       }
     }

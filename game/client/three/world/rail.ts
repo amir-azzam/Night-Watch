@@ -34,7 +34,7 @@ function underframe(m: Model, l: number, b: number) {
   }
 }
 
-const reds = [0x8a5440, 0x744838, 0x966449], blues = [0x5f7885, 0x6d8189];
+const reds = [0x9a6440, 0x84583a, 0xa8784c], blues = [0x5f7885, 0x6d8189];
 
 /** A wooden goods wagon. Some stand with a door open and part of their load inside. */
 export const boxcar: Builder = along((m, l, b, s) => {
@@ -56,7 +56,7 @@ export const boxcar: Builder = along((m, l, b, s) => {
   }
   const z = body / 2, shift = open ? gap * 1.86 : 0;
   // The sliding door with its cross-bracing, and the rail it hangs from.
-  m.box(blue ? 0x546c78 : 0x7a4c3a, gap * 2.02, tall * 0.98, 0.04, shift, low + 0.01, z + 0.012, F.Boards);
+  m.box(blue ? 0x546c78 : 0x8a5c3c, gap * 2.02, tall * 0.98, 0.04, shift, low + 0.01, z + 0.012, F.Boards);
   for (const y of [0.05, tall / 2 - 0.03, tall - 0.1]) m.box(c, gap * 2.02, 0.05, 0.03, shift, low + y, z + 0.04, skin);
   for (const i of sides) m.box(c, 0.05, tall * 0.98, 0.03, shift + i * gap * 0.97, low + 0.01, z + 0.04, skin);
   m.beam(c, [shift - gap * 0.92, low + 0.1, z + 0.045], [shift + gap * 0.92, low + tall / 2, z + 0.045], 0.05, 0.02, skin);
@@ -77,7 +77,7 @@ export const boxcar: Builder = along((m, l, b, s) => {
   for (const i of sides) {
     const n = 6;
     for (let k = 0; k < n; k++) {
-      const x = (k + 0.5) / n * l * 0.99 - l * 0.495, tone = blue ? [0x77858a, 0x64727a][k % 2] : [0x7a5442, 0x8b6048, 0x6f4a3c][(k + Math.floor(s * 9)) % 3];
+      const x = (k + 0.5) / n * l * 0.99 - l * 0.495, tone = blue ? [0x77858a, 0x64727a][k % 2] : [0x846246, 0x96704c, 0x785640][(k + Math.floor(s * 9)) % 3];
       m.box(tone, l * 0.99 / n - 0.012, 0.03, b * 0.53, x, top + 0.035, i * b * 0.247, F.Roof, i * 0.19);
     }
   }
@@ -139,6 +139,7 @@ export const shunter: Builder = along((m, l, b) => {
   }
   m.post(black, 0.07, 0.3, hood + 0.1, deck + 0.68, 0, F.Iron, 12);
   m.post(0x5a4a3f, 0.085, 0.04, hood + 0.1, deck + 0.95, 0, F.Rust, 12);
+  m.smoke(hood + 0.1, deck + 1.02, 0, 0xa3958a, 1.4);
   for (const x of [-0.5, 0.62]) {
     m.post(iron, 0.17, 0.05, hood + x, deck + 0.7, 0, F.Iron, 14);
     for (let i = 0; i < 4; i++) m.box(iron, 0.28, 0.012, 0.016, hood + x, deck + 0.755, 0, F.Iron, 0, i * 0.785);

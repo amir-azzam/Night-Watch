@@ -19,8 +19,8 @@ export interface Grounds {
 
 /** Everything that makes one map look like itself. */
 export interface Site extends GroundPlan {
-  /** A model for one prop, where this map has its own. */
-  builder?: (name: string, prop: Prop) => Builder | undefined;
+  /** The model of one prop. */
+  builder: (name: string, prop: Prop) => Builder | undefined;
   /** Flat images of the sim that this map draws in its own way instead. */
   skip?: RegExp;
   /** What stands outside the map and lies on its ground. None of it may look solid inside the map. */
