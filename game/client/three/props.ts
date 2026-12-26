@@ -264,8 +264,8 @@ const tent = (canvas: number, cross: boolean): Build => (w, d) => {
   for (const x of [-w * 0.32, w * 0.32]) solid.push(box(0x1c2630, w * 0.12, 0.24, 0.04, x, 0.36, d / 2));
   solid.push(rod(0x4a4636, [-w / 2, 1.62, 0], [w / 2, 1.62, 0], 0.03));
   if (cross) {
-    solid.push(box(0xc23b32, 0.72, 0.03, 0.22, 0, 0, 0).rotateX(Math.atan2(0.85, d / 2)).translate(0, 1.21, d * 0.235));
-    solid.push(box(0xc23b32, 0.22, 0.03, 0.66, 0, 0, 0).rotateX(Math.atan2(0.85, d / 2)).translate(0, 1.211, d * 0.235));
+    solid.push(box(0x2f8f6b, 0.72, 0.03, 0.22, 0, 0, 0).rotateX(Math.atan2(0.85, d / 2)).translate(0, 1.21, d * 0.235));
+    solid.push(box(0x2f8f6b, 0.22, 0.03, 0.66, 0, 0, 0).rotateX(Math.atan2(0.85, d / 2)).translate(0, 1.211, d * 0.235));
   }
   return { solid, glow: canvas === 0x66693f ? [ball(0xffc46b, 0.08, w * 0.14, 0.75, d / 2 + 0.05)] : [], height: 1.7 };
 };

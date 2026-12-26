@@ -23,6 +23,43 @@ ghostGlowing.depthWrite = false;
 
 interface Tall { group: THREE.Group; rect: Rect; reach: number; faded: boolean }
 
+/**
+ * The v4 art, for the images of each map that it replaces. `size` keeps the old footprint in image
+ * pixels (for ground, the size of one tile), and `turn` rotates the art a quarter turn. An image
+ * with several files takes them in turn. Images not listed here are drawn as before.
+ */
+interface Art { files: string[]; size?: [number, number]; turn?: boolean }
+const tile = (file: string): Art => ({ files: [file], size: [512, 512] });
+const CAMP_OIL = 'camp/oil';
+const ART: Partial<Record<MapId, Record<string, Art>>> = {
+  city: {
+    asphalt: tile('city/asphalt'), sidewalk: tile('city/sidewalk'), plaza_tile: tile('city/plaza_tile'),
+    crosswalk: { files: ['city/crossing'], size: [340, 181], turn: true },
+    manhole: { files: ['city/manhole'], size: [110, 110] },
+    crack_road: { files: ['city/crack'], size: [240, 240] },
+    rubble_scuff: { files: ['city/newsprint'], size: [200, 200] },
+    oil_stain: { files: [CAMP_OIL], size: [240, 176] },
+  },
+  camp: {
+    grass: tile('camp/grass'), mud: tile('camp/mud'), gravel: tile('camp/gravel'),
+    tracks: { files: ['camp/tracks'], size: [190, 240], turn: true },
+    spill: { files: [CAMP_OIL], size: [200, 146] },
+    scatter: { files: ['camp/casings', 'camp/rations'], size: [120, 120] },
+  },
+  farm: {
+    grass: tile('farm/grass'), field: tile('farm/field'), dirt: tile('farm/dirt'),
+    tracks: { files: ['camp/tracks'], size: [190, 240], turn: true },
+    scatter: { files: ['farm/leaves', 'farm/straw', 'farm/stones', 'farm/planks'], size: [120, 120] },
+  },
+};
+
+/** Where to load an image of a map from, and how to lay it down. `n` picks among several. */
+function artFor(map: MapId, image: string, n: number) {
+  const art = ART[map]?.[image.replace(/^ground\/|\.png$/g, '')];
+  if (!art) return { url: `maps/${map}/${image}`, size: undefined, turn: false };
+  return { url: `maps/v4/${art.files[n % art.files.length]}.webp`, size: art.size, turn: !!art.turn };
+}
+
 export class MapScene {
   id: MapId | null = null;
   private root = new THREE.Group();
@@ -53,8 +90,7 @@ export class MapScene {
     this.tall = [];
   }
 
-  private texture(map: MapId, image: string) {
-    const url = `maps/${map}/${image}`;
+  private texture(url: string) {
     let found = this.textures.get(url);
     if (!found) {
       found = this.loader.loadAsync(url).then((t) => {
@@ -73,7 +109,7 @@ export class MapScene {
    * A flat textured rectangle. Corners are in sim units. `uv` gives the texture coordinate of each
    * corner once the image size is known.
    */
-  private flat(corners: [number, number][], y: number, order: number, map: MapId, image: string, decal: boolean, uv: (w: number, h: number) => number[]) {
+  private flat(corners: [number, number][], y: number, order: number, map: MapId, url: string, decal: boolean, uv: (w: number, h: number) => number[]) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(([cx, cz]) => [cx * S, y, cz * S]), 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
@@ -86,7 +122,7 @@ export class MapScene {
     m.renderOrder = order - 100;
     m.userData.own = true;
     this.root.add(m);
-    void this.texture(map, image).then((t) => {
+    void this.texture(url).then((t) => {
       if (this.id !== map) return;
       const picture = t.image as { width: number; height: number };
       (g.attributes.uv as THREE.BufferAttribute).copyArray(uv(picture.width, picture.height)).needsUpdate = true;
@@ -111,20 +147,26 @@ export class MapScene {
       const [x, y, w, h] = ground.rect;
       const corners: [number, number][] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
       // Tiles are anchored at the world origin, so neighbouring rects of one texture line up.
-      this.flat(corners, i * 0.0004, i, map.id, ground.texture, false, (tw, th) => corners.flatMap(([cx, cy]) => [cx / tw, cy / th]));
+      const art = artFor(map.id, ground.texture, i);
+      this.flat(corners, i * 0.0004, i, map.id, art.url, false, (tw, th) => {
+        const [w2, h2] = art.size ?? [tw, th];
+        return corners.flatMap(([cx, cy]) => [cx / w2, cy / h2]);
+      });
     });
     map.decals.forEach((decal, i) => {
-      const size = new THREE.Vector2();
-      void this.texture(map.id, decal.image).then((t) => {
+      const art = artFor(map.id, decal.image, i);
+      void this.texture(art.url).then((t) => {
         if (this.id !== map.id) return;
         const picture = t.image as { width: number; height: number };
-        size.set(picture.width * decal.scale, picture.height * decal.scale);
+        // New art keeps the footprint of the image it replaces.
+        const [pw, ph] = art.size ?? [picture.width, picture.height];
+        const size = new THREE.Vector2(pw * decal.scale, ph * decal.scale);
         const cos = Math.cos(decal.rot), sin = Math.sin(decal.rot);
         const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]): [number, number] => {
           const dx = (sx * size.x) / 2, dy = (sy * size.y) / 2;
           return [decal.x + dx * cos - dy * sin, decal.y + dx * sin + dy * cos];
         });
-        this.flat(corners, 0.012 + (i % 40) * 0.0002, 20 + (i % 40), map.id, decal.image, true, () => [0, 0, 1, 0, 1, 1, 0, 1]);
+        this.flat(corners, 0.012 + (i % 40) * 0.0002, 20 + (i % 40), map.id, art.url, true, () => (art.turn ? [0, 1, 0, 0, 1, 0, 1, 1] : [0, 0, 1, 0, 1, 1, 0, 1]));
       });
     });
 

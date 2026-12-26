@@ -191,10 +191,16 @@ const deps: GameDeps = {
   onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
   sound: (cue, loudness) => audio.play(cue, loudness),
 };
-// 3D unless the address asks for the old 2D renderer. Only the one in use is downloaded.
+// 3D unless the address asks for the old 2D renderer, or the browser cannot do WebGL 2. Only the
+// one in use is downloaded.
+const flat = async () => (await import('./scenes/start2d')).start2D(deps);
+const full = async () => new (await import('./three/game3d')).Renderer3D(deps, document.getElementById('game')!);
 const scene: Renderer = query.get('renderer') === '2d'
-  ? await (await import('./scenes/start2d')).start2D(deps)
-  : new (await import('./three/game3d')).Renderer3D(deps, document.getElementById('game')!);
+  ? await flat()
+  : await full().catch((e) => {
+      console.error(e);
+      return flat();
+    });
 if (showDebug) {
   Object.assign(window, {
     animReport: () => ({ ...scene.animReport(), sounds: audio.counts, music: audio.track }),
