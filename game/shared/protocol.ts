@@ -137,6 +137,7 @@ export interface SelfSnap {
   w: [id: string, level: number, evolved: 0 | 1][];
   p: [id: string, stacks: number][];
   ab: number[]; // one per ability slot: cooldown left, -1 when locked or empty
+  qUses: number; // Q uses stored, 0 to 2, with the card Two Q charges. -1 without it
   speed: number; // for client prediction
   pick: number; // pickup range, in units
   dodge: number; // seconds until the next dodge, 0 = ready

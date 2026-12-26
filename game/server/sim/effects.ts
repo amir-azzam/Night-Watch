@@ -35,6 +35,8 @@ export interface Zone {
   taunt?: number; // player id that ordinary foes inside will target
   lure?: number; // ordinary foes within this distance walk to the center
   speed?: boolean; // Slip seam: heroes on this strip move faster
+  follow?: number; // player id the zone walks with
+  weaponRate?: boolean; // Lead the pack: heroes inside attack faster
   coals?: boolean; // Coal bed: rolling across these resets Stoked clay
   a?: number; // direction of a strip
   len?: number; // length of a strip, which then starts at x,y with half width r
@@ -140,6 +142,10 @@ export function updateEffects(world: World, dt: number) {
   });
   sweep(world.projectiles, (p) => updateProjectile(world, p, dt));
   sweep(world.zones, (z) => {
+    if (z.follow) {
+      const p = world.players.find((o) => o.id === z.follow);
+      if (p) { z.x = p.x; z.y = p.y; }
+    }
     z.ttl -= dt;
     let done = false;
     z.next -= dt;

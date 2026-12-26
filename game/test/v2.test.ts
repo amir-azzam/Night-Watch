@@ -44,7 +44,7 @@ const fresh: Build = { weapons: [{ id: sig, level: 1, evolved: false }], passive
 const maxed: Build = {
   weapons: ([sig, 'orbit_blades', 'mines', 'hook_blade', 'damage_aura'] as WeaponId[]).map((id) => ({ id, level: WEAPON_MAX, evolved: true })),
   passives: (['damage', 'area', 'haste'] as const).map((id) => ({ id, stacks: PASSIVE_MAX })),
-  boons: Object.entries(BOON_TABLE).filter(([, b]) => !b.scaling).map(([id]) => ({ id, stacks: 1 })),
+  boons: Object.entries(BOON_TABLE).filter(([, b]) => !b.scaling).map(([id, b]) => ({ id, stacks: b.max })),
 };
 /** One weapon level away from dry: a single card left that is not a scaling card. */
 const nearlyDry: Build = { ...maxed, weapons: maxed.weapons.map((w, i) => (i === 1 ? { ...w, level: 3, evolved: false } : w)) };

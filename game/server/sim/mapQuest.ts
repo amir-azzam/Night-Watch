@@ -7,7 +7,7 @@ import { addTelegraph } from './effects';
 import { forEachInCircle, hurtEnemy, isOrdinary, ringPoint, runMinutes, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
 import { dist2 } from './geometry';
-import { isAlive, refreshStats } from './players';
+import { circleCount, isAlive, refreshStats } from './players';
 import type { World } from './world';
 
 export interface QuestPoint {
@@ -162,7 +162,7 @@ export function pointAlong(path: readonly Point[], share: number): Point {
 function timedStep(world: World, q: MapQuest, step: QuestStep, dt: number) {
   for (const p of q.points) {
     if (p.done) continue;
-    const inside = world.players.filter((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2).length;
+    const inside = circleCount(world.players.filter((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2));
     if (!inside) continue;
     p.progress += dt * questFillRate(inside);
     if (step.path) Object.assign(p, pointAlong(step.path, p.progress / p.need));

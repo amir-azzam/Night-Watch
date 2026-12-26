@@ -12,7 +12,7 @@ import type { MapId } from '../shared/data/map';
 import { CRATE } from './sim/quests';
 import { enrageCountdown } from './sim/boss';
 import { has, hasItem, hasSet, isAlive, moveSpeedOf, type Player } from './sim/players';
-import { anyNear, setOfItem, setProgress, slotsOf } from './sim/builds';
+import { anyNear, setOfItem, setProgress, slotsOf, wingPositions } from './sim/builds';
 import { ROLE } from './sim/enemyPool';
 import { evoNeed, evoReady, evolved } from './sim/evolution';
 import { chestOpenSeconds } from './sim/loot';
@@ -97,6 +97,13 @@ export function sharedFrame(world: World, pings: ReadonlyMap<number, number> = n
         const a = Math.atan2(m.ty - m.y, m.tx - m.x);
         projectiles.push({ x: m.x, y: m.y, row: [-(p.id * 100 + 50 + n++), kind === 'crab' ? crab : drone, r(m.x), r(m.y), r2(a), ws.evolved ? 30 : 24, p.id] });
       }
+    }
+  }
+
+  for (const p of world.players) {
+    if (!isAlive(p) || !has(p, 'drone_wing')) continue;
+    for (const [n, m] of wingPositions(world, p).entries()) {
+      projectiles.push({ x: m.x, y: m.y, row: [-(p.id * 100 + 80 + n), drone, r(m.x), r(m.y), r2(m.a), 24, p.id] });
     }
   }
 
@@ -211,7 +218,10 @@ export function snapshotFor(
       ? {
           w: me.weapons.map((w) => [w.id, w.level, w.evolved ? 1 : 0]),
           p: me.passives.map((x) => [x.id, x.stacks]),
-          ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel ? r2(me.cd[i]) : -1)),
+          // A stored Q use reads as ready, whatever the timer of the next one says.
+          ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel
+            ? r2(i === 0 && has(me, 'two_charges') && me.qUses > 0 ? 0 : me.cd[i]) : -1)),
+          qUses: has(me, 'two_charges') ? me.qUses : -1,
           // What the client predicts with: carrying the flag is slower, a slip seam faster.
           // While paused: no speed and no dodge, so the browser does not predict a walk.
           speed: world.pause.paused ? 0 : r2(moveSpeedOf(world, me)),
