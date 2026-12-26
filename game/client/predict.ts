@@ -2,8 +2,8 @@
 // which input its position includes, so it is compared with where you were when you sent that
 // input, not with where you are now. Comparing with now would drag the hero backward by the ping.
 import { DODGE } from '../shared/data/rules';
-import { HERO_BODY, type MapDef } from '../shared/data/map';
-import { slideMove } from '../server/sim/geometry';
+import { HERO_BODY, blocked, type MapDef } from '../shared/data/map';
+import { collide, slideMove } from '../server/sim/geometry';
 
 type Point = { x: number; y: number };
 
@@ -11,6 +11,18 @@ type Point = { x: number; y: number };
 const GAIN = 0.3;
 /** Further off than this is a teleport, a rewind or a respawn. */
 const SNAP = 250;
+/** Off by more than this with a prop in between, the screen took another way round it. */
+const ACROSS = 40;
+
+/** Whether the straight line between two places goes through something solid. */
+function crosses(map: MapDef, a: Point, b: Point) {
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 10);
+  for (let i = 1; i < steps; i++) {
+    const k = i / steps;
+    if (blocked(map, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, HERO_BODY - 1)) return true;
+  }
+  return false;
+}
 const HISTORY_MS = 2000;
 /** Time the server has moved on an input by the time a snapshot reports it, about half a tick. */
 const HELD_MS = 16;
@@ -38,6 +50,7 @@ export class Predictor {
   private dash: { vx: number; vy: number; left: number } | null = null;
   private ownDodgeAt = -1e9;
   private following = false;
+  private map: MapDef | null = null;
 
   reset() {
     this.pos = null;
@@ -57,6 +70,7 @@ export class Predictor {
   /** One drawn frame. */
   step(start: Point, s: Step): Point {
     const pos = (this.pos ??= { x: start.x, y: start.y });
+    this.map = s.map;
     if (this.following) return pos;
     let mx = 0, my = 0;
     const d = this.dash;
@@ -80,6 +94,8 @@ export class Predictor {
       if (far > r) {
         pos.x = x + ((pos.x - x) / far) * r;
         pos.y = y + ((pos.y - y) / far) * r;
+        // The circle may run through a prop.
+        collide(s.map, pos.x, pos.y, HERO_BODY, pos);
       }
     }
     this.history.push({ t: s.now, x: pos.x, y: pos.y });
@@ -103,7 +119,9 @@ export class Predictor {
     }
     const then = this.at(report.sentAt + HELD_MS) ?? pos;
     const ex = report.x - then.x, ey = report.y - then.y;
-    const gain = Math.hypot(ex, ey) > SNAP ? 1 : GAIN;
+    const off = Math.hypot(ex, ey);
+    // Easing across a prop would drag the hero into it and leave them there, so it snaps.
+    const gain = off > SNAP || (off > ACROSS && this.map !== null && crosses(this.map, then, report)) ? 1 : GAIN;
     pos.x += ex * gain;
     pos.y += ey * gain;
     // The past moves with it, so one error is not corrected twice.
