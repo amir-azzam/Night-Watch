@@ -1,8 +1,13 @@
 # Audio licenses
 
+Music has no files. It is composed and synthesised in the browser by the code in
+`game/client/audio/` (part of this project, no third-party samples or recordings).
+
+## Sound effects
+
 Every file here comes from a source published under CC0 1.0 (public domain dedication):
 https://creativecommons.org/publicdomain/zero/1.0/. No attribution is required; authors are listed for traceability.
-Checked on the OpenGameArt page of each source, 2026-12-25. All files were trimmed or looped, level-adjusted and re-encoded to Ogg Vorbis.
+Checked on the OpenGameArt page of each source, 2026-12-25. All files were trimmed, level-adjusted and re-encoded to Ogg Vorbis.
 
 | File | Source | Author | Original file(s) | Edits | License |
 |---|---|---|---|---|---|
@@ -53,8 +58,5 @@ Checked on the OpenGameArt page of each source, 2026-12-25. All files were trimm
 | `sfx/ui_click_1.ogg` | [Interface Sounds](https://opengameart.org/content/interface-sounds) | Kenney | `click_001.ogg` | - | CC0 1.0 |
 | `sfx/ui_click_2.ogg` | [Interface Sounds](https://opengameart.org/content/interface-sounds) | Kenney | `click_002.ogg` | - | CC0 1.0 |
 | `sfx/ui_click_3.ogg` | [Interface Sounds](https://opengameart.org/content/interface-sounds) | Kenney | `select_001.ogg` | - | CC0 1.0 |
-| `music/menu.ogg` | [EmptyCity Background Music](https://opengameart.org/content/emptycity-background-music) | yd | `EmptyCity_0.ogg` | made seamless with a 4 s crossfade, fade-out removed; level adjusted | CC0 1.0 |
-| `music/run.ogg` | [Zombies' March](https://opengameart.org/content/zombies-march) | yd | `ZombiesAreComing_0.ogg` | cut on the beat and made seamless with a one-bar crossfade; level adjusted | CC0 1.0 |
-| `music/boss.ogg` | [Boss Battle #9 Metal](https://opengameart.org/content/boss-battle-9-metal) | nene | `boss_battle_9_metal_loop.wav` | author's loop section, 4 ms de-click at the seam; level adjusted | CC0 1.0 |
 
 Note: the Battle Sound Effects page offers several licenses (CC0, CC-BY, CC-BY-SA, GPL); it is used here under CC0.

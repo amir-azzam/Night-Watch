@@ -76,10 +76,5 @@
       "sfx/ui_click_2.ogg",
       "sfx/ui_click_3.ogg"
     ]
-  },
-  "music": {
-    "menu": "music/menu.ogg",
-    "run": "music/run.ogg",
-    "boss": "music/boss.ogg"
   }
 }
