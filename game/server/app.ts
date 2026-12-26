@@ -5,7 +5,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PING_EVERY_MS, SNAP_HZ, TICK_HZ } from '../shared/data/rules';
-import { parseClientMsg } from '../shared/protocol';
+import { parseClientMsg, type ProfileMsg, type ServerMsg } from '../shared/protocol';
+import { ProfileStore } from './profiles';
 import { Room, type Member } from './room';
 
 const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
@@ -14,6 +15,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
   '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };
+const PROFILES = fileURLToPath(new URL('../data/profiles.json', import.meta.url));
 const MAX_ROOMS = 50;
 
 /** The path of a request, or null if a stranger sent something unparseable. */
@@ -46,12 +48,24 @@ export interface AppOptions {
   port: number;
   dev?: boolean;
   runSeconds?: number;
+  /** Where the shop's profiles are saved. null keeps them in memory. */
+  profilesPath?: string | null;
+}
+
+/** The meta shop: answers with the profile as it is after the request. */
+function shop(profiles: ProfileStore, msg: ProfileMsg): ServerMsg {
+  let error: string | null = null;
+  if (msg.t === 'buy') error = profiles.buy(msg.pid, msg.id);
+  else if (msg.t === 'unlock') error = profiles.unlock(msg.pid, msg.hero);
+  else if (msg.t === 'refund') profiles.refund(msg.pid);
+  return { t: 'profile', profile: profiles.view(msg.pid), ...(error ? { error } : {}) };
 }
 
 export async function startApp(opts: AppOptions) {
   // 0 leaves the length to the host of each room.
   const fixedSeconds = opts.runSeconds ?? (Number(process.env.RUN_SECONDS) || 0);
   const rooms = new Map<string, Room>();
+  const profiles = new ProfileStore(opts.profilesPath === undefined ? PROFILES : opts.profilesPath);
   const stats: TickStats = { ticks: 0, totalMs: 0, maxMs: 0 };
 
   const http = createServer();
@@ -88,18 +102,27 @@ export async function startApp(opts: AppOptions) {
     ws.on('message', (raw) => {
       const msg = parseClientMsg(String(raw));
       if (!msg) return;
+      if (msg.t === 'profile' || msg.t === 'buy' || msg.t === 'refund' || msg.t === 'unlock') {
+        return send(JSON.stringify(shop(profiles, msg)));
+      }
       if (msg.t !== 'join') {
-        if (room && member) room.handle(member.id, msg);
+        // A connection whose seat another one has taken over is ignored.
+        if (!room || !member || member.send !== send) return;
+        room.handle(member.id, msg);
+        if (msg.t === 'leave') {
+          if (room.members.size === 0) rooms.delete(room.code);
+          room = member = null;
+        }
         return;
       }
       if (member) return;
       let found = rooms.get(msg.room);
       if (!found) {
         if (rooms.size >= MAX_ROOMS) return send(JSON.stringify({ t: 'err', msg: 'The server is full' }));
-        found = new Room(msg.room, fixedSeconds);
+        found = new Room(msg.room, fixedSeconds, profiles);
         rooms.set(msg.room, found);
       }
-      const joined = found.join(msg.name, send, busy);
+      const joined = found.join(msg.name, send, busy, msg.pid);
       if (typeof joined === 'string') return send(JSON.stringify({ t: 'err', msg: joined }));
       room = found;
       member = joined;
@@ -107,7 +130,7 @@ export async function startApp(opts: AppOptions) {
     ws.on('error', () => ws.terminate());
     ws.on('close', () => {
       if (!room || !member) return;
-      room.leave(member.id);
+      room.disconnect(member.id, send);
       if (room.members.size === 0) rooms.delete(room.code);
     });
   });
@@ -127,7 +150,11 @@ export async function startApp(opts: AppOptions) {
     while (owed >= step) {
       owed -= step;
       const began = performance.now();
-      for (const room of rooms.values()) room.step(step);
+      for (const room of rooms.values()) {
+        room.step(step);
+        // The last held seat can time out here.
+        if (room.members.size === 0) rooms.delete(room.code);
+      }
       simMs += step * 1000;
       snapOwed += step;
       if (snapOwed >= 1 / SNAP_HZ - 1e-9) {

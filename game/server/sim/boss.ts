@@ -7,6 +7,7 @@ import { addTelegraph, addZone, type Telegraph } from './effects';
 import { spawnEnemy, typeIndex, typeOf } from './enemies';
 import { ROLE } from './enemyPool';
 import { angleDiff, collide, dist2 } from './geometry';
+import { isKept } from './pickups';
 import { damagePlayer, inStrip, isAlive, knockBack, knockDown, type Player } from './players';
 import { transition } from './state';
 import { runTime } from './timeline';
@@ -57,9 +58,9 @@ export function spawnBoss(world: World) {
     p.dash = null;
     p.dashFrom = null;
   }
-  // Access cards left behind come along.
+  // Access cards and item drops left behind come along.
   const buddy = world.players.find(isAlive);
-  if (buddy) for (const item of world.pickups) if (item.kind === 3) item.to = buddy.id;
+  if (buddy) for (const item of world.pickups) if (isKept(item.kind)) item.to = buddy.id;
   world.pickQueue.push('boss');
 }
 

@@ -1,13 +1,13 @@
 // Pure rules for team XP and the cards offered at each pick.
-import { BOON_TABLE, EVOLVE_RARITY, LATE_LEVEL, RARITY_ODDS, cardKey } from '../../shared/data/cards';
+import { BOON_TABLE, LATE_LEVEL, RARITY_ODDS, cardKey } from '../../shared/data/cards';
 import { PASSIVES, PASSIVE_IDS } from '../../shared/data/passives';
 import { SHARED_WEAPON_IDS, WEAPONS } from '../../shared/data/weapons';
 import {
-  CARDS_PER_PICK, LEVEL_CAP, PASSIVE_MAX, PASSIVE_SLOTS, WEAPON_MAX, WEAPON_SLOTS, xpToNext,
+  CARDS_PER_PICK, ENDGAME_CARDS, LEVEL_CAP, PASSIVE_MAX, PASSIVE_SLOTS, WEAPON_MAX, WEAPON_SLOTS, xpToNext,
 } from '../../shared/data/rules';
 import type { BoonSlot, Choice, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
 
-/** Adds XP to the team and returns how many levels it gained. Each level pays 10 gold. */
+/** Adds XP to the team and returns how many levels it gained. */
 export function gainXp(team: Team, amount: number): number {
   let gained = 0;
   team.xp += amount;
@@ -15,7 +15,6 @@ export function gainXp(team: Team, amount: number): number {
   while (team.level < LEVEL_CAP && team.xp >= xpToNext(team.level) - 1e-6) {
     team.xp = Math.max(0, team.xp - xpToNext(team.level));
     team.level++;
-    team.gold += 10;
     gained++;
   }
   return gained;
@@ -27,6 +26,10 @@ export interface Build {
   boons?: readonly BoonSlot[];
   level?: number; // team level
   boss?: boolean; // the boss is out
+  players?: number; // team size, for cards that need allies
+  items?: readonly string[]; // build items carried
+  /** The class weapon whose task is done, so its evolution card is waiting. */
+  evolution?: WeaponSlot['id'];
 }
 
 export const canEvolve = (w: WeaponSlot, passives: readonly PassiveSlot[]) =>
@@ -38,8 +41,9 @@ interface Card { choice: Choice; rarity: Rarity; scaling: boolean }
 function candidates(build: Build): Card[] {
   const out: Card[] = [];
   const add = (choice: Choice, rarity: Rarity, scaling = false) => out.push({ choice, rarity, scaling });
+  // An evolved class weapon keeps levelling up. A shared one only evolves at the last level.
   for (const w of build.weapons) {
-    if (!w.evolved && w.level < WEAPON_MAX) add({ t: 'weapon', id: w.id, level: w.level + 1 }, WEAPONS[w.id].rarity);
+    if (w.level < WEAPON_MAX) add({ t: 'weapon', id: w.id, level: w.level + 1 }, WEAPONS[w.id].rarity);
   }
   if (build.weapons.length < WEAPON_SLOTS) {
     for (const id of SHARED_WEAPON_IDS) {
@@ -57,6 +61,7 @@ function candidates(build: Build): Card[] {
   for (const [id, def] of Object.entries(BOON_TABLE)) {
     const held = build.boons?.find((b) => b.id === id)?.stacks ?? 0;
     if (held >= def.max) continue;
+    if ((def.minPlayers ?? 1) > (build.players ?? 1) || (def.needsItems ?? 0) > (build.items?.length ?? 0)) continue;
     add({ t: 'boon', id, stacks: held + 1 }, def.rarity, def.scaling === true);
   }
   return out;
@@ -74,10 +79,15 @@ function draw(cards: Card[], odds: Record<Rarity, number>, rng: () => number): C
   return card;
 }
 
+/** Endgame cards are not ranked against each other. */
+const ENDGAME_ODDS: Record<Rarity, number> = { common: 0, rare: 0, epic: 0, broken: 1 };
+const EPIC_ONLY: Record<Rarity, number> = { common: 0, rare: 0, epic: 1, broken: 0 };
+
 /**
  * The cards for one pick. Never two of the same, and nothing shown in `recent` level ups.
- * Fallback cards stay out until the other cards cannot fill the offer. The draft at boss
- * arrival puts a broken card first.
+ * A level up with ENDGAME_CARDS cards and the draft at boss arrival are endgame picks. Every
+ * other pick takes from all cards but the endgame ones. Fallback cards stay out until the
+ * other cards cannot fill the offer. An evolution card comes on top of the others.
  */
 export function rollChoices(
   build: Build, source: PickSource, rng: () => number, recent: readonly (readonly string[])[] = [], count = CARDS_PER_PICK,
@@ -86,23 +96,29 @@ export function rollChoices(
   const odds = RARITY_ODDS[build.boss || (build.level ?? 1) >= LATE_LEVEL ? 'late' : 'early'];
   const out: Choice[] = [];
   const open = (c: Card) => !shown.has(cardKey(c.choice)) && !out.some((o) => cardKey(o) === cardKey(c.choice));
-  const take = (cards: Card[], upTo = count) => {
+  const take = (cards: Card[], by = odds) => {
     const pool = cards.filter(open);
-    while (out.length < upTo) {
-      const card = draw(pool, odds, rng);
+    while (out.length < count) {
+      const card = draw(pool, by, rng);
       if (!card) return;
       out.push(card.choice);
     }
   };
 
   const all = candidates(build);
-  if (source === 'boss') take(all.filter((c) => c.rarity === 'broken'), 1);
-  // Only an Access card offers evolutions, and an eligible one comes first.
-  if (source === 'card') {
-    take(build.weapons.filter((w) => canEvolve(w, build.passives))
-      .map((w) => ({ choice: { t: 'evolve', id: w.id } as Choice, rarity: EVOLVE_RARITY, scaling: false })));
+  if (source === 'boss' || (source === 'level' && count === ENDGAME_CARDS)) {
+    take(all.filter((c) => c.rarity === 'broken'), ENDGAME_ODDS);
+    take(all.filter((c) => c.rarity === 'epic'), EPIC_ONLY);
+  } else {
+    take(all.filter((c) => !c.scaling && c.rarity !== 'broken'));
   }
-  take(all.filter((c) => !c.scaling));
   take(all.filter((c) => c.scaling));
+
+  // A class weapon evolves at a level up once its task is done, a shared one from an Access Card.
+  if (source === 'level' && build.evolution) out.push({ t: 'evolve', id: build.evolution });
+  if (source === 'card') {
+    const ready = build.weapons.find((w) => canEvolve(w, build.passives));
+    if (ready) out.push({ t: 'evolve', id: ready.id });
+  }
   return out;
 }

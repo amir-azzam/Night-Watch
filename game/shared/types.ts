@@ -81,7 +81,8 @@ export type Phase = RunState['kind'];
 /** alive -> downed -> (revived) alive, or downed -> dead -> (respawn) alive */
 export type LifeState =
   | { kind: 'alive' }
-  | { kind: 'downed'; timeLeft: number; revive: number } // revive: seconds of teammate presence
+  // revive: seconds of teammate presence. selfIn: seconds until a Second chance stands them up
+  | { kind: 'downed'; timeLeft: number; revive: number; selfIn?: number }
   | { kind: 'dead'; respawnIn: number };
 
 /**

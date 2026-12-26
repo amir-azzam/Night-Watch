@@ -4,7 +4,7 @@
 //
 // [u8 full][u32 header bytes][header JSON]
 // [u16 n][zombie x n][u16 n][projectile x n][u16 n][pickup x n][u16 n][removed pickup id x n]
-import { ENEMY_STRIDE, PROJ_STRIDE, type PlayerSnap, type Snapshot } from './protocol';
+import { ENEMY_STRIDE, PROJ_STRIDE, type PlayerSnap, type SelfSnap, type Snapshot } from './protocol';
 
 const ENEMY_BYTES = 11; // id u32, type u8, x u16, y u16, hp u8, flags u8
 const PROJ_BYTES = 15; // id i32, kind u8, x i16, y i16, angle*100 i16, radius u16, owner u16
@@ -34,7 +34,15 @@ export function snapshotEncoder() {
       last.set(key, json);
       fields.push(`"${key}":${json}`);
     };
-    for (const [key, value] of Object.entries(snap)) if (!UNTRACKED.has(key)) track(key, value);
+    for (const [key, value] of Object.entries(snap)) if (!UNTRACKED.has(key) && key !== 'me' && key !== 'lu') track(key, value);
+    // Your build and the cards of a pick are long text that rarely changes, so they travel apart
+    // from the cooldowns and the pick timer beside them.
+    const { items, slots, sets, ...self } = snap.me ?? ({} as Partial<SelfSnap>);
+    const { choices, ...pick } = snap.lu ?? ({} as Partial<NonNullable<Snapshot['lu']>>);
+    track('me', snap.me && self);
+    track('kit', snap.me && { items, slots, sets });
+    track('lu', snap.lu && pick);
+    track('cards', snap.lu && choices);
     // Name, hero and colour never change in a run, so they are sent apart from the rest.
     track('seats', snap.ps.map((p): Seat => [p.id, p.n, p.h, p.c]));
     fields.push(`"ps":${JSON.stringify(snap.ps.map(({ n: _n, h: _h, c: _c, ...moving }) => moving))}`);
@@ -142,9 +150,11 @@ export function snapshotDecoder() {
     for (let n = count(); n > 0; n--, at += 4) pickups.delete(view.getUint32(at));
 
     const seats = new Map((header.seats as Seat[]).map(([id, n, h, c]) => [id, { n, h, c }]));
-    const { seats: _seats, ...rest } = header;
+    const { seats: _seats, kit, cards, me, lu, ...rest } = header;
     return {
       ...(rest as unknown as Snapshot),
+      me: me ? ({ ...(me as object), ...(kit as object) } as SelfSnap) : null,
+      lu: lu ? ({ ...(lu as object), choices: cards } as NonNullable<Snapshot['lu']>) : null,
       t: 's',
       ps: (sent.ps as PlayerSnap[]).map((p) => ({ ...p, ...seats.get(p.id)! })),
       fx: (sent.fx as Snapshot['fx']) ?? [],

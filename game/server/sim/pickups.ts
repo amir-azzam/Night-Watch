@@ -17,6 +17,9 @@ const FLY_SPEED = 1100;
 const ORB_CAP = 320;
 export const VACUUM_SECONDS = 6;
 
+/** Drops the team must not lose: they are always drawn and follow into the boss arena. */
+export const isKept = (kind: number) => PICKUP_KINDS[kind] === 'card' || PICKUP_KINDS[kind] === 'item';
+
 const isOrb = (kind: number) => kind <= PICKUP_KINDS.indexOf('xp3');
 const orbKind = (value: number) => PICKUP_KINDS.indexOf(value >= 10 ? 'xp3' : value >= 2 ? 'xp2' : 'xp1');
 
@@ -61,7 +64,7 @@ const COLLECT: Record<PickupKind, (world: World, p: Player, value: number) => vo
     world.vacuumUntil = world.time + VACUUM_SECONDS;
     world.vacuumTo = p.id;
   },
-  gold: (world) => { world.team.gold += 50; },
+  gold: (world) => void world.goldPickups++,
   item: (world) => void world.pickQueue.push('item'),
 };
 

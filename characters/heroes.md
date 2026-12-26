@@ -1,368 +1,528 @@
-# Saltstride / Night watch
+# Line Nine crew
 
-The walking lighthouse Saltstride carries the last warm harbor across a dry seabed. Each dusk the drowned tide returns for its light. Ten keepers take the night watch.
+Varrow is a river city of about 400,000 people at the bottom of a wide basin. Farms and pine woods cover the plateau above it. One highway leads out, and the army closed it with a line of numbered gates. The largest is Gate Six, which grew into a quarantine camp. Today is day 94.
 
-L = shared hero level minus 1. Damage is per hit before modifiers. Times use seconds, distances use world units. A zero cooldown means trigger only, zero duration means instant and zero area means self or single target. Line areas are full widths, dash areas are trail radii. Friendlies include the caster. Bosses ignore displacement and stun. Identical buffs refresh. Movement skills use last facing when idle. Weapons auto-aim at the nearest enemy or follow cursor aim. Range is maximum target distance or rank-five melee reach. Count means projectiles, swings, pulses or attacking pets per cycle. Evolution replaces rank five via an Access Card offer with at least one rank of the paired passive. All start with pickup radius 100, 5% crit, double crit damage and hitbox radius 65. Unlocks are permanent and count team kills.
+Built from `heroes.json`, `docs/world.md` and `docs/design-v3.md`. Times are in seconds and distances in world units. Damage is per hit before modifiers. L is the team level minus 1.
 
-| Keeper | Role | HP | Armor | Speed | Difficulty | Range |
-| --- | --- | --- | --- | --- | --- | --- |
-| Pella | Blast gunner | 1000 | 0 | 350 | easy | 700 |
-| Sivra | Field medic | 950 | 5 | 350 | easy | 620 |
-| Brontel | Shield tank | 1400 | 25 | 315 | easy | 220 |
-| Ombru | Health bruiser | 1350 | 10 | 330 | medium | 260 |
-| Kestil | Saber runner | 850 | 0 | 395 | hard | 190 |
-| Dorrum | Heavy breaker | 1250 | 15 | 300 | medium | 300 |
-| Veskir | Precision archer | 800 | 0 | 360 | hard | 1050 |
-| Nacreth | Tide controller | 900 | 5 | 345 | medium | 650 |
-| Tullo | Crab keeper | 1000 | 5 | 350 | medium | 520 |
-| Torven | Assault rifleman | 1100 | 10 | 340 | medium | 780 |
+| Hero | Class | Weapon | HP | Armor | Speed | Difficulty | Unlock |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- |
+| Pella | Mage | Flare staff | 1000 | 0 | 455 | easy | Free |
+| Sivra | Support | Vial launcher | 950 | 5 | 455 | easy | Free |
+| Brontel | Tank | Ballistic shield | 1400 | 25 | 410 | easy | Free |
+| Ombru | Fighter | Ring burner | 1350 | 10 | 429 | medium | Reach 1,800 max HP in one run, or 300 gold |
+| Kestil | Assassin | Sword | 850 | 0 | 514 | hard | Free |
+| Dorrum | Fighter | Hammer | 1250 | 15 | 390 | medium | Free |
+| Veskir | Marksman | Bow | 800 | 0 | 468 | hard | Land 300 critical hits in one run, or 300 gold |
+| Nacreth | Controller | Cryo launcher | 900 | 5 | 449 | medium | Reach the boss on the quarantine camp, or 300 gold |
+| Tullo | Summoner | Robots | 1000 | 5 | 455 | medium | Evolve two weapons in one run, or 300 gold |
+| Torven | Marksman | Rifle | 1100 | 10 | 442 | medium | Free |
 
 ## Pella
 
 [Concept art](art/pella.png)
 
-A signal tender turns distress flares into crowd clearance.
+Mage. Blow up crowds from far away.
 
-Orange coveralls, puff of curls, goggles and a fat brass mortar.
+A fireworks maker who turns signal flares into area blasts.
 
-“That one was a warning. Mostly.”
+Pella is a lean woman in her late twenties with brown skin and a high, round puff of black curls held back by clear safety goggles. A charcoal canvas blast apron hangs to her knees over a faded black work shirt with rolled sleeves. Thick brown leather gauntlets reach her elbows, and she wears dark work trousers and scuffed black boots. A bandolier of eight short flare tubes with pink caps crosses her chest. She carries a launch staff taller than she is: a dull steel pole topped by a bundle of three short mortar tubes, with a flare burning between them. Flare pink (#FF5FA2) is her only bright color and appears on the burning tip and the tube caps. From above she reads as one long diagonal pole with a bright pink point, next to a round black puff of hair.
 
-Resource • None
+"That one was a warning. Mostly."
 
-Unlock • Free
+Pella's family fired the winter fair displays over the Varrow river for three generations. On the ninth night she was loading shells on the east bank when the hospital lights went out. The dead came down to the water toward the noise of her test shots, and she understood what that meant. She fired the whole show from the far end of the bridge. It took four hours. The streets behind her emptied, and Brontel brought 300 patients out through the gap.
 
-Co-op • Scatter mines across the escape route before the crew retreats.
+She has been the crew's bait ever since. Ombru gives her magnesium from the steelworks, and she packs it into tubes on a staff cut from a street lamp. Nacreth complains that every flare warms up what she has just frozen, and then freezes the next crowd for her anyway.
 
-Whistle Pots • Lob shells at separate foes, repeating targets only when necessary. Overlapping blasts after the first deal 30% damage per volley. Area measures blast radius.
+Pella's mother drives the second bus. The two of them argue about fuse lengths on the radio until Torven asks for the channel back.
 
-Festival Freight • Projectile Count • Each impact drops a delayed 18 damage spark in the same area after 0.6 s. Apply the overlap rule separately.
+Synergy: Ask Nacreth to freeze a crowd, then drop Red sky on it.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Flare volley
+
+Fires flares at separate enemies. Each one bursts in an area. A second burst on the same enemy deals 30% damage.
+
+Range 700. Area measures the blast radius.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 2.5 | 3 | 24 | 95 |
 | 2 | 2.3 | 4 | 26 | 100 |
 | 3 | 2.1 | 5 | 28 | 105 |
 | 4 | 1.9 | 6 | 30 | 110 |
 | 5 | 1.7 | 7 | 32 | 115 |
-| Evo | 1.5 | 8 | 38 | 135 |
 
-**Innate** · Loose Powder · 4s CD · 45 + 4L damage · area 130 · 0s duration. Hitting four distinct enemies in a volley triggers a blast at the first impact.
+Evolution, Magnesium rain: Every burst goes off twice, and you fire 1 more flare. Task: Catch 4 or more enemies with one Q, 30 times.
 
-**Level 3** · Backstep Bangers · 8s CD · 60 + 6L damage · area 105 · 5s duration. Drop six mines at equal intervals along the last 360 units traveled. Each explodes once on contact or expiry.
+### Abilities
 
-**Level 6** · Red Sky Order · 50s CD · 150 + 16L damage · area 330 · 2s duration. Bombard the aimed point within 700 three times at 1 s intervals.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Double burst | 1 | 4 | 55 + 5L | Blast an area. Catching 4 or more enemies sets off a second blast. |
+| E | Mine trail | 2 | 8 | 60 + 6L | Drop 6 mines along your path. Each explodes on touch or after 5 seconds. |
+| F | Blast jump | 4 | 13 | 85 + 8L | Blast yourself 280 units back, throwing enemies you pass 150 toward your aim. |
+| R | Red sky | 6 | 50 | 150 + 16L | Call 3 flare strikes on one area, 1 second apart. |
+
+### Item sets
+
+- Firestorm (Fuel can, Wide nozzle, Long fuse, Hollow points; 3 needed): Every 3rd kill explodes for 90 damage within 130 units.
+- Quick cast (Battery pack, Extended magazine, Knee pads, Adrenaline shot; 3 needed): Every 4th Q, E or F has no cooldown.
+- Big blast (Extra barrel, Weighted grip, Bounty poster, Ration box; 3 needed): Blasts that hit 5 or more enemies deal 30% more damage.
 
 ## Sivra
 
 [Concept art](art/sivra.png)
 
-A keeper of luminous kelp grows emergency gardens.
+Medic. Heal the team and root enemies.
 
-Mint bell cloak, silver hair and a flower lantern on a staff.
+A paramedic who fires a cure that heals people and dissolves the dead.
 
-“Hold still. The roots tickle.”
+Sivra is a sturdy woman of about sixty with dark brown skin and silver hair pinned in a tight bun. She wears a dark navy paramedic uniform with pale gray reflective bands around the chest, upper arms and shins, blue nitrile gloves and black boots. A hard-shell medical pack as wide as her shoulders fills her back. It is solid medic green (#4CC46A) with a white plus sign the size of a dinner plate on the lid. A short stethoscope and trauma shears hang at her collar and belt. She carries a stubby single-barrel launcher in gunmetal gray, with a round drum that holds six glass vials of glowing green liquid. Green appears only on the pack and the vials. From above she reads as a dark figure under one big green square with a white plus.
 
-Resource • None
+"Hold still. This part stings."
 
-Unlock • Free
+Sivra was a paramedic for 31 years and came out of retirement to cover nights on ward 3. She was the one who wrote down that the first patient's pulse stopped at 02:10 and started again at 02:14. Ondrel told her the monitor was faulty. On the ninth night she locked the ward doors from the inside, sent eleven people down the laundry chute, and left with a cooler of samples that Nacreth had kept cold against orders.
 
-Co-op • Plant a garden on a downed crewmate to protect the rescuer.
+In the hospital kitchen she found that a virus in the river water eats Mend. In a living wound it clears the rot and lets the skin close. In the dead it dissolves what holds them up. She brews it in stock pots on the lead bus and fires it in glass vials.
 
-Pollen Buoy • Fire seeds at the nearest foe. Each splashes on contact. Area measures splash radius.
+She keeps a list of everyone she could not save. Ombru burned them and said each name aloud, because she asked him to. Dorrum's son is on the first page.
 
-Orchard Light • Health Regen • First impact per volley heals the lowest-health friendly within 300 of impact for 12.
+Synergy: Put a Triage ring on a downed ally before you revive them.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Phage vials
+
+Fires vials at the nearest enemy. Each one splashes on contact.
+
+Range 620. Area measures the splash radius.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.4 | 1 | 44 | 70 |
 | 2 | 1.2 | 1 | 49 | 75 |
 | 3 | 1.2 | 2 | 33 | 80 |
 | 4 | 1 | 2 | 36 | 85 |
 | 5 | 0.9 | 2 | 41 | 90 |
-| Evo | 0.8 | 2 | 46 | 105 |
 
-**Innate** · Soft Landing · 5s CD · 0 + 0L damage · area 400 · 0s duration. An XP pickup heals the friendly with the lowest HP fraction for 24 + 2L.
+Evolution, Living cure: Each attack heals the weakest ally near the splash for 12. Task: Restore 3,000 HP to yourself or allies.
 
-**Level 3** · Kelp Nursery · 12s CD · 24 + 2L damage · area 230 · 4s duration. At your feet, pulse once per second four times. Each pulse also heals friendlies for 30 + 3L.
+### Abilities
 
-**Level 6** · Bloom Watch · 55s CD · 260 + 26L damage · area 550 · 8s duration. Flash once around you, heal friendlies for 180 + 15L and grant them +25 Ability Haste for the duration.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Patch up | 1 | 5 | none | Heal the weakest ally for 48 or more, doubled beside an XP orb. |
+| E | Triage ring | 2 | 12 | 24 + 2L | For 4 seconds, a ring heals allies 30 a second and burns enemies. |
+| F | Restraint net | 4 | 10 | 70 + 7L | Root enemies in front for 2 seconds and pull in loose pickups. |
+| R | Mass dose | 6 | 55 | 260 + 26L | Heal allies for 180 or more and cut their cooldowns 20% for 8 seconds. |
+
+### Item sets
+
+- Lifeline (Trauma kit, Battery pack, Field radio, Ration box; 3 needed): Your heals also give a shield worth 50% of the amount.
+- War medic (Extended magazine, Coolant lines, Hollow points, Salvage magnet; 3 needed): Allies you heal deal 15% more damage for 4 seconds.
+- Guardian (Riot padding, Plate carrier, Running shoes, Adrenaline shot; 3 needed): Every 90 seconds, save an ally near you from a killing blow.
 
 ## Brontel
 
 [Concept art](art/brontel.png)
 
-A salvage diver carries the last gate of a drowned lock.
+Tank. Block hits and shield your team.
 
-Square cobalt pressure suit, brass visor and slab shield.
+A bomb disposal officer who puts his suit and shield between the team and the dead.
 
-“Everyone through? I can wait.”
+Brontel is a very broad man sealed in a bomb disposal suit. Thick quilted padding in dark gunmetal gray covers his arms, chest and legs, with hard black plates over the chest, thighs and shins. A stiff padded collar flares up past his ears, and a domed black helmet with a wide clear visor sits inside it, showing light brown skin and a gray mustache. On his left arm he carries a flat ballistic shield that reaches from his chin to his shins. It is matte black steel with one narrow glass viewport, scraped edges and a solid police blue (#3F7DFF) band across its top third. His right fist holds a short steel ram. Blue appears only on the shield band and a small light on his helmet. From above he reads as a flat black and blue slab in front of a round padded body, wider than any other hero.
 
-Resource • None
+"Everyone through? I can wait."
 
-Unlock • Clear map 1
+Brontel ran the city police bomb squad, which was himself, one partner and a robot. When the hospital stopped answering on the ninth night, he had the only suit in Varrow that teeth could not get through, so he walked in. He walked in eleven times. On the last trip he held a stairwell door for twenty minutes while Pella's fireworks pulled the crowd to the river, and 300 patients went down the stairs behind him.
 
-Co-op • Shield the crew just before a wave closes around them.
+At Gate Six he stood next to Torven until the gate shut. The two men barely speak and always end up shoulder to shoulder.
 
-Lock Plate • Bash a forward semicircle. Add 0.6 × Armor damage to each bash. Area measures arc reach.
+An old blast took most of his hearing, so he watches hands and faces instead. He counts people onto the bus out loud, every time, and nobody drives until he reaches the number. Tullo kept his robot running for years on spare parts. Its tracks now move her heavy loader. He says it was always the braver partner.
 
-Double Sluice • Armor • Strike a full circle and repeat behind for half damage after 0.3 s.
+Synergy: Cast Cover the team just before a wave closes around your allies.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Breach shield
+
+Bashes enemies in a half circle in front. Adds 0.6 damage for each point of armor.
+
+Range 220. Area measures the arc reach.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.8 | 1 | 48 | 160 |
 | 2 | 1.65 | 1 | 55 | 175 |
 | 3 | 1.5 | 1 | 62 | 190 |
 | 4 | 1.35 | 1 | 69 | 205 |
 | 5 | 1.2 | 1 | 76 | 220 |
-| Evo | 1.1 | 1 | 90 | 245 |
 
-**Innate** · Dry Pocket · 8s CD · 0 + 0L damage · area 0 · 4s duration. Taking damage grants a self shield worth 55 + 5L + Armor after the hit.
+Evolution, Siege gate: Bash all around you, then again behind you for 50% damage. Task: Block 2,200 damage with shields you give.
 
-**Level 3** · Gate Crew · 11s CD · 95 + 10L damage · area 320 · 4s duration. Bash once around you and shield friendlies for 90 + 8L + 2 × Armor.
+### Abilities
 
-**Level 6** · Hold the Lock · 55s CD · 310 + 32L damage · area 390 · 6s duration. Slam once. Friendlies inside the stationary ring take 40% less damage. Ordinary foes inside target you.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Brace | 1 | 8 | none | Gain a shield for 4 seconds. Damage it blocks hits the attacker back. |
+| E | Cover the team | 2 | 11 | 95 + 10L | Hit enemies around you and shield nearby allies for 90 or more. |
+| F | Shield charge | 4 | 12 | 80 + 8L | Charge 330 units, carrying enemies with you and destroying spit in the way. |
+| R | Hold the line | 6 | 55 | 310 + 32L | Slam, draw enemies to you, and cut allied damage taken 40% for 6 seconds. |
+
+### Item sets
+
+- Wall (Plate carrier, Riot padding, Ration box, Trauma kit; 3 needed): Allies within 300 units take 15% less damage.
+- Spikes (Spiked guard, Whetstone, Wide nozzle, Fuel can; 3 needed): When hit, deal 150 damage within 220 units, once a second.
+- Bodyguard (Battery pack, Running shoes, Field radio, Adrenaline shot; 3 needed): Allies within 320 units gain 50% of every shield you gain.
 
 ## Ombru
 
 [Concept art](art/ombru.png)
 
-A walking kiln burns driftwood into heat waves.
+Fighter. Burn everything that gets close.
 
-Round terracotta shell, furnace belly and drum fists.
+A steelworks furnace hand who burns the dead at arm's length.
 
-“Room for one more log.”
+Ombru is a heavy, round-shouldered man in an aluminized furnace suit. The bright silver hooded coat falls to his shins and creases like foil, with soot stains at the hem, big silver mitts and black steel-toe boots. A flat rectangular window of dark glass fills the front of the hood. One fat gunmetal fuel cylinder stands upright on his back, and a braided hose runs from it to a thick belt. Twelve short steel nozzles stick out from that belt all the way around him, each with a small burning tip. His right hand holds a short burner lance with a wide flared mouth. Burner orange (#FF7A1A) is his only bright color and appears on the nozzle tips, the lance mouth and the reflection in the hood glass. From above he reads as a silver bell with a ring of orange flame at the waist.
 
-Resource • None
+"Stand back. Further."
 
-Unlock • Reach 1800 Max HP in one run
+Ombru tended the number two furnace at the Varrow steelworks for nineteen years. When the morgues filled up, the city asked the works for help, and he was the one who didn't say no. In the first week he learned that fire stops the dead and little else does. In the second he learned that they walk toward the heat. When the works fell on day 15, he opened the furnace doors, stood beside them in his silver suit, and let the dead walk in past him until the gas ran out.
 
-Co-op • Stand in a cluster held by Nacreth to charge repeated pulses.
+He took the burner ring off a ladle heater and hung it on his belt. Before he burned the patients of ward 3, Sivra gave him their names. He can still say all 61.
 
-Kiln Breath • Pulse around yourself. Add 1.5% of your Max HP per pulse. Area measures pulse radius.
+He saves the magnesium scraps for Pella and has asked her twice to stop testing them near the fuel. After most runs he and Dorrum share one flask and very few words.
 
-Porcelain Sun • Max HP • Raise the bonus to 2.5% Max HP. Kills with this pulse burst for 60 in radius 100 without chaining.
+Synergy: Stand in a crowd that Nacreth is holding and let the burner run.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Ring burner
+
+Pulses fire all around you. Adds 1.5% of your maximum HP as damage.
+
+Range 260. Area measures the pulse radius.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.6 | 1 | 24 | 175 |
 | 2 | 1.45 | 1 | 28 | 195 |
 | 3 | 1.3 | 1 | 32 | 215 |
 | 4 | 1.15 | 1 | 36 | 235 |
 | 5 | 1 | 1 | 40 | 260 |
-| Evo | 0.85 | 1 | 48 | 290 |
 
-**Innate** · Stoked Clay · 3s CD · 35 + 3L damage · area 200 · 0s duration. A pulse hitting five foes vents once around you and restores 2% Max HP.
+Evolution, Blast furnace: Enemies the pulse kills explode for 60. HP bonus is 2.5%. Task: Kill 350 enemies within 200 units of you.
 
-**Level 3** · Firebox Roll · 9s CD · 130 + 12L damage · area 145 · 0.5s duration. Roll 320 along movement, hitting each foe once for an extra 8% Max HP.
+### Abilities
 
-**Level 6** · Long Firing · 48s CD · 65 + 7L damage · area 320 · 6s duration. Six pulses centered on you, one per second. Each adds 2% Max HP and pulls ordinary foes inward 45.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Vent heat | 1 | 4 | 45 + 4L | Burn enemies around you. Hitting 5 or more heals 2% of your HP. |
+| E | Burning charge | 2 | 9 | 130 + 12L | Charge 320 units through enemies. 8% of your max HP adds to damage. |
+| F | Burning ground | 4 | 13 | 32 + 3L | Set the ground on fire for 5 seconds. Charging across it resets Q. |
+| R | Overheat | 6 | 48 | 65 + 7L | Release 6 fire pulses, 1 a second, that drag enemies 45 units closer. |
+
+### Item sets
+
+- Brawler (Whetstone, Plate carrier, Spiked guard, Trauma kit; 3 needed): Weapon attacks that hit 4 or more enemies heal 1.5% HP.
+- Heavyweight (Ration box, Wide nozzle, Adrenaline shot, Battery pack; 3 needed): Class weapon hits add 2% of your maximum HP as damage.
+- Momentum (Running shoes, Knee pads, Weighted grip, Fuel can; 3 needed): Your first weapon attack after a dodge deals 3 times the damage.
 
 ## Kestil
 
 [Concept art](art/kestil.png)
 
-A sail cutter stitches safe routes through swarms.
+Sword assassin. Dash in, cut, get out.
 
-White cropped jacket, forked red scarf and curved saber.
+A bicycle courier who cuts safe routes through the dead with a one-edged sword.
 
-“Race you to the next bell.”
+Kestil is a slim, long-legged woman in her twenties with pale freckled skin and short copper hair showing under a hood. The hood belongs to a cropped courier jacket in solid signal red (#E23B3B), zipped to the chin, and red appears nowhere else. She wears black running tights with hard gray knee guards, worn gray running shoes and fingerless black gloves. A flat black messenger bag is strapped tight across her back. In her right hand she carries a sword as long as her leg: a straight, one-edged blade ground from a truck leaf spring, dark steel along the spine and bright silver along the cutting edge, with a grip of black tape and no guard. She holds it low and behind her as she runs. From above she reads as a small red hood with one long, thin, bright blade trailing at an angle.
 
-Resource • Stitches 0–3, start empty
+"Keep up. I only carry one bag."
 
-Unlock • Travel 12000 units in one run
+Kestil carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.
 
-Co-op • Dash through a pack to open a fast route for slower allies.
+Her sword is a leaf spring from a dead bus. Dorrum cut it free and Ombru tempered it in the last heat of the furnace. She goes for the tendons first, because the gel needs something to pull on.
 
-Bias Cut • Sweep a 100° arc. Multiple cuts follow 0.12 s apart. Area measures arc reach.
+Before each run she scouts the streets alone and chalks the corners for the buses, red for blocked and white for open. Twice now she has found chalk marks that are not hers. Someone else is running the city at night, and they are faster.
 
-Scissor Wind • Move Speed • Each cut sends a half-damage piercing gust another 220 forward, width 80.
+Synergy: Dash through a pack first. Allies on your trail move 25% faster.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Spring blade
+
+Slashes in a 100 degree arc in front. Extra cuts follow 0.12 seconds apart.
+
+Range 190. Area measures the arc reach.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 0.9 | 1 | 40 | 130 |
 | 2 | 0.8 | 1 | 46 | 145 |
 | 3 | 0.8 | 2 | 32 | 160 |
 | 4 | 0.7 | 2 | 36 | 175 |
 | 5 | 0.65 | 2 | 40 | 190 |
-| Evo | 0.6 | 2 | 46 | 215 |
 
-**Innate** · Running Stitch · 0s CD · 50 + 5L damage · area 155 · 0s duration. Gain one Stitch per 250 traveled. At three, the next cut consumes all to spin once around you.
+Evolution, Wind cutter: Every cut throws a slash 220 units forward for half damage. Task: Kill 370 enemies within 1.5 seconds of a dash.
 
-**Level 3** · Slip Seam · 6s CD · 150 + 16L damage · area 85 · 0.25s duration. Dash 350 along movement invulnerably, hitting once. Leave a 3 s trail granting friendlies 25% speed while inside.
+### Abilities
 
-**Level 6** · Sail Pattern · 42s CD · 105 + 11L damage · area 290 · 1.5s duration. Invulnerably cross the cast circle five times, striking all inside once per crossing. Return to origin.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Running slash | 1 | 4 | 55 + 5L | Slash in front. After running 750 units, the slash becomes a full spin. |
+| E | Dash cut | 2 | 6 | 150 + 16L | Dash 350 units unharmed, leaving a 3-second trail that speeds allies by 25%. |
+| F | Cut back | 4 | 10 | 100 + 10L | Within 3 seconds of E, cut your way back to where it started. |
+| R | Five cuts | 6 | 42 | 105 + 11L | Cut everything within 290 units 5 times in 1.5 seconds while untouchable. |
+
+### Item sets
+
+- Executioner (Steel core rounds, Weighted grip, Whetstone, Knee pads; 3 needed): Critical kills cut Q and dodge cooldowns by 1 second.
+- Hit and run (Running shoes, Battery pack, Hollow points, Salvage magnet; 3 needed): +1% damage per 10 move speed above 450, up to 40%.
+- Bleed out (Fuel can, Extended magazine, Adrenaline shot, Coolant lines; 3 needed): Weapon hits bleed for 30 damage a second for 3 seconds.
 
 ## Dorrum
 
 [Concept art](art/dorrum.png)
 
-A retired dock striker knocks whole waves off course.
+Hammer fighter. Knock crowds into walls.
 
-Broad shoulders, braided beard, ochre oilskins and an anchor maul.
+A demolition foreman who drops walls and crowds with a hammer cut from railway rail.
 
-“Mind the backswing.”
+Dorrum is a tall, wide man in his sixties with weathered pale skin, a shaved head and a thick gray beard tied in one short braid. He wears a demolition vest in solid safety yellow (#F5C518) with two flat gray reflective bands across the back and front, over a brown canvas work jacket with the sleeves cut off at the elbow. His forearms are bare and scarred. Tan work trousers with black knee pads, a heavy tool belt and brown steel-toe boots finish the outfit. He carries a hammer almost as tall as he is: a steel pipe with a head cut from railway rail, so the head has a clear I shape. The rail is rust brown with two bright worn faces. He rests it on his right shoulder. Yellow appears only on the vest. From above he reads as a wide yellow rectangle with two gray stripes and a rusty I-shaped block behind one shoulder.
 
-Resource • None
+"Mind the backswing."
 
-Unlock • Defeat 25 elites across runs
+Dorrum took down buildings for forty years and never hurt a passer-by. He was foreman on the rail tunnel under Varrow when the roof came in. The inquiry had just cleared him when there was nobody left to hold an inquiry. The tunnel crushed 61 people, and one of them was his son Ivo. The doctors had nothing else to offer, so Ivo signed for Mend. He walked again for nine days.
 
-Co-op • Push a wave away from a revival, then pin it against terrain.
+Dorrum's hammer is a length of that tunnel's rail welded to a pipe. He drops stairwells and walls to steer the dead, and he can tell you to the brick which way a house will fall.
 
-Mooring Head • Sweep 150° ahead, knocking foes back 75. Area measures arc reach.
+Sivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Kestil "the kid" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing.
 
-Harbor Quake • Area Size • Send a second wave through the same arc after 0.4 s for 75 damage without knockback.
+Synergy: Push a wave away from a revive, then pin it against a wall.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Rail hammer
+
+Swings in a 150 degree arc in front and knocks enemies back 75 units.
+
+Range 300. Area measures the arc reach.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 2.2 | 1 | 92 | 210 |
 | 2 | 2 | 1 | 102 | 230 |
 | 3 | 1.8 | 1 | 112 | 250 |
 | 4 | 1.6 | 1 | 122 | 275 |
 | 5 | 1.4 | 1 | 132 | 300 |
-| Evo | 1.25 | 1 | 154 | 335 |
 
-**Innate** · Hard Berth · 2s CD · 70 + 7L damage · area 90 · 0.75s duration. Per enemy, knocking it into terrain stuns it and damages foes around the collision.
+Evolution, Aftershock: Every swing sends a second wave for 75 damage. Task: Hit 3 or more enemies with one hammer swing, 60 times.
 
-**Level 3** · Deck Sweep · 9s CD · 180 + 19L damage · area 300 · 0.8s duration. Spin once, push enemies 240 away and stun them.
+### Abilities
 
-**Level 6** · Drop the Pier · 52s CD · 440 + 45L damage · area 370 · 2s duration. Slam 200 ahead, stunning foes and pushing them 150 away from impact.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Wall slam | 1 | 5 | 70 + 7L | Push enemies 260 units. Hitting a wall stuns them and hurts them again. |
+| E | Full swing | 2 | 9 | 180 + 19L | Spin once, stunning enemies for 0.8 seconds and pushing them 240 units away. |
+| F | Tow cable | 4 | 11 | 90 + 9L | Hook the first enemy within 580 units and drag it through the crowd. |
+| R | Bring it down | 6 | 52 | 440 + 45L | Slam ahead, stunning enemies for 2 seconds and pushing them 150 units away. |
+
+### Item sets
+
+- Brawler (Whetstone, Plate carrier, Spiked guard, Trauma kit; 3 needed): Weapon attacks that hit 4 or more enemies heal 1.5% HP.
+- Heavyweight (Ration box, Wide nozzle, Adrenaline shot, Battery pack; 3 needed): Class weapon hits add 2% of your maximum HP as damage.
+- Momentum (Running shoes, Knee pads, Weighted grip, Fuel can; 3 needed): Your first weapon attack after a dodge deals 3 times the damage.
 
 ## Veskir
 
 [Concept art](art/veskir.png)
 
-A star surveyor threads a single arrow through a column.
+Archer. Line up enemies and pierce them.
 
-Plum tails, brass monocle and an oversized sextant bow.
+A wildlife ranger who puts one quiet arrow through a whole line of the dead.
 
-“Allow two degrees for wind.”
+Veskir is a tall, narrow woman in her forties with very dark skin and long tight braids tied at the nape. She wears a waxed rain poncho in charcoal gray, cut as a sharp triangle that ends at her hips, with the hood down and a thin line of violet lining along its edge. Under it are gray-green field trousers and tall laced brown boots. A black guard covers her left forearm and a leather tab covers two fingers of her right hand. She holds a compound bow nearly as wide as she is tall, with matte black limbs, a round cam at each tip and a small sight above the grip. A hip quiver holds ten arrows with bright violet (#A77BFF) vanes. Violet appears only on the vanes and the poncho lining. From above she reads as a dark triangle crossed by one wide, level bow.
 
-Resource • None
+"Allow two degrees for wind."
 
-Unlock • Land 100 critical hits in one run
+Veskir was the ranger for the pine woods above the Hask farm. Two years before the outbreak she reported deer that had been dead for days and were still standing at the tree line. She sent photographs, soil samples and a map. Ondrel Medical bought the land the next month and thanked her for the tip. She has read that letter aloud to the crew exactly once.
 
-Co-op • Mark a boss to amplify the entire crew’s burst.
+She shoots a bow because sound brings the dead, and because an arrow can be pulled out and used again. She picks the toughest body in a crowd, marks it, and leaves the rest of the crew to break it.
 
-Meridian Bow • Shoot through up to four enemies in a straight line. Area measures line width.
+The Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Kestil to read tracks.
 
-True Bearing • Crit • Pierce all targets. Every third arrow is a guaranteed critical hit.
+Synergy: Mark a brute or the boss so the whole team deals 15% more damage to it.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Compound bow
+
+Fires an arrow that passes through up to 4 enemies in a line.
+
+Range 1050. Area measures the line width.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.6 | 1 | 75 | 36 |
 | 2 | 1.45 | 1 | 84 | 40 |
 | 3 | 1.3 | 1 | 93 | 44 |
 | 4 | 1.15 | 1 | 102 | 48 |
 | 5 | 1 | 1 | 111 | 52 |
-| Evo | 0.85 | 1 | 130 | 65 |
 
-**Innate** · Still Sight · 0s CD · 0 + 0L damage · area 0 · 2s duration. After standing still for 0.7 s gain 25 percentage points of crit chance until moving or firing. Rebuild after each shot. Buff expires after 2 s.
+Evolution, True flight: Arrows pierce everything. Every 3rd arrow is a critical hit. Task: Hit 3 or more enemies with one arrow, 140 times.
 
-**Level 3** · Survey Pin · 10s CD · 155 + 17L damage · area 55 · 5s duration. Shoot a line 1050 long. The first enemy hit takes 15% more damage from all sources after impact.
+### Abilities
 
-**Level 6** · Far Lantern · 48s CD · 470 + 48L damage · area 110 · 1s duration. After a 1 s windup fire a piercing line 1400 long. Can crit.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Steady shot | 1 | 5 | 85 + 9L | After 0.7 seconds, pierce a line. Standing still adds 25% crit chance. |
+| E | Marking arrow | 2 | 10 | 155 + 17L | Pierce a line. The first enemy hit takes 15% more damage for 5 seconds. |
+| F | Second bow | 4 | 12 | 95 + 9L | Place a second bow for 4 seconds. It copies your next arrow once. |
+| R | Clear the lane | 6 | 48 | 470 + 48L | Aim for 1 second, then pierce every enemy in a 1,400-unit line. |
+
+### Item sets
+
+- Long sight (Long scope, Steel core rounds, Weighted grip, Extra barrel; 3 needed): +2% damage per 50 units to the target, up to 30%.
+- Suppression (Extended magazine, Coolant lines, Stun charges, Hollow points; 3 needed): Weapon hits slow by 15%. Slowed enemies take 20% more damage.
+- Field command (Field radio, Running shoes, Plate carrier, Bounty poster; 3 needed): You and allies within 350 units attack 12% faster.
 
 ## Nacreth
 
 [Concept art](art/nacreth.png)
 
-A tide reader traps seconds inside drops of seawater.
+Controller. Freeze crowds so others can shoot.
 
-Silver bob, layered turquoise robes and a suspended water clock.
+A cold-chain technician who freezes the dead with lab coolant.
 
-“We have a moment. I saved it.”
+Nacreth is a slight woman of about forty with light olive skin and a blunt black bob cut level with her chin. She wears a cold-store parka in off-white quilted fabric that reaches her knees, with a thick gray fleece collar, over dark slate bib trousers, heavy gray gloves and pale rubber boots. On her back sits one big round steel flask, wide as her torso and shaped like a milk can lying lid out. White frost covers its lower half and a ring of ice cyan (#6FE0FF) light circles the lid. A thick gray hose runs from the flask to a stubby launcher with a wide square mouth, held in both hands with a cyan canister loaded. A steel cable reel is clipped to her belt. Cyan appears only on the flask ring and the canisters. From above she reads as a white figure under one large steel circle ringed in cyan.
 
-Resource • None
+"We have a moment. Use it."
 
-Unlock • Clear map 2
+Nacreth ran the cold chain for Ondrel Medical. Every vial of Mend left the lab in her flasks at minus seventy degrees. She was told it was a skin gel. She noticed that vials which warmed up early kept moving inside the glass, wrote three reports about it, and kept the copies. On day 8 Sivra called to ask what the gel did when a patient died. Nacreth looked into the freezer, then drove to the hospital with every cooler she had.
 
-Co-op • Freeze a tight pack for Pella’s delayed bombardment.
+Cold is the one thing Mend can't work through. It stiffens, and then it cracks. She rebuilt a transport flask so that it fires canisters of coolant. In the first week she lost two people on a floor she could not get back across, so she now runs a cable from her belt to safe ground. Tullo built the reel.
 
-Minute Glass • Aim droplets at separate enemies when possible. Each splashes and slows 25% for 1.5 s. Overlapping splashes hit once per volley. Area measures splash radius.
+Ondrel's recovery teams still call her by her staff number and ask for the reports. Veskir has a better idea about who should read them.
 
-Borrowed Tide • Duration • Leave pools for 2 s that refresh the slow and deal 18 each second. Pools do not stack.
+Synergy: Hold a tight pack in Cold sink while Pella calls Red sky.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Cryo canisters
+
+Lobs canisters at separate enemies. Each one splashes and slows by 25% for 1.5 seconds.
+
+Range 650. Area measures the splash radius.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.7 | 1 | 48 | 100 |
 | 2 | 1.55 | 2 | 50 | 105 |
 | 3 | 1.4 | 2 | 54 | 110 |
 | 4 | 1.25 | 3 | 58 | 115 |
 | 5 | 1.1 | 3 | 62 | 120 |
-| Evo | 1 | 4 | 72 | 140 |
 
-**Innate** · Lost Second · 5s CD · 40 + 4L damage · area 0 · 1s duration. Per target, three consecutive volleys hitting it stun it and deal bonus damage. Reset the count on proc or miss.
+Evolution, Black ice: Each splash leaves ice for 2 seconds, dealing 18 a second. Task: Kill 420 slowed or stunned enemies.
 
-**Level 3** · Ebb Basin · 10s CD · 45 + 5L damage · area 240 · 3s duration. Place within 650. Pull foes 70 toward center once per second for three damaging ticks.
+### Abilities
 
-**Level 6** · Bottled Noon · 55s CD · 340 + 36L damage · area 440 · 3s duration. Stun enemies around you. Affected enemies take damage once when the stun would end, including immune bosses.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Freeze line | 1 | 5 | 40 + 4L | Hit a line 3 times. The third hit stuns for 1 second. |
+| E | Cold sink | 2 | 10 | 45 + 5L | For 3 seconds, drag enemies 70 units toward the center each second. |
+| F | Safety line | 4 | 15 | none | Return to your spot 3 seconds ago and regain half the HP lost. |
+| R | Deep freeze | 6 | 55 | 340 + 36L | Freeze enemies within 440 units for 3 seconds, then shatter them for damage. |
+
+### Item sets
+
+- Deep cold (Coolant lines, Long fuse, Wide nozzle, Trauma kit; 3 needed): Enemies you slow or stun take 15% more damage from everyone.
+- Shatter (Stun charges, Weighted grip, Steel core rounds, Hollow points; 3 needed): Stunned enemies you kill explode for 110 damage.
+- Time thief (Battery pack, Knee pads, Salvage magnet, Field radio; 3 needed): Stunning an enemy cuts cooldowns by 0.1 seconds, 2 at most.
 
 ## Tullo
 
 [Concept art](art/tullo.png)
 
-A clocksmith directs a shoal of spring-driven scavengers.
+Summoner. Your robots fight while you move.
 
-Lime hood, tool belt, key baton and brass crab companions.
+A warehouse mechanic whose picking robots now grab the dead.
 
-“No, that bolt was important.”
+Tullo is a short, quick woman of twenty-two with light freckled skin and two stubby red plaits. She wears a round safety helmet in bright lime (#B6E03A) with a white headlamp, and lime appears nowhere else on her. Her gray warehouse coverall has rolled sleeves, black elbow and knee pads and a black tool belt with four square pouches. A flat black remote control the size of a lunch tray hangs from a chest harness, with two sticks and a small screen. Two thin black antennas rise from the harness behind her shoulders and end in small balls. Her right hand holds a long steel grabber pole with a two-jaw clamp. From above she reads as a round lime helmet between two thin antennas, with a flat black tray in front. Do not paint any robots on her sheet, because the game draws them as separate sprites.
 
-Resource • None
+"No, that bolt was important."
 
-Unlock • Evolve two different weapons in one run
+Tullo fixed the picking robots at a parcel warehouse on the Varrow ring road. There were forty of them, flat machines with one clamp each, built to find a box and not let go. She was on the night shift when the dead came through the loading doors. The robots had been told to clear the floor, so they cleared it. By morning she had changed what counted as a box, and six of them followed her out.
 
-Co-op • Collect distant XP while the crew holds a defensive circle.
+She had looked after Brontel's bomb robot for years, for cash and for fun, and he came to find her before anyone else did. She has since built Nacreth's cable reel, the pump on Ombru's burner and the door motors on all four buses. She keeps a list of who owes her bolts.
 
-Latchlings • Each permanent crab leaps to bite one foe within range of you per cycle, then returns. Prefer distinct foes. Bites splash. Area measures bite radius.
+At twenty-two she is the youngest on the crew. Torven gives her the safest position in every plan. She leaves it every time, because her robots can't see around corners. Each one has a name, and she won't tell anyone what the names are.
 
-Ratchet Colony • Ability Haste • Every second bite repeats on the same target for 18 damage after 0.2 s.
+Synergy: Collect far XP while the team holds a circle. Your robots cover you.
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+### Picker robots
+
+Each robot rushes one enemy within range, clamps it and returns.
+
+Range 520. Area measures the bite radius.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 1.6 | 2 | 25 | 45 |
 | 2 | 1.45 | 2 | 30 | 50 |
 | 3 | 1.4 | 3 | 28 | 55 |
 | 4 | 1.25 | 3 | 32 | 60 |
 | 5 | 1.2 | 4 | 31 | 65 |
-| Evo | 1 | 4 | 36 | 75 |
 
-**Innate** · Beachcomber · 4s CD · 0 + 0L damage · area 420 · 0s duration. Collect the nearest XP orb in range and heal yourself for 12 + L if found.
+Evolution, Breaker robots: Every 2nd clamp hits the same enemy again for 18. Task: Get 200 kills with your robots.
 
-**Level 3** · Key Whistle · 9s CD · 55 + 6L damage · area 120 · 3s duration. Place a lure within 520. Three once-per-second bursts damage enemies there. Crabs prioritize foes in the lure.
+### Abilities
 
-**Level 6** · Mother Cog · 50s CD · 55 + 6L damage · area 210 · 8s duration. Summon a giant crab at your feet. It follows the nearest enemy at speed 390, pulsing around itself once per second eight times.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Magnet sweep | 1 | 4 | 35 + 3L | Pull in XP orbs and hit enemies. Heal 12 per orb, up to 5. |
+| E | Homing beacon | 2 | 9 | 55 + 6L | Place a beacon that lures enemies for 3 seconds and blasts each second. |
+| F | Send the crew | 4 | 12 | 85 + 8L | Send every robot 550 units ahead. Each one hits the whole line once. |
+| R | Heavy loader | 6 | 50 | 55 + 6L | Call a heavy loader for 8 seconds. It hunts enemies and slams around itself. |
+
+### Item sets
+
+- Full crew (Extra barrel, Extended magazine, Hollow points, Stun charges; 3 needed): +2 robots.
+- Explosive crew (Fuel can, Wide nozzle, Long fuse, Bounty poster; 3 needed): Every 4th robot hit explodes for 120 damage.
+- Handler (Salvage magnet, Running shoes, Riot padding, Trauma kit; 3 needed): Take 3% less damage per robot, up to 20%.
 
 ## Torven
 
 [Concept art](art/torven.png)
 
+Rifleman. Slow the horde and hold range.
+
 A veteran of a special forces bioterror response unit, Torven holds the quarantine line while his team evacuates survivors.
 
 Torven always wears a ballistic helmet with an NVG mount, side rails and a headset. Smoked goggles and a black balaclava hide his face. A gray wolf patch marks the shoulder of his dark olive jacket. A plate carrier with magazine pouches and a chest radio fits his broad frame. He wears tactical gloves, a thigh holster, knee pads and combat boots and carries a suppressed M4-style carbine in desert MultiCam.
 
-“Keep talking. I can find you by your voice.”
+"Keep talking. I can find you by your voice."
 
-Resource • None
+Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Kestil ran the last group in with the dead one street behind her.
 
-Unlock • Defeat 500 enemies in one run
+Five of his section died in those 41 minutes, and two went missing. The Cordon charged him for the delay and never found the time to arrest him.
 
-Co-op • Flash the crowd around a downed keeper, then call the pack to cover the revive.
+The gray wolf patch was the section's own, and he is the one left to wear it. He took his rifle and his radio to Line Nine, where he plans every run and talks the crew through it. He still leaves the old channel open. Twice, at night, someone on it has answered with the section's wolf call. He has told only Sivra.
 
-Vanguard Carbine • Fire full auto. Each round stops at the first foe hit. Area measures round width.
+Synergy: Flash the crowd around a downed keeper, then call the pack to cover the revive.
 
-Hard Target • Armor • Rounds pass through suppressed foes and can hit up to three enemies each.
+### Vanguard Carbine
 
-| Rank | CD (s) | Count | Damage | Area |
-| --- | --- | --- | --- | --- |
+Fire full auto. Each round stops at the first foe hit.
+
+Range 780. Area measures the round width.
+
+| Level | Cooldown | Count | Damage | Area |
+| --- | ---: | ---: | ---: | ---: |
 | 1 | 0.2 | 1 | 7 | 16 |
 | 2 | 0.18 | 1 | 9 | 16 |
 | 3 | 0.16 | 1 | 11 | 16 |
 | 4 | 0.14 | 1 | 13 | 16 |
 | 5 | 0.12 | 1 | 15 | 16 |
-| Evo | 0.1 | 1 | 17 | 16 |
 
-**Innate** · Pinning Fire · 0s CD · 0 + 0L damage · area 110 · 1.5s duration. Three carbine hits on one foe within 1 s suppress it and nearby foes, slowing them by 35%. Reset that foe’s hit count on trigger. Bosses slow by 10%.
+Evolution, Hard target: Rounds pierce up to 3 enemies that are already slowed. Task: Kill 400 enemies from more than 350 units away.
 
-**Level 3** · Fog Flash · 10s CD · 65 + 6L damage · area 210 · 2s duration. Throw a flashbang within 780. It damages and stuns enemies in the blast.
+### Abilities
 
-**Level 6** · Wolf Call · 55s CD · 0 + 0L damage · area 380 · 8s duration. Radio a rally at your feet. Friendlies inside take 25% less damage. Each carbine hit there triggers Pinning Fire immediately.
+| Key | Name | Unlocks at level | Cooldown | Damage | Effect |
+| --- | --- | ---: | ---: | --- | --- |
+| Q | Pinning fire | 1 | 4 | 20 + 2L | Fire three volleys, slowing enemies 35% and bosses 10%. |
+| E | Fog flash | 2 | 10 | 65 + 6L | Throw a flashbang that damages and stuns enemies. |
+| F | Covering fire | 4 | 14 | 36 + 4L | Fire every half-second while strafing at full speed. |
+| R | Wolf call | 6 | 55 | none | Allies take 25% less damage. Carbine hits apply Pinning fire's slow. |
+
+### Item sets
+
+- Long sight (Long scope, Steel core rounds, Weighted grip, Extra barrel; 3 needed): +2% damage per 50 units to the target, up to 30%.
+- Suppression (Extended magazine, Coolant lines, Stun charges, Hollow points; 3 needed): Weapon hits slow by 15%. Slowed enemies take 20% more damage.
+- Field command (Field radio, Running shoes, Plate carrier, Bounty poster; 3 needed): You and allies within 350 units attack 12% faster.

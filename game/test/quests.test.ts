@@ -3,6 +3,7 @@ import { spawnEnemy } from '../server/sim/enemies';
 import { ROLE } from '../server/sim/enemyPool';
 import { CRATE, DOMINATION, DROPS, markCrate, startQuest } from '../server/sim/quests';
 import { damagePlayer } from '../server/sim/players';
+import { payoutFor } from '../server/sim/payout';
 import type { QuestKind } from '../shared/types';
 import type { World } from '../server/sim/world';
 import { arena, DT, run } from './helpers';
@@ -76,7 +77,6 @@ describe('domination', () => {
     const world = opened('domination');
     const q = world.quest!;
     expect(q.zones).toHaveLength(2);
-    const gold = world.team.gold;
     put(world, 0, q.zones[0]);
     put(world, 1, { x: q.zones[0].x + 2000, y: q.zones[0].y });
     play(world, 4);
@@ -98,7 +98,8 @@ describe('domination', () => {
     }
     expect(world.quest).toBeNull();
     expect(world.questStats.succeeded).toBe(1);
-    expect(world.team.gold).toBe(gold + 50);
+    // 20 gold for a crate quest, scaled by the 15 minute run. It is part of the payout.
+    expect(payoutFor(world).parts.crates).toBe(20);
   });
 
   it('asks for three zones of a bigger team', () => {
