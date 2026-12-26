@@ -1,7 +1,7 @@
 // What each hero's Q, E, F and R do. Cooldown, damage, size and unlock level come from
 // characters/heroes.json through HEROES. Numbers that file only states in an effect text are here.
 import { ABILITY_KEYS, abilityBar, slotBit } from '../../shared/data/abilityBar';
-import { AUTO_CAST, type CastNeed } from '../../shared/data/design';
+import { AUTO_CAST, CARD_RULES, type CastNeed } from '../../shared/data/design';
 import type { AbilityData } from '../../shared/data/heroes';
 import { MAP_SIZE } from '../../shared/data/map';
 import { WEAPONS } from '../../shared/data/weapons';
@@ -18,7 +18,7 @@ import { angleDiff, collide, dist2, slideMove } from './geometry';
 import { openCell, cellX, cellY } from './nav';
 import { grabPickups, orbWithin } from './pickups';
 import {
-  addShield, has, hasSet, heal, inStrip, isAlive, ready, refreshStats, trigger, PAST_SECONDS, type Player,
+  addShield, byRank, has, hasSet, heal, inStrip, isAlive, ready, refreshStats, trigger, PAST_SECONDS, type Player,
 } from './players';
 import { cooldownFor } from './stats';
 import { dropMine } from './weapons';
@@ -40,6 +40,8 @@ interface Cast {
   width: number;
   arc: number; // radians
   duration: number;
+  size: number; // Wider abilities, for the radii a kit fixes itself
+  echo?: boolean; // Q echo's repeat: it hurts and pushes, sets nothing off and heals nobody
 }
 
 /** Returns false when there is nothing to do, so the cooldown is kept. */
@@ -55,7 +57,7 @@ const alliesIn = (world: World, x: number, y: number, r: number) =>
 
 /** One ability hit. Tullo's F and R are his robots. */
 const hit = (c: Cast, i: number, damage = c.power) =>
-  hurtEnemy(c.world, i, damage, c.p, 'ability', false, { slot: c.slot, robot: c.p.hero === 'tullo' && c.slot >= 2 });
+  hurtEnemy(c.world, i, damage, c.p, c.echo ? 'extra' : 'ability', false, { slot: c.slot, robot: c.p.hero === 'tullo' && c.slot >= 2 });
 
 /** Damage everything in a circle once. Returns how many it hit. */
 function strike(c: Cast, x: number, y: number, r: number, damage: number, stun = 0, push = 0): number {
@@ -179,7 +181,7 @@ const pella: CastFn[] = [
   (c) => {
     boom(c, c.x, c.y, c.radius);
     if (strike(c, c.x, c.y, c.radius, c.power) >= 4) {
-      progress(c.p, 'fourInOneQ');
+      if (!c.echo) progress(c.p, 'fourInOneQ');
       after(c, 0.15, () => { boom(c, c.x, c.y, c.radius); strike(c, c.x, c.y, c.radius, c.power); });
     }
     return true;
@@ -206,7 +208,7 @@ const pella: CastFn[] = [
         // Not walked far enough yet: carry on straight behind.
         at = { x: from.x - p.faceX * (want - walked), y: from.y - p.faceY * (want - walked) };
       }
-      dropMine(world, p, at.x, at.y, c.power, 105 * p.stats.area, c.duration, { slot: c.slot });
+      dropMine(world, p, at.x, at.y, c.power, 105 * p.stats.area * c.size, c.duration, { slot: c.slot });
     }
     return true;
   },
@@ -221,11 +223,11 @@ const pella: CastFn[] = [
   },
   // Red sky order: three hits, one second apart.
   (c) => {
-    warn(c, 2, { x: c.x, y: c.y, r: c.radius });
+    const strikes = has(c.p, 'longer_red_sky') ? CARD_RULES.longer_red_sky.strikes! : 3;
+    warn(c, strikes - 1, { x: c.x, y: c.y, r: c.radius });
     const hit = () => { boom(c, c.x, c.y, c.radius); strike(c, c.x, c.y, c.radius, c.power); };
     hit();
-    later(c.world, 1, hit);
-    later(c.world, 2, hit);
+    for (let k = 1; k < strikes; k++) later(c.world, k, hit);
     return true;
   },
 ];
@@ -234,16 +236,17 @@ const sivra: CastFn[] = [
   // Soft landing: the ally with the least health. Double beside an XP orb.
   (c) => {
     const { world, p } = c;
-    let patient: Player | null = null;
-    for (const o of alliesIn(world, p.x, p.y, c.a.range)) {
-      if (o.hp < o.stats.maxHp && (!patient || o.hp / o.stats.maxHp < patient.hp / patient.stats.maxHp)) patient = o;
-    }
+    const patch = has(p, 'second_patch') ? CARD_RULES.second_patch : null;
+    const share = (o: Player) => o.hp / o.stats.maxHp;
+    const [patient, second] = alliesIn(world, p.x, p.y, c.a.range).filter((o) => o.hp < o.stats.maxHp).sort((a, b) => share(a) - share(b));
     if (!patient) return false;
-    const amount = (48 + 4 * c.level) * (orbWithin(world, patient.x, patient.y, 120) ? 2 : 1);
-    heal(world, patient, amount, p);
+    for (const o of patch && second ? [patient, second] : [patient]) {
+      const amount = (48 + 4 * c.level) * (orbWithin(world, o.x, o.y, 120) ? 2 : 1) * (patch?.heal ?? 1);
+      heal(world, o, amount, p);
+      if (o !== p) world.fx.push({ k: 'chain', pts: [Math.round(p.x), Math.round(p.y), Math.round(o.x), Math.round(o.y)], o: p.id });
+    }
     c.x = patient.x;
     c.y = patient.y;
-    if (patient !== p) world.fx.push({ k: 'chain', pts: [Math.round(p.x), Math.round(p.y), Math.round(patient.x), Math.round(patient.y)], o: p.id });
     return true;
   },
   // Kelp nursery.
@@ -285,8 +288,9 @@ const sivra: CastFn[] = [
 const brontel: CastFn[] = [
   // Dry pocket: a shield that gives back what it soaks.
   (c) => {
-    addShield(c.world, c.p, 55 + 5 * c.level + c.p.stats.armor, c.duration, c.p.id);
-    c.p.reflectUntil = c.world.time + c.duration;
+    const seconds = c.duration + (has(c.p, 'strong_brace') ? CARD_RULES.strong_brace.addSeconds! : 0);
+    addShield(c.world, c.p, 55 + 5 * c.level + c.p.stats.armor, seconds, c.p.id);
+    c.p.reflectUntil = c.world.time + seconds;
     c.world.fx.push({ k: 'ring', x: c.p.x, y: c.p.y, r: 130, o: c.p.id, ct: look(c) });
     return true;
   },
@@ -319,7 +323,7 @@ const ombru: CastFn[] = [
   (c) => {
     const { world, p } = c;
     boom(c, p.x, p.y, c.radius);
-    if (strike(c, p.x, p.y, c.radius, c.power) >= 5) heal(world, p, p.stats.maxHp * 0.02);
+    if (strike(c, p.x, p.y, c.radius, c.power) >= 5 && !c.echo) heal(world, p, p.stats.maxHp * 0.02);
     return true;
   },
   // Firebox roll.
@@ -329,7 +333,9 @@ const ombru: CastFn[] = [
   },
   // Coal bed.
   (c) => {
-    field(c, 'coal', { x: c.x, y: c.y, r: c.radius, coals: true }, 1, (z) => strike(c, z.x, z.y, z.r, c.power));
+    const hot = has(c.p, 'hot_steps') ? CARD_RULES.hot_steps : null;
+    field(c, 'coal', { x: c.x, y: c.y, r: c.radius, coals: true, follow: hot ? c.p.id : undefined }, 1,
+      (z) => strike(c, z.x, z.y, z.r, c.power), c.duration + (hot?.addSeconds ?? 0));
     return true;
   },
   // Long firing: six pulses that walk with him.
@@ -351,7 +357,7 @@ const kestil: CastFn[] = [
   // Running stitch: a slash, a full spin after 750 units of running.
   (c) => {
     const { world, p } = c;
-    const spin = p.travel >= 750;
+    const spin = !c.echo && p.travel >= 750;
     if (spin) p.travel = 0;
     const arc = spin ? TAU : c.arc;
     world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc, o: p.id, ct: look(c) });
@@ -421,9 +427,9 @@ const dorrum: CastFn[] = [
       if (stopped && world.enemies.alive[i]) walls.push({ x: world.enemies.x[i], y: world.enemies.y[i], i });
     });
     for (const wall of walls) {
-      boom(c, wall.x, wall.y, 90);
+      boom(c, wall.x, wall.y, 90 * c.size);
       stunEnemy(world, wall.i, c.duration, p);
-      strike(c, wall.x, wall.y, 90, c.power);
+      strike(c, wall.x, wall.y, 90 * c.size, c.power);
     }
     return true;
   },
@@ -470,6 +476,11 @@ const dorrum: CastFn[] = [
   (c) => {
     boom(c, c.x, c.y, c.radius);
     strike(c, c.x, c.y, c.radius, c.power, c.duration, 150);
+    if (has(c.p, 'broken_ground')) {
+      const { seconds, slow } = CARD_RULES.broken_ground.zone!;
+      field(c, 'broken', { x: c.x, y: c.y, r: c.radius }, 0.25,
+        (z) => forEachInCircle(c.world, z.x, z.y, z.r, (i) => slowEnemy(c.world, i, slow, 0.35, 0, c.p)), seconds);
+    }
     return true;
   },
 ];
@@ -497,7 +508,9 @@ const veskir: CastFn[] = [
     forEachInLane(world, p.x, p.y, c.dir, c.length, c.width, (i, along) => {
       if (along < nearest) { nearest = along; first = i; }
     });
-    lane(c, p.x, p.y, c.dir, c.length, c.width, c.power);
+    const all = has(p, 'full_marks') ? CARD_RULES.full_marks : null;
+    lane(c, p.x, p.y, c.dir, c.length, c.width, c.power, all
+      ? (i) => { world.enemies.markUntil[i] = world.time + all.seconds! * p.stats.duration; } : undefined);
     if (first >= 0 && world.enemies.alive[first]) world.enemies.markUntil[first] = world.time + c.duration;
     return true;
   },
@@ -533,7 +546,11 @@ const nacreth: CastFn[] = [
   },
   // Ebb basin.
   (c) => {
-    field(c, 'basin', { x: c.x, y: c.y, r: c.radius }, 1, (z) => strike(c, z.x, z.y, z.r, c.power, 0, -70));
+    const sink = has(c.p, 'stronger_sink') ? CARD_RULES.stronger_sink : null;
+    field(c, 'basin', { x: c.x, y: c.y, r: c.radius }, 1, (z) => {
+      if (sink) forEachInCircle(c.world, z.x, z.y, z.r, (i) => slowEnemy(c.world, i, sink.slow!, 1.1, 0, c.p));
+      strike(c, z.x, z.y, z.r, c.power, 0, -70 * (sink?.pull ?? 1));
+    });
     return true;
   },
   // Backwash: where she stood three seconds ago, with half the harm undone.
@@ -582,7 +599,7 @@ const tullo: CastFn[] = [
       const off = Math.atan2(y - p.y, x - p.x) - c.dir;
       return dist2(p.x, p.y, x, y) <= c.range ** 2 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= c.arc / 2;
     }, true);
-    if (orbs) heal(world, p, (12 + c.level) * Math.min(5, orbs));
+    if (orbs && !c.echo) heal(world, p, (12 + c.level) * Math.min(5, orbs));
     return true;
   },
   // Key whistle.
@@ -604,6 +621,13 @@ const tullo: CastFn[] = [
       const m = squad[k];
       if (m) Object.assign(m, { x, y, tx, ty, busy: c.a.duration + k * 0.08 });
       later(c.world, k * 0.08, () => lane(c, x, y, c.dir, c.length, c.width, c.power));
+    }
+    if (has(p, 'crew_blast')) {
+      const rule = CARD_RULES.crew_blast;
+      later(c.world, c.a.duration + runs * 0.08, () => {
+        boom(c, tx, ty, rule.radius! * c.size);
+        strike(c, tx, ty, rule.radius! * c.size, rule.perRobot!.damage * runs);
+      });
     }
     return true;
   },
@@ -666,7 +690,11 @@ const torven: CastFn[] = [
   },
   // Wolf call: shelter, and carbine rounds that pin.
   (c) => {
-    addZone(c.world, 'rally', { owner: c.p.id, x: c.x, y: c.y, r: c.radius, ttl: c.duration, every: 0, dr: 0.25, rally: true, tick: () => {} });
+    const lead = has(c.p, 'lead_the_pack');
+    addZone(c.world, 'rally', {
+      owner: c.p.id, x: c.x, y: c.y, r: c.radius, ttl: c.duration, every: 0, dr: 0.25, rally: true,
+      follow: lead ? c.p.id : undefined, weaponRate: lead, tick: () => {},
+    });
     return true;
   },
 ];
@@ -752,7 +780,7 @@ function autoCast(world: World, p: Player) {
   if (!ready(world, p, 'autoCast', AUTO_CAST.retrySeconds)) return;
   for (let slot = p.cd.length - 1; slot >= 0 && !p.dash; slot--) {
     const data = abilityBar(p.hero)[slot];
-    if (world.team.level < data.unlockLevel || p.cd[slot] > 0) continue;
+    if (world.team.level < data.unlockLevel || !hasUse(p, slot)) continue;
     const need = AUTO_CAST.byHero[p.hero][ABILITY_KEYS[slot]];
     if ([need].flat().some((n) => met(world, p, data, n)) && !dashesIntoDanger(world, p, slot)) cast(world, p, slot);
   }
@@ -764,11 +792,12 @@ function aim(world: World, p: Player, slot: number): Cast {
   const level = world.team.level;
   const area = p.stats.area;
   const lasting = a.shape === 'dash' ? 1 : p.stats.duration * (slot === 3 && has(p, 'permanent_watch') ? 1.5 : 1);
+  const size = byRank(p, 'wider_abilities', CARD_RULES.wider_abilities.size, 1);
   const c: Cast = {
-    world, p, slot, a, level, power: a.damage + a.perLevel * level,
+    world, p, slot, a, level, size, power: a.damage + a.perLevel * level,
     dir: p.aim, x: p.x, y: p.y,
-    radius: a.radius * area, range: a.shape === 'cone' ? a.range * area : a.range,
-    length: a.length, width: a.width * area,
+    radius: a.radius * area * size, range: a.shape === 'cone' ? a.range * area * size : a.range,
+    length: a.length, width: a.width * area * size,
     arc: (a.angle * Math.PI) / 180, duration: a.duration * lasting,
   };
   if (a.shape === 'self' || a.shape === 'ally') return c;
@@ -799,11 +828,14 @@ function aim(world: World, p: Player, slot: number): Cast {
 /** Casts one slot if it is unlocked, ready and has something to do. */
 export function cast(world: World, p: Player, slot: number): boolean {
   const data = abilityBar(p.hero)[slot];
-  if (world.team.level < data.unlockLevel || p.cd[slot] > 0 || p.dash) return false;
+  if (world.team.level < data.unlockLevel || !hasUse(p, slot) || p.dash) return false;
   const c = aim(world, p, slot);
   const from = { x: p.x, y: p.y };
   p.counters.thief = 0;
+  if (slot === 1) p.counters.cuts = 0; // Dash cut kills counts for each cast
   if (!KITS[p.hero][slot](c)) return false;
+  if (has(p, 'casting_shield')) addShield(world, p, CARD_RULES.casting_shield.shield!, CARD_RULES.casting_shield.seconds!);
+  if (slot === 0 && has(p, 'q_echo')) echo(c, from);
 
   // The shape of the cast, drawn in the player's colour.
   const centre = data.shape === 'circle' || data.shape === 'zone' || data.shape === 'ally' ? { x: c.x, y: c.y } : from;
@@ -816,20 +848,51 @@ export function cast(world: World, p: Player, slot: number): boolean {
   });
 
   let wait = cooldownFor(data.cooldown, p.stats);
+  if (slot === 1 || slot === 2) wait *= byRank(p, 'quick_e_f', CARD_RULES.quick_e_f.cooldown, 1);
   if (slot === 0 && has(p, 'quick_draw')) wait *= 0.75;
   if (slot === 3 && has(p, 'permanent_watch')) wait *= 0.4;
   if (slot < 3 && has(p, 'rapid_abilities')) wait *= 0.5;
   // Quick cast: every 4th Q, E or F is ready again at once.
   if (slot < 3 && hasSet(p, 'quick_cast') && (p.counters.casts = (p.counters.casts ?? 0) + 1) % 4 === 0) wait = 0;
-  p.cd[slot] = wait;
+  if (slot === 0 && has(p, 'two_charges')) {
+    // The timer refills one use at a time.
+    p.qUses--;
+    if (!p.qFilling) p.cd[0] = wait;
+    else if (wait === 0) p.cd[0] = 0;
+    p.qFilling = true;
+  } else p.cd[slot] = wait;
   if (slot === 1 && trigger(world, p, 'second_wind', 8)) heal(world, p, p.stats.maxHp * 0.06);
   if (slot === 2 && trigger(world, p, 'fuse_box', 12)) p.cd[0] = 0;
   if (slot === 3 && has(p, 'deadeye')) p.deadeyeUntil = world.time + 4;
   return true;
 }
 
+/** Q again, from the spot and with the aim of the first cast, for half the damage. */
+function echo(first: Cast, from: { x: number; y: number }) {
+  const { repeatAfter, damage } = CARD_RULES.q_echo;
+  const { p } = first;
+  after(first, repeatAfter!, () => {
+    const now = { x: p.x, y: p.y };
+    Object.assign(p, from);
+    KITS[p.hero][0]({ ...first, power: first.power * (damage as number), echo: true });
+    Object.assign(p, now);
+  });
+}
+
+const hasUse = (p: Player, slot: number) => (slot === 0 && has(p, 'two_charges') ? p.qUses > 0 : p.cd[slot] <= 0);
+
+/** Two Q charges: while a use is missing, the timer runs and each time it ends one comes back. */
+function refill(p: Player) {
+  const { charges } = CARD_RULES.two_charges;
+  if (p.cd[0] > 0) { p.qFilling = true; return; }
+  if (p.qFilling || p.qUses === 0) p.qUses = Math.min(charges!, p.qUses + 1);
+  p.qFilling = p.qUses < charges!;
+  if (p.qFilling) p.cd[0] = cooldownFor(abilityBar(p.hero)[0].cooldown, p.stats) * (has(p, 'quick_draw') ? 0.75 : 1);
+}
+
 export function updateAbilities(world: World, p: Player, dt: number) {
   for (let slot = 0; slot < p.cd.length; slot++) p.cd[slot] = Math.max(0, p.cd[slot] - dt);
+  if (has(p, 'two_charges')) refill(p);
   if (p.dash) updateDash(world, p, dt);
   if (p.dash?.dodge) return; // a key pressed mid dodge is cast when it lands
   const pressed = p.queued;

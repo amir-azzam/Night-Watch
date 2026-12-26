@@ -34,6 +34,9 @@ export class EnemyPool {
   readonly bleedDps = new Float32Array(CAPACITY);
   readonly burnUntil = new Float64Array(CAPACITY);
   readonly burnBy = new Int32Array(CAPACITY);
+  readonly burnDps = new Float32Array(CAPACITY);
+  readonly calledUntil = new Float64Array(CAPACITY); // Called target: allies of calledBy hit harder
+  readonly calledBy = new Int32Array(CAPACITY);
   readonly chillUntil = new Float64Array(CAPACITY); // Deep cold: takes more from everyone
   readonly giantUntil = new Float64Array(CAPACITY);
 
@@ -60,7 +63,8 @@ export class EnemyPool {
     this.slowUntil[i] = this.stunUntil[i] = this.hitUntil[i] = 0;
     this.markUntil[i] = this.bleedUntil[i] = this.giantUntil[i] = this.burnUntil[i] = this.chillUntil[i] = 0;
     this.bleedDps[i] = 25;
-    this.burnBy[i] = 0;
+    this.burnBy[i] = this.burnDps[i] = this.calledBy[i] = 0;
+    this.calledUntil[i] = 0;
     this.slowBy[i] = this.orb[i] = this.rush[i] = this.rushA[i] = 0;
     this.role[i] = this.seen[i] = 0;
     this.chase[i] = this.bleedBy[i] = 0;

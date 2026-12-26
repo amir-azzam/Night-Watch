@@ -1,8 +1,9 @@
 // Build items, set bonuses and the cards that react to what a hero does. The numbers are those
 // of the `rule` fields in docs/design-v3.md.
 import {
-  BUILD_SETS, ITEMS, ITEM_DROPS, ITEM_IDS, VISUALS, type ClassId, type SetId, type SetRow,
+  BUILD_SETS, CARD_RULES, ITEMS, ITEM_DROPS, ITEM_IDS, VISUALS, type ClassId, type SetId, type SetRow,
 } from '../../shared/data/design';
+import { WEAPONS } from '../../shared/data/weapons';
 import { HEROES } from '../../shared/data/heroes';
 import { DODGE, DODGE_MIN_COOLDOWN } from '../../shared/data/rules';
 import { circleType, type SetProgress } from '../../shared/protocol';
@@ -11,7 +12,7 @@ import { later } from './effects';
 import { forEachInCircle, hurtEnemy, nearestEnemies, slowEnemy, stunEnemy, typeOf, type HitInfo } from './enemies';
 import { dist2 } from './geometry';
 import { grabPickups } from './pickups';
-import { addShield, has, hasItem, hasSet, heal, isAlive, trigger, type Player } from './players';
+import { addShield, byRank, has, hasItem, hasSet, heal, isAlive, ready, shareHeal, trigger, type Player } from './players';
 import type { World } from './world';
 
 export const classOf = (hero: HeroId): ClassId => VISUALS.classes.find((c) => c.name === HEROES[hero].class)!.id;
@@ -85,6 +86,38 @@ export function damageBonus(world: World, by: Player, i: number, info: HitInfo):
   if (hasSet(by, 'hit_and_run')) k *= 1 + Math.min(0.4, Math.max(0, Math.floor((by.stats.moveSpeed - 450) / 10)) * 0.01);
   if (hasSet(by, 'long_sight')) k *= 1 + Math.min(0.3, Math.floor(Math.sqrt(d2) / 50) * 0.02);
   if (hasSet(by, 'suppression') && world.time < pool.slowUntil[i]) k *= 1.2;
+  return k * cardBonus(world, by, i, info);
+}
+
+/** The damage multiplier of the v4 cards, from the numbers in their rules. */
+function cardBonus(world: World, by: Player, i: number, info: HitInfo): number {
+  const R = CARD_RULES;
+  const stunned = world.time < world.enemies.stunUntil[i];
+  let k = 1;
+  const add = (share: number) => (k *= 1 + share);
+  const other = info.weapon !== undefined && !info.classWeapon;
+  if (has(by, 'specialist') && info.weapon !== undefined) k *= info.classWeapon ? R.specialist.classWeapon! : R.specialist.otherWeapons!;
+  if (info.classWeapon) add(byRank(by, 'weapon_training', R.weapon_training.damageBonus, 0));
+  if (other) add(byRank(by, 'sidearm_training', R.sidearm_training.damageBonus, 0));
+  if (info.weapon && (WEAPONS[info.weapon].kind === 'nova' || WEAPONS[info.weapon].kind === 'aura') && has(by, 'stronger_pulses')) {
+    add(R.stronger_pulses.damageBonus as number);
+  }
+  if (has(by, 'arsenal')) add(R.arsenal.perWeapon!.damage * by.weapons.length);
+  if (has(by, 'keep_moving') && by.movingFor >= R.keep_moving.afterSeconds!) add(R.keep_moving.damageBonus as number);
+  if (has(by, 'stand_ground') && by.stillFor >= R.stand_ground.afterSeconds!) add(R.stand_ground.damageBonus as number);
+  if (has(by, 'rising_power')) {
+    const minutes = Math.floor((world.time - (by.until.rising ?? world.time)) / 60);
+    add(Math.min(R.rising_power.cap!, R.rising_power.perMinute! * minutes));
+  }
+  if (has(by, 'wounded_fury')) {
+    const tenths = Math.floor((1 - by.hp / by.stats.maxHp) / R.wounded_fury.perMissingHp! + 1e-6);
+    add(Math.min(R.wounded_fury.cap!, (R.wounded_fury.damageBonus as number) * tenths));
+  }
+  if (has(by, 'avenger') && world.players.some((o) => o !== by && !isAlive(o))) add(R.avenger.damageBonus as number);
+  if (has(by, 'lone_wolf') && !anyNear(world, by.x, by.y, R.lone_wolf.radius!, (o) => o !== by)) add(R.lone_wolf.damageBonus as number);
+  if (has(by, 'cold_finish') && stunned) add(R.cold_finish.damageBonus as number);
+  // Two auras do not add up.
+  if (anyNear(world, by.x, by.y, R.shared_power.aura!, (o) => has(o, 'shared_power'))) add(R.shared_power.damageBonus as number);
   return k;
 }
 
@@ -96,6 +129,15 @@ function burstAt(world: World, p: Player, x: number, y: number, r: number, damag
     world.fx.push({ k: 'boom', x, y, r, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, x, y, r, (j) => hurtEnemy(world, j, damage, p, 'extra'));
   });
+}
+
+/** Burns do not stack. A weaker one never replaces a stronger one that is still on. */
+export function ignite(world: World, i: number, p: Player, dps: number, seconds: number) {
+  const pool = world.enemies;
+  if (world.time < pool.burnUntil[i] && pool.burnDps[i] > dps) return;
+  pool.burnDps[i] = dps;
+  pool.burnUntil[i] = world.time + seconds;
+  pool.burnBy[i] = p.id;
 }
 
 /** A slow that never weakens one already on the enemy. */
@@ -110,10 +152,7 @@ export function onWeaponHit(world: World, i: number, p: Player) {
   const pool = world.enemies;
   const x = pool.x[i], y = pool.y[i], id = pool.id[i];
   if (pool.alive[i]) {
-    if (hasItem(p, 'fuel_can')) {
-      pool.burnUntil[i] = world.time + 2;
-      pool.burnBy[i] = p.id;
-    }
+    if (hasItem(p, 'fuel_can')) ignite(world, i, p, 15, 2);
     if (hasSet(p, 'bleed_out')) {
       pool.bleedUntil[i] = world.time + 3;
       pool.bleedBy[i] = p.id;
@@ -158,7 +197,11 @@ export function onKillBuild(world: World, p: Player, x: number, y: number, kill:
 
 /** Weapons of a hero standing near a Field command attack faster. */
 export const auraRate = (world: World, p: Player) =>
-  (anyNear(world, p.x, p.y, 350, (o) => hasSet(o, 'field_command')) ? 1.12 : 1);
+  (anyNear(world, p.x, p.y, 350, (o) => hasSet(o, 'field_command')) ? 1.12 : 1)
+  * byRank(p, 'faster_attacks', CARD_RULES.faster_attacks.weaponRate, 1)
+  // Lead the pack: a Wolf call that walks with its caller.
+  * (world.zones.some((z) => z.weaponRate && dist2(p.x, p.y, z.x, z.y) <= z.r * z.r)
+    ? (CARD_RULES.lead_the_pack.weaponRate as number) : 1);
 
 export const robotsOf = (p: Player) => p.weapons.find((w) => w.id === 'sig_tullo')?.minions.length ?? 0;
 
@@ -171,6 +214,9 @@ export function dodgeCooldown(world: World, p: Player): number {
 
 export function onDodge(world: World, p: Player) {
   p.lastDashAt = world.time;
+  if (has(p, 'dodge_reset')) {
+    for (let slot = 0; slot < 3; slot++) p.cd[slot] = Math.max(0, p.cd[slot] - CARD_RULES.dodge_reset.cutSeconds!);
+  }
   if (has(p, 'dodge_strike')) p.until.dodgeStrike = world.time + 3;
   if (has(p, 'shielded_dodge')) addShield(world, p, 120, 3);
   if (hasSet(p, 'momentum')) p.momentum = true;
@@ -179,6 +225,43 @@ export function onDodge(world: World, p: Player) {
     forEachInCircle(world, p.x, p.y, 260, (i) => hurtEnemy(world, i, 400, p, 'extra'));
   }
 }
+
+/** Deep winter, Walking storm and Drone wing. */
+function updateEndgame(world: World, p: Player, dt: number) {
+  const { x, y, id } = world.enemies;
+  const zap = (i: number, fromX: number, fromY: number, damage: number) => {
+    world.fx.push({ k: 'chain', pts: [Math.round(fromX), Math.round(fromY), Math.round(x[i]), Math.round(y[i])], o: p.id });
+    hurtEnemy(world, i, damage, p, 'extra');
+  };
+  const winter = CARD_RULES.deep_winter;
+  if (has(p, 'deep_winter') && ready(world, p, 'deep_winter', winter.every!)) {
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: winter.radius!, o: p.id, ct: circleType('slow') });
+    forEachInCircle(world, p.x, p.y, winter.radius!, (i) => {
+      // She is only slowed.
+      if (typeOf(world, i) === 'hive_mother') slowEnemy(world, i, 0, winter.boss!.seconds, winter.boss!.slow, p);
+      else stunEnemy(world, i, winter.stun!, p);
+    });
+  }
+  const storm = CARD_RULES.walking_storm;
+  if (has(p, 'walking_storm') && ready(world, p, 'walking_storm', storm.every!)) {
+    for (const i of nearestEnemies(world, p.x, p.y, storm.radius!, storm.targets!)) zap(i, x[i], y[i] - 300, storm.damage!);
+  }
+  const wing = CARD_RULES.drone_wing;
+  if (!has(p, 'drone_wing') || (p.wing -= dt) > 0) return;
+  p.wing += wing.every!;
+  const found = nearestEnemies(world, p.x, p.y, wing.range!, wing.drones!);
+  if (!found.length) { p.wing = 0; return; }
+  for (const [k, at] of wingPositions(world, p).entries()) {
+    const i = found[k % found.length];
+    if (world.enemies.alive[i] && id[i]) zap(i, at.x, at.y, wing.damage!);
+  }
+}
+
+/** Where the drones of Drone wing fly: a slow circle over their owner. */
+export const wingPositions = (world: World, p: Player) => Array.from({ length: CARD_RULES.drone_wing.drones! }, (_, k) => {
+  const a = world.time * 1.4 + (k * Math.PI) / 2;
+  return { x: p.x + Math.cos(a) * 110, y: p.y - 60 + Math.sin(a) * 70, a };
+});
 
 /** The cards that run on a clock. */
 export function updateProcs(world: World, p: Player, dt: number) {
@@ -192,6 +275,7 @@ export function updateProcs(world: World, p: Player, dt: number) {
     });
     p.crowd = Math.min(0.32, n * 0.04);
   }
+  updateEndgame(world, p, dt);
   if (trigger(world, p, 'orb_pull', 25)) grabPickups(world, p, (x, y) => dist2(x, y, p.x, p.y) <= 900 ** 2, true);
   if (p.lifeBank > 0) {
     // Life steal pays out at no more than 60 HP a second.
@@ -199,5 +283,6 @@ export function updateProcs(world: World, p: Player, dt: number) {
     const give = Math.min(p.lifeBank, 60 * dt);
     p.lifeBank -= give;
     p.hp = Math.min(p.stats.maxHp, p.hp + give);
+    shareHeal(world, p, give, null);
   }
 }

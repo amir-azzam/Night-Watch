@@ -20,7 +20,7 @@ import { updateEffects, type Projectile, type Telegraph, type Zone } from './eff
 import { updateEnemies } from './enemies';
 import { updateQuest, updateQuestSchedule, type Quest, type QuestStats } from './quests';
 import { EnemyPool, CAPACITY } from './enemyPool';
-import { rollChoices } from './levelup';
+import { isCore, rollChoices } from './levelup';
 import { updatePickups, type Pickup } from './pickups';
 import { callVote, newPause, updatePause, type PauseState } from './pause';
 import {
@@ -205,6 +205,11 @@ export class World {
         if (owned) owned.stacks = c.stacks;
         else p.boons.push({ id: c.id, stacks: c.stacks });
         if (c.id === 'spare_plan') p.rerolls++;
+        if (c.id === 'rising_power') p.until.rising = this.time;
+        if (c.id === 'set_piece') {
+          const [item] = rollItems(p, this.rng);
+          if (item) this.giveItem(p, item);
+        }
         refreshStats(p);
         break;
       }
@@ -232,6 +237,7 @@ export class World {
       weapons: p.weapons, passives: p.passives, boons: p.boons, items: p.items,
       level: this.team.level, boss: this.boss !== null, players: this.playerCount,
       evolution: evoReady(this, p) ? signatureOf(p.hero) : undefined,
+      hero: p.hero, runShare: this.time / this.bossAt, activeSets: p.sets.size, freeItemSlots: slotsOf(p) - p.items.length,
     };
     const count = source === 'card' ? CARDS_PER_PICK : cardsForPick(this.time, this.bossAt);
     const recent = [...p.recent, ...also];
@@ -240,7 +246,9 @@ export class World {
     const normal = source === 'card' || (source === 'level' && count === CARDS_PER_PICK);
     if (normal && this.rng() < ITEM_DROPS.sources[3].chance) {
       const items = rollItems(p, this.rng).filter((id) => !recent.flat().includes(`item:${id}`));
-      const slots = choices.flatMap((c, i) => (c.t === 'evolve' ? [] : [i]));
+      // The one weapon or passive card of a pick keeps its place.
+      const cores = choices.filter(isCore).length;
+      const slots = choices.flatMap((c, i) => (c.t === 'evolve' || (cores === 1 && isCore(c)) ? [] : [i]));
       if (items.length && slots.length) {
         choices[slots[Math.floor(this.rng() * slots.length)]] = { t: 'item', id: items[Math.floor(this.rng() * items.length)] };
       }

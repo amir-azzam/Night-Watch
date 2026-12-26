@@ -8,7 +8,7 @@ import { ROLE } from './enemyPool';
 import { collide, dist2 } from './geometry';
 import { CRATE_ITEM_QUESTS } from './loot';
 import { FlowField, pointAtWalk } from './nav';
-import { addShield, heal, isAlive, type Player } from './players';
+import { addShield, circleCount, heal, isAlive, type Player } from './players';
 import { runTime } from './timeline';
 import type { World } from './world';
 
@@ -182,7 +182,7 @@ function domination(world: World, q: Quest, players: Player[], dt: number) {
   for (const z of q.zones) {
     if (z.done) continue;
     // It waits while empty. Zombies inside do not hold it up.
-    const inside = players.filter((p) => touching(p, z, z.r)).length;
+    const inside = circleCount(players.filter((p) => touching(p, z, z.r)));
     if (!inside) continue;
     z.progress += dt * questFillRate(inside);
     z.done = z.progress >= z.need - 1e-9;

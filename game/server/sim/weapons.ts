@@ -1,9 +1,10 @@
 // One function per weapon kind. A weapon row says how hard, how often and how big.
 import { WEAPONS, evolvedRow, signatureOf, usesProjectiles, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
 import type { LevelRow } from '../../shared/data/heroes';
-import type { WeaponKind } from '../../shared/types';
+import type { WeaponId, WeaponKind } from '../../shared/types';
+import { CARD_RULES } from '../../shared/data/design';
 import { circleType } from '../../shared/protocol';
-import { attackHits, auraRate, blastBonus } from './builds';
+import { attackHits, auraRate, blastBonus, ignite } from './builds';
 import { addZone, later, spawnProjectile, type Projectile } from './effects';
 import {
   bestEnemy, forEachInCircle, forEachInCone, forEachInLane, hurtEnemy, nearestEnemies, pushEnemy, slowEnemy, stunEnemy,
@@ -39,8 +40,29 @@ export const rowOf = (def: WeaponDef, ws: { level: number; evolved: boolean }): 
 /** A hit by one of the shot's own bodies, blades or blasts. */
 const wound = (shot: Shot, i: number, amount: number, crit = false, info: HitInfo = {}) =>
   hurtEnemy(shot.world, i, amount, shot.p, 'weapon', crit, {
-    classWeapon: shot.signature, robot: shot.def.kind === 'crab', ...info,
+    weapon: shot.def.id, classWeapon: shot.signature, robot: shot.def.kind === 'crab', ...info,
   });
+
+/** The nearest other enemy takes a share of a shot. A bounce sets nothing off. */
+function ricochet(shot: Shot, from: number, damage: number, hit?: Set<number>) {
+  const { world, p, def } = shot;
+  const rule = CARD_RULES.ricochet;
+  if (!has(p, 'ricochet') || !rule.weapons!.includes(def.id)) return;
+  const { x, y, id } = world.enemies;
+  const fx = x[from], fy = y[from];
+  const skip = id[from];
+  const next = nearestEnemies(world, fx, fy, rule.radius!, 8).find((i) => id[i] !== skip && !hit?.has(id[i]));
+  if (next === undefined) return;
+  hit?.add(id[next]);
+  world.fx.push({ k: 'chain', pts: [Math.round(fx), Math.round(fy), Math.round(x[next]), Math.round(y[next])], o: p.id });
+  hurtEnemy(world, next, damage * (rule.damage!), p, 'extra', false, { weapon: def.id, classWeapon: shot.signature });
+}
+
+/** Burning blasts: what a weapon blast catches keeps burning. */
+function scorch(world: World, p: Player, weapon: WeaponId, i: number) {
+  const rule = CARD_RULES.burning_blasts;
+  if (world.enemies.alive[i] && has(p, 'burning_blasts') && rule.weapons!.includes(weapon)) ignite(world, i, p, rule.burnPerSecond!, rule.seconds!);
+}
 
 /** Where a shot is heading: the nearest zombie on auto-aim, the cursor otherwise. */
 export function aimPoint(world: World, p: Player, range: number): { x: number; y: number } | null {
@@ -87,6 +109,7 @@ function blast(shot: Shot, volley: Volley, x: number, y: number, damage: number,
     if (repeat && again <= 0) continue;
     if (params.slow) slowEnemy(world, i, params.slow, params.slowFor ?? 1, 0, p);
     wound(shot, i, (repeat ? damage * again : damage) * bonus);
+    scorch(world, p, shot.def.id, i);
   }
 }
 
@@ -133,6 +156,8 @@ const inRally = (world: World, p: Player) =>
 
 interface Line { x: number; y: number; a: number; damage: number; crit?: boolean }
 
+const PIERCING: readonly string[] = ['arrow', 'round', 'rivet'];
+
 function shootLine(shot: Shot, volley: Volley, hits: Map<Projectile, number>, line: Line) {
   const { world, p, ws, def, params, area, signature } = shot;
   const speed = params.speed ?? 900;
@@ -156,11 +181,14 @@ function shootLine(shot: Shot, volley: Volley, hits: Map<Projectile, number>, li
       if (signature && p.hero === 'torven' && inRally(world, p)) slowEnemy(world, i, 0.35, 1.5, 0.1, p);
       wound(shot, i, line.damage, line.crit);
       const n = (hits.get(proj) ?? 0) + 1;
+      // Every shot bounces once, off the first thing it hits.
+      if (n === 1) ricochet(shot, i, line.damage, proj.hit);
       hits.set(proj, n);
       if (signature && n === 3) progress(p, 'lineShots');
       if (n === 4) attackHits(world, p, n);
       // Hard target: a round keeps going through foes that were already slowed.
-      const pierce = signature && p.hero === 'torven' && ws.evolved && slowed ? 3 : (params.pierce ?? 1);
+      const extra = has(p, 'piercing_shots') && PIERCING.includes(params.proj!) ? CARD_RULES.piercing_shots.pierce! : 0;
+      const pierce = (signature && p.hero === 'torven' && ws.evolved && slowed ? 3 : (params.pierce ?? 1)) + extra;
       return n >= pierce;
     },
   });
@@ -207,6 +235,7 @@ function swing(shot: Shot, angle: number, arc: number, reach: number, damage: nu
   forEachInCone(world, p.x, p.y, angle, reach, arc, (i) => {
     hits++;
     if (opts.knockback) pushEnemy(world, i, p.x, p.y, opts.knockback);
+    if (has(p, 'wider_swings')) pushEnemy(world, i, p.x, p.y, CARD_RULES.wider_swings.push!);
     if (opts.slow) slowEnemy(world, i, opts.slow, opts.slowFor ?? 1, 0, p);
     wound(shot, i, damage);
   });
@@ -462,13 +491,16 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
     let fired = false;
     for (const [k, m] of ws.minions.entries()) {
       const i = targets[k % (targets.length || 1)];
+      if (i !== undefined && !world.enemies.alive[i]) continue;
       if (i === undefined) { m.tx = p.x; m.ty = p.y - 90; continue; }
       m.tx = x[i];
       m.ty = y[i] - 90;
       if (dist2(m.x, m.y, m.tx, m.ty) > 160 ** 2) continue;
       fired = true;
       world.fx.push({ k: 'chain', pts: [Math.round(m.x), Math.round(m.y), Math.round(x[i]), Math.round(y[i])], o: p.id });
-      wound(shot, i, row.damage);
+      const share = k >= count ? CARD_RULES.twin_drone.damage! : 1; // the second drone is weaker
+      wound(shot, i, row.damage * share);
+      ricochet(shot, i, row.damage * share);
     }
     return fired;
   },
@@ -513,7 +545,8 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
     for (let k = 0; k < count; k++) {
       const spread = count > 1 ? 70 : 0;
       const a = (k / count) * Math.PI * 2 + world.rng();
-      dropMine(world, p, p.x + Math.cos(a) * spread, p.y + Math.sin(a) * spread, row.damage, area, (row.duration ?? 6) * p.stats.duration);
+      dropMine(world, p, p.x + Math.cos(a) * spread, p.y + Math.sin(a) * spread, row.damage, area, (row.duration ?? 6) * p.stats.duration,
+        { weapon: 'mines' });
     }
     return true;
   },
@@ -536,7 +569,10 @@ export function dropMine(
       let caught = 0;
       forEachInCircle(world, x, y, radius, () => caught++);
       const bonus = blastBonus(owner, caught);
-      forEachInCircle(world, x, y, radius, (i) => hurtEnemy(world, i, damage * bonus, owner, 'ability', false, info));
+      forEachInCircle(world, x, y, radius, (i) => {
+        hurtEnemy(world, i, damage * bonus, owner, 'ability', false, info);
+        if (info.weapon) scorch(world, owner, info.weapon, i);
+      });
       return true;
     },
   });
@@ -587,15 +623,22 @@ function updateOrbit(world: World, p: Player, ws: WeaponState, dt: number) {
   }
 }
 
+/** Wider swings and Bigger blasts. */
+function areaBonus(p: Player, def: WeaponDef) {
+  if (def.kind === 'cone' && has(p, 'wider_swings')) return CARD_RULES.wider_swings.area!;
+  return has(p, 'bigger_blasts') && CARD_RULES.bigger_blasts.weapons!.includes(def.id) ? CARD_RULES.bigger_blasts.area! : 1;
+}
+
 function shotFor(world: World, p: Player, ws: WeaponState): Shot {
   const def = WEAPONS[ws.id];
   const row = rowOf(def, ws);
   return {
     world, p, ws, def, row,
     params: ws.evolved ? def.evoParams : def.params,
-    area: row.area * p.stats.area,
+    area: row.area * p.stats.area * areaBonus(p, def),
     count: row.count + (usesProjectiles(ws.id) ? p.stats.projectiles : 0)
-      + (def.kind === 'crab' && hasSet(p, 'full_crew') ? 2 : 0),
+      + (def.kind === 'crab' && hasSet(p, 'full_crew') ? 2 : 0)
+      + (def.kind === 'chain' && has(p, 'extra_jumps') ? CARD_RULES.extra_jumps.count! : 0),
     signature: ws.id === signatureOf(p.hero),
   };
 }
@@ -606,7 +649,9 @@ export function updateWeapons(world: World, p: Player, dt: number) {
     if (def.kind === 'orbit') { updateOrbit(world, p, ws, dt); continue; }
     const kind = def.kind;
     const shot = shotFor(world, p, ws);
-    if (kind === 'crab' || kind === 'drone') musterMinions(p, ws, shot.count);
+    if (kind === 'crab' || kind === 'drone') {
+      musterMinions(p, ws, shot.count + (kind === 'drone' && has(p, 'twin_drone') ? CARD_RULES.twin_drone.drones! : 0));
+    }
     if (kind === 'crab') moveCrabs(shot, dt);
     if (kind === 'drone') moveDrones(p, ws, dt);
     ws.cd -= dt;
