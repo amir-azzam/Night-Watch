@@ -1,184 +1,415 @@
 import * as T from 'three';
 import type { MapDef } from '../../../shared/data/map';
 import type { Lamp } from './model';
+import { COMMON, share, sunThroughLeaves, type World } from './textures';
 
-/** Project static meshes into rainwater once per map. With the fixed south-facing camera, every
- * metre above the street projects cot(pitch) metres south in its mirror image. */
-export function reflection(renderer: T.WebGLRenderer, meshes: T.Mesh[], pitch: number) {
-  const target = new T.WebGLRenderTarget(1536,1536);
+/** The four soils of a map are the cells of `ground-<map>.webp`. */
+export type Soil = 0 | 1 | 2 | 3;
+type Spot = [x: number, z: number];
+
+export interface GroundPlan {
+  /** The soil that stands for each ground image of the sim, and the one under and around them. */
+  soils: Record<string, Soil>;
+  base: Soil;
+  /** Metres that one repeat of each soil covers. Laid stone keeps its pattern: it is never blended with itself. */
+  reach: [number, number, number, number];
+  laid?: [number, number, number, number];
+  /** Brightness of each soil against its picture, or its red, green and blue apart. */
+  gain?: (number | [number, number, number])[];
+  /** How far soil edges wander, in metres, and how cracked each soil is. */
+  ragged: number;
+  cracks?: [number, number, number, number];
+  /** The side of cast slabs in soil 2, in metres. */
+  slabs?: number;
+  /** Soil 1 is ploughed in rows this many metres apart. */
+  furrows?: number;
+  /** Soil 3 is running water. */
+  river?: boolean;
+  /** Rain on hard ground, from 0 to 1, and the colour of the sky in puddles. */
+  damp: number;
+  sky: number;
+  paint?: (p: GroundPainter, map: MapDef) => void;
+}
+
+const FIELD = 64, EDGE = 8;
+
+/** Draws soils and wear onto two canvases that the ground shader reads. Everything is in metres. */
+export class GroundPainter {
+  readonly soil = field(2048);
+  /** Red is wheel ruts, green is standing water, blue is loose leaves and grit. */
+  readonly wear = field(1024);
+
+  constructor(base: Soil) {
+    this.soil.fillStyle = ink(base);
+    this.soil.fillRect(-EDGE, -EDGE, FIELD, FIELD);
+    this.wear.fillStyle = '#000';
+    this.wear.fillRect(-EDGE, -EDGE, FIELD, FIELD);
+    this.wear.globalCompositeOperation = 'lighter';
+    for (const ctx of [this.soil, this.wear]) ctx.lineCap = ctx.lineJoin = 'round';
+  }
+
+  area(soil: Soil, x: number, z: number, w: number, d: number) {
+    this.soil.fillStyle = ink(soil);
+    this.soil.fillRect(x, z, w, d);
+  }
+
+  lane(soil: Soil, points: Spot[], width: number) {
+    this.soil.strokeStyle = ink(soil);
+    this.line(this.soil, points, width);
+  }
+
+  patch(soil: Soil, x: number, z: number, rx: number, rz = rx) {
+    this.soil.fillStyle = ink(soil);
+    this.soil.beginPath();
+    this.soil.ellipse(x, z, rx, rz, 0, 0, 7);
+    this.soil.fill();
+  }
+
+  /** Two wheel tracks along a line, deeper where `depth` is higher. */
+  ruts(points: Spot[], gauge = 0.9, depth = 0.8) {
+    const curve = smooth(points);
+    for (const side of [-0.5, 0.5]) {
+      const track = curve.map(([x, z], i): Spot => {
+        const [ax, az] = curve[Math.max(0, i - 1)], [bx, bz] = curve[Math.min(curve.length - 1, i + 1)];
+        const long = Math.hypot(bx - ax, bz - az) || 1;
+        return [x - (bz - az) / long * gauge * side, z + (bx - ax) / long * gauge * side];
+      });
+      for (const [width, share] of [[0.34, 0.45], [0.2, 0.55]]) {
+        this.wear.strokeStyle = `rgb(${Math.round(255 * depth * share)},0,0)`;
+        this.line(this.wear, track, width, false);
+      }
+    }
+  }
+
+  puddle(x: number, z: number, rx: number, rz = rx, turn = 0) { this.blot(x, z, rx * 1.5, rz * 1.5, turn, 1); }
+  litter(x: number, z: number, r: number, rz = r) { this.blot(x, z, r, rz, 0, 2); }
+
+  private blot(x: number, z: number, rx: number, rz: number, turn: number, channel: number) {
+    const ctx = this.wear;
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(turn);
+    ctx.scale(rx, rz);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    const tone = (v: number) => `rgb(${[0, 1, 2].map((i) => (i === channel ? Math.round(v * 255) : 0)).join()})`;
+    g.addColorStop(0, tone(1));
+    g.addColorStop(0.45, tone(0.72));
+    g.addColorStop(1, tone(0));
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  private line(ctx: CanvasRenderingContext2D, points: Spot[], width: number, curved = true) {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    (curved ? smooth(points) : points).forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+    ctx.stroke();
+  }
+}
+
+const ink = (soil: Soil) => ['#000', '#f00', '#0f0', '#00f'][soil];
+
+function smooth(points: Spot[]): Spot[] {
+  if (points.length < 3) return points;
+  return new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z))).getPoints(points.length * 14).map((p) => [p.x, p.z]);
+}
+
+function field(size: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(size / FIELD, size / FIELD);
+  ctx.translate(EDGE, EDGE);
+  return ctx;
+}
+
+function drawn(ctx: CanvasRenderingContext2D) {
+  const t = new T.CanvasTexture(ctx.canvas);
+  t.flipY = false;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Light that the lamps throw on the ground, and their long glints in the wet. Neither moves. */
+function lampLight(lights: Lamp[], wet: boolean) {
+  const spill = field(1024), glint = field(1024);
+  for (const ctx of [spill, glint]) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(-EDGE, -EDGE, FIELD, FIELD);
+    ctx.globalCompositeOperation = 'lighter';
+  }
+  const pool = (ctx: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, color: number, power: number) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(w, d);
+    ctx.globalAlpha = power;
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1), hex = '#' + color.toString(16).padStart(6, '0');
+    g.addColorStop(0, hex);
+    g.addColorStop(0.3, hex + 'a0');
+    g.addColorStop(0.62, hex + '38');
+    g.addColorStop(1, hex + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  for (const p of lights) {
+    pool(spill, p.x, p.z + 0.16, p.size * 2.5, p.size * 2.1, p.color, 0.8);
+    if (wet) {
+      pool(glint, p.x, p.z + 0.7 * p.y, 0.42 * p.size, 1.5 * p.size, p.color, 0.5);
+      pool(glint, p.x, p.z + 0.7 * p.y, 0.12 * p.size, 1.25 * p.size, p.color, 0.9);
+    }
+  }
+  return [drawn(spill), drawn(glint)];
+}
+
+const everywhere = 'gl_Position = vec4((position.xz - 24.) / 32., 1. - position.y / 5., 1.);';
+
+function into(renderer: T.WebGLRenderer, target: T.WebGLRenderTarget, draw: () => void) {
+  const old = renderer.getRenderTarget(), color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
+  const shadows = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0, 0);
+  renderer.clear();
+  draw();
+  renderer.setClearColor(color, alpha);
+  renderer.setRenderTarget(old);
+  renderer.shadowMap.autoUpdate = shadows;
+}
+
+/** The top of every solid seen from straight above, and from that the shade it leaves on the ground. */
+export function bakeShade(renderer: T.WebGLRenderer, meshes: T.Mesh[]) {
+  const heights = new T.WebGLRenderTarget(2048, 2048, { format: T.RedFormat, type: T.HalfFloatType });
+  const shade = new T.WebGLRenderTarget(1024, 1024, { depthBuffer: false });
+  const top = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    vertexShader: `attribute float surface; varying float y, kind; void main() { y = position.y; kind = surface; ${everywhere} }`,
+    fragmentShader: 'varying float y, kind; void main() { if (kind > 22. && kind < 23. || y > 3.4) discard; gl_FragColor = vec4(y); }',
+  });
   const scene = new T.Scene();
-  const material = new T.ShaderMaterial({
-    vertexColors:true, side:T.DoubleSide,
-    uniforms: { slope:{value:1/Math.tan(pitch)} },
-    vertexShader:`
-      uniform float slope;
-      attribute float surface;
-      varying vec3 tint;
-      varying float type;
-      void main(){
-        type=surface;
-        tint=color;
-        gl_Position=vec4((position.x-24.)/32., (24.-position.z-slope*position.y)/32., position.y/9., 1.);
-      }`,
-    fragmentShader:`
-      varying vec3 tint;
-      varying float type;
-      void main(){
-        if(type>29.5 && type<33.5 || type>37.5) discard;
-        gl_FragColor=vec4(type==10. ? tint : type==34. || type==35. ? tint*.29 : tint*.092,1.);
+  for (const mesh of meshes) {
+    const copy = new T.Mesh(mesh.geometry, top);
+    copy.frustumCulled = false;
+    scene.add(copy);
+  }
+  into(renderer, heights, () => renderer.render(scene, new T.Camera()));
+  const spread = new T.ShaderMaterial({
+    depthTest: false, uniforms: { heights: { value: heights.texture } },
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `
+      uniform sampler2D heights;
+      varying vec2 at;
+      void main() {
+        float dark = 0., total = 0.;
+        for (int i = 0; i < 40; i++) {
+          float k = (float(i) + .5) / 40., r = .06 + 1.5 * k * k, a = float(i) * 2.39996, w = 1.15 - k;
+          float h = texture2D(heights, at + vec2(cos(a), sin(a)) * r / 64.).r;
+          dark += clamp(h / (r * 1.15 + .12), 0., 1.) * w;
+          total += w;
+        }
+        gl_FragColor = vec4(1. - dark / total);
       }`,
   });
-  for(const mesh of meshes) {
-    const image=new T.Mesh(mesh.geometry,material);
-    image.frustumCulled=false;
-    scene.add(image);
-  }
-  const previous = renderer.getRenderTarget();
-  const color = renderer.getClearColor(new T.Color()), alpha=renderer.getClearAlpha();
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0x000000,0);
-  renderer.render(scene,new T.Camera());
-  renderer.setClearColor(color,alpha);
-  renderer.setRenderTarget(previous);
-  material.dispose();
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), spread);
+  quad.frustumCulled = false;
+  into(renderer, shade, () => renderer.render(quad, new T.Camera()));
+  top.dispose();
+  spread.dispose();
+  quad.geometry.dispose();
+  return { heights, shade };
+}
+
+/**
+ * The map mirrored in the ground, once per map. The camera always looks north at the same angle, so
+ * a point `y` metres up shows `y / tan(pitch)` metres south of its foot, whatever the camera does.
+ */
+export function bakeMirror(renderer: T.WebGLRenderer, scene: T.Scene, keep: Set<T.Object3D>, pitch: number) {
+  const target = new T.WebGLRenderTarget(1536, 1536, { type: T.HalfFloatType });
+  const camera = new T.Camera();
+  camera.projectionMatrix.set(
+    1 / 32, 0, 0, -24 / 32,
+    0, 1 / Math.tan(pitch) / 32, 1 / 32, -24 / 32,
+    0, 2 / 9, 0, -1,
+    0, 0, 0, 1,
+  );
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  const hidden = scene.children.filter((o) => o.visible && !keep.has(o) && !(o as T.Light).isLight);
+  const fog = scene.fog, background = scene.background;
+  for (const o of hidden) o.visible = false;
+  scene.fog = scene.background = null;
+  into(renderer, target, () => renderer.render(scene, camera));
+  scene.fog = fog;
+  scene.background = background;
+  for (const o of hidden) o.visible = true;
   return target;
 }
 
-type Footprint = { x: number; z: number; w: number; d: number };
+export type Baked = ReturnType<typeof bakeShade>;
 
-/** Contact shadows, diffuse spill and reflected lights are stationary, even when the camera moves. */
-export function lightField(lights: Lamp[], footprints: Footprint[], reflected?: T.WebGLRenderTarget) {
-  const make = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1536;
-    const ctx = canvas.getContext('2d')!;
-    ctx.scale(24,24);
-    ctx.translate(8,8);
-    return ctx;
-  };
-  const field = make(), mirror = make();
-  field.fillStyle = '#808080';
-  field.fillRect(-8,-8,64,64);
-  for (const {x,z,w,d} of footprints) {
-    field.shadowColor = '#000';
-    field.shadowBlur = 10;
-    field.fillStyle = '#151414';
-    field.fillRect(x-w/2,z-d/2,w,d);
-  }
-  field.shadowBlur = 0;
-  function pool(ctx: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, color: number, intensity: number) {
-    ctx.save();
-    ctx.translate(x,z);
-    ctx.scale(w,d);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = intensity;
-    const gradient = ctx.createRadialGradient(0,0,0,0,0,1);
-    const hex = '#'+color.toString(16).padStart(6,'0');
-    gradient.addColorStop(0,hex);
-    gradient.addColorStop(.46,hex+'60');
-    gradient.addColorStop(1,hex+'00');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(-1,-1,2,2);
-    ctx.restore();
-  }
-  for (const p of lights) {
-    pool(field,p.x,p.z+.16,p.size*1.64,p.size*1.33,p.color,.68);
-    if (reflected) {
-      pool(mirror,p.x,p.z+.68*p.y,.48*p.size,1.34*p.size,p.color,.36);
-      pool(mirror,p.x,p.z+.68*p.y,.098*p.size,1.04*p.size,p.color,.83);
+export class Ground {
+  readonly mesh: T.Mesh;
+  private canvases: T.Texture[];
+  private mirror = { value: null as T.Texture | null };
+  private targets: T.WebGLRenderTarget[] = [];
+
+  constructor(world: World, readonly map: MapDef, plan: GroundPlan, lights: Lamp[], baked: Baked, hole?: { x: number; z: number; r: number }) {
+    const painter = new GroundPainter(plan.base);
+    for (const g of map.ground) {
+      const soil = plan.soils[g.texture.replace(/^ground\/|\.png$/g, '')];
+      const [x, z, w, d] = g.rect.map((v) => v / 100);
+      if (soil !== undefined) painter.area(soil, x, z, w, d);
     }
+    plan.paint?.(painter, map);
+    const [spill, glint] = lampLight(lights, plan.damp > 0);
+    this.canvases = [drawn(painter.soil), drawn(painter.wear), spill, glint];
+    world.spill.value = spill;
+    this.targets.push(baked.heights, baked.shade);
+    const g = new T.PlaneGeometry(112, 112).rotateX(-Math.PI / 2).translate(24, -0.004, 24);
+    this.mesh = new T.Mesh(g, this.material(world, plan, baked, hole));
+    this.mesh.receiveShadow = true;
+    this.mesh.renderOrder = -100;
   }
-  const textures = [field,mirror].map(ctx => {
-    const t = new T.CanvasTexture(ctx.canvas);
-    t.flipY = false;
-    return t;
-  });
-  return { field:textures[0], mirror:textures[1], image:reflected?.texture,
-    dispose(){ textures.forEach(t=>t.dispose()); reflected?.dispose(); } };
-}
 
-export function pavement(map: MapDef, texture: T.Texture, url: string, decal: boolean, light: ReturnType<typeof lightField>) {
-  const wet = !!light.image && /asphalt|stained_concrete|pale_paving|sidewalk/.test(url);
-  const rough = /gravel|mud|dirt|field|dead_lawn|grass|cinder/.test(url);
-  const meadow = map.id === 'farm';
-  const camp = map.id === 'camp';
-  const softer = rough && !/grass/.test(url);
-  const pit = map.id === 'railyard';
-  const mat = new T.MeshStandardMaterial({ map:texture, transparent:decal, depthWrite:!decal, roughness:wet?.55:.94 });
-  if (decal) {
-    mat.opacity = /puddle|rations|oil|spill|leaves|straw|newsprint/.test(url) ? .42 :
-      /crossing|tracks|manhole|bay_lines/.test(url) ? .62 : .93;
-    if (!pit) return mat;
+  /** Shows the mirror image once it is drawn. */
+  reflect(target: T.WebGLRenderTarget) {
+    this.targets.push(target);
+    this.mirror.value = target.texture;
   }
-  if (softer) mat.transparent=true;
-  mat.customProgramCacheKey=()=>`pavement-${wet}-${softer}-${pit}-${decal}-${meadow}-${camp}-${url.includes("field")}`;
-  mat.onBeforeCompile = s=>{
-    s.uniforms.bounce = {value:light.image};
-    s.uniforms.spill = {value:light.field};
-    s.uniforms.mirror = {value:light.mirror};
-    s.vertexShader = 'varying vec2 wp; attribute vec4 border; varying vec4 edgeUV;\n'+s.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      wp = position.xz;
-      edgeUV = border;
-    `);
-    s.fragmentShader = `
-      varying vec2 wp; varying vec4 edgeUV;
-      uniform sampler2D spill, mirror, bounce;
-      float hash2(vec2 q) {
-        vec3 p=fract(q.xyx*vec3(.1031,.103,.0973));
-        p+=dot(p,p.yzx+33.33);
-        return fract((p.x+p.y)*p.z);
-      }
-      float noise2(vec2 p){
-        vec2 i=floor(p), f=fract(p);
-        f=f*f*(3.-2.*f);
-        return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
-      }
-    ` + s.fragmentShader.replace('#include <map_fragment>',`
-      #include <map_fragment>
-      ${pit ? 'if(length(wp - vec2(13.5,35.)) < 3.265) discard;' : ''}
-      float patchy = noise2(wp*1.6)*.55+noise2(wp*4.17)*.25+noise2(wp*.52)*.2;
-      float fine = hash2(floor(wp*120.));
-      ${softer ? `
-        vec2 edge = edgeUV.zw-abs(edgeUV.xy);
-        float span = min(edge.x,edge.y);
-        float crumbled = span + (patchy-.51)*1.7 + (fine-.5)*.194;
-        diffuseColor.a *= smoothstep(.009,.864,crumbled);
-        if (diffuseColor.a < .015) discard;
-      ` : ''}
-      vec2 uvLight=(wp+8.)/64.;
-      vec3 baked=texture2D(spill,uvLight).rgb;
-      diffuseColor.rgb *= (.81+.41*patchy) * min(vec3(1.),baked*2.);
-      vec3 pool=max(vec3(0.),baked-.502);
-      totalEmissiveRadiance += pool*pool*(diffuseColor.rgb*9.+.133);
-      ${meadow ? `
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.32,.54,.14))),.36)*vec3(1.16,1.21,1.31);
-        totalEmissiveRadiance += vec3(.023,.027,.031)*(.52+patchy);
-      ` : ''}
-      ${camp ? 'diffuseColor.rgb*=vec3(1.89,1.89,1.92);' : ''}
-      ${pit ? 'diffuseColor.rgb*=vec3(1.52,1.73,2.01);' : ''}
-      ${url.includes('field') ? 'diffuseColor.rgb *= .9+.179*cos((wp.x+sin(wp.y*.45)*.042)*14.);' : ''}
-      ${camp || meadow ? `
-        float path = ${camp ? '23.76+1.18*sin(wp.y*.46)-.31*cos(wp.y*.94)' : '6.73+1.04*sin(wp.y*.65)-.67*cos(wp.y*.28)'};
-        float offset=abs(wp.x-path);
-        float rut=abs(offset-.446)+(.53-patchy)*.162;
-        float tread=smoothstep(.089,.136,abs(fract(wp.y*8.+offset*3.)-.5));
-        float verge=1.-smoothstep(.49,1.09,offset+(.56-patchy)*.67);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.169,.138,.116)*(.39+fine*.36+patchy*.48),verge*.46);
-        diffuseColor.rgb*=1.-(.25+.292*tread)*(1.-smoothstep(.029,.131,rut));
-        totalEmissiveRadiance+=vec3(.035,.047,.056)*smoothstep(.589,.742,patchy+.051*fine)*verge*(.31+.66*fine);
-      ` : ''}
-      ${wet ? `
-        float coat = smoothstep(.354,.727,patchy+.022*fine);
-        float ripple=(noise2(wp*vec2(14.,92.))-.5)*.165 + (fine-.5)*.083;
-        vec3 reflected=texture2D(mirror,uvLight+vec2(ripple,.6*ripple)/64.).rgb;
-        vec2 reflectedUV = vec2(uvLight.x,1.-uvLight.y) + vec2(ripple,.61*ripple)/64.;
-        vec4 image = texture2D(bounce,reflectedUV);
-        totalEmissiveRadiance += image.rgb*(.037+.217*coat) + pow(reflected,vec3(2.1))*(.035+coat*.32)*(.62+.64*fine);
-        totalEmissiveRadiance += vec3(.016,.022,.034)*coat*(.52+fine*.48)*(1.-image.a*.76);
-        diffuseColor.rgb *= 1.-coat*.32;
-      ` : ''}
-    `);
-  };
-  return mat;
+
+  dispose() {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as T.Material).dispose();
+    this.canvases.forEach((t) => t.dispose());
+    this.targets.forEach((t) => t.dispose());
+  }
+
+  private material(world: World, plan: GroundPlan, baked: Baked, hole?: { x: number; z: number; r: number }) {
+    const material = new T.MeshStandardMaterial({ roughness: 1 });
+    const flags = `${plan.river ? 'river' : ''}${plan.furrows ?? ''}/${plan.slabs ?? ''}${hole ? 'hole' : ''}${plan.damp > 0 ? 'damp' : ''}`;
+    material.customProgramCacheKey = () => 'world-ground-' + flags;
+    material.onBeforeCompile = (s) => {
+      share(s, world);
+      Object.assign(s.uniforms, {
+        soilMap: { value: this.canvases[0] }, wear: { value: this.canvases[1] }, glint: { value: this.canvases[3] },
+        shade: { value: baked.shade.texture }, mirror: this.mirror,
+        reach: { value: new T.Vector4(...plan.reach) }, laid: { value: new T.Vector4(...(plan.laid ?? [0, 0, 0, 0])) },
+        cracks: { value: new T.Vector4(...(plan.cracks ?? [0, 0, 0, 0])) }, gain: { value: (plan.gain ?? [1, 1, 1, 1]).map((v) => (typeof v === 'number' ? new T.Vector3(v, v, v) : new T.Vector3(...v))) }, ragged: { value: plan.ragged }, rain: { value: plan.damp },
+        skyTone: { value: new T.Color(plan.sky) }, hole: { value: new T.Vector3(hole?.x, hole?.z, hole?.r) },
+      });
+      s.vertexShader = 'varying vec2 wp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp = position.xz;');
+      s.fragmentShader = COMMON + `
+        varying vec2 wp;
+        uniform sampler2D soilMap, wear, glint, shade, mirror;
+        uniform vec4 reach, laid, cracks;
+        uniform vec3 gain[4];
+        uniform vec3 skyTone, hole;
+        uniform float ragged, rain;
+      ` + s.fragmentShader
+        .replace('#include <color_fragment>', `
+          ${hole ? 'if (distance(wp, hole.xy) < hole.z) discard;' : ''}
+          vec4 broad = texture2D(masks, wp * .023), mid = texture2D(masks, wp * .097 + .3), fine = texture2D(masks, wp * .43);
+          vec2 wander = (vec2(mid.g, texture2D(masks, wp * .097 + .71).g) - .5) * ragged * 2.4 + (fine.g - .5) * ragged * .7;
+          vec3 share = texture2D(soilMap, fieldUV(wp + wander)).rgb;
+          vec4 weight = vec4(max(0., 1. - share.r - share.g - share.b), share);
+          vec3 tone[4], bumps[4];
+          vec4 tall = vec4(0.);
+          vec2 dx = dFdx(wp), dy = dFdy(wp);
+          mat2 turn = mat2(.8, -.6, .6, .8);
+          for (int i = 0; i < 4; i++) {
+            tone[i] = vec3(0.);
+            bumps[i] = vec3(.5, .5, 1.);
+            if (weight[i] < .02) continue;
+            vec2 at = wp / reach[i];
+            tone[i] = textureGrad(soil, vec3(at, i), dx / reach[i], dy / reach[i]).rgb;
+            bumps[i] = textureGrad(soilBumps, vec3(at, i), dx / reach[i], dy / reach[i]).rgb;
+            if (laid[i] < .5) {
+              /* A turned copy in patches hides the repeat. */
+              float other = smoothstep(.46, .56, mid.g);
+              if (other > .01) tone[i] = mix(tone[i], textureGrad(soil, vec3(turn * at * .87 + .31, i), dx / reach[i], dy / reach[i]).rgb, other);
+            }
+            tone[i] *= gain[i];
+            tall[i] = weight[i] * (.35 + dot(tone[i], vec3(3.)));
+          }
+          /* The taller soil shows through at a border, so stones poke out of mud. */
+          float crest = max(max(tall.x, tall.y), max(tall.z, tall.w)) * .72;
+          vec4 part = max(tall - crest, 0.);
+          part /= max(1e-4, dot(part, vec4(1.)));
+          vec3 skin = vec3(0.), bent = vec3(0.);
+          vec3 calm = vec3(0.);
+          for (int i = 0; i < 4; i++) {
+            skin += tone[i] * part[i];
+            bent += bumps[i] * part[i];
+            if (part[i] > .01) calm += textureLod(soil, vec3(wp / reach[i], i), 7.5).rgb * part[i] * gain[i];
+          }
+          bent.xy = bent.xy * 2. - 1.;
+          float rough = bent.z;
+          vec4 worn = texture2D(wear, fieldUV(wp + wander * .22));
+          /* Scans have harder light in them than the paintings, so their contrast is eased. */
+          skin = mix(skin, vec3(dot(skin, vec3(.3, .55, .15))) * .3 + calm * .7, .34);
+          bent.xy *= .62;
+          skin *= .62 + .76 * broad.g;
+          float split = texture2D(masks, wp / 7.3).r * dot(part, cracks);
+          ${plan.slabs ? `
+            vec2 slab = abs(fract(wp / ${plan.slabs.toFixed(2)} + .5) - .5) * ${plan.slabs.toFixed(2)};
+            split = max(split, (1. - smoothstep(.004, .024, min(slab.x + (mid.g - .5) * .1, slab.y + (broad.g - .5) * .14) + (fine.g - .5) * .035)) * part.z * .8);
+            vec2 which = floor(wp / ${plan.slabs.toFixed(2)} + .5);
+            skin *= 1. + (fract(sin(dot(which, vec2(12.99, 78.23))) * 4375.8) - .5) * .17 * part.z;` : ''}
+          ${plan.furrows ? `
+            float row = (wp.y + sin(wp.x * .7) * .1 + (mid.g - .5) * .3) * ${(6.28318 / plan.furrows).toFixed(4)};
+            float field = smoothstep(.3, .8, part.y);
+            skin *= 1. - field * (.5 * smoothstep(.1, -.9, cos(row)) - .18 * smoothstep(.3, 1., cos(row)));
+            bent.y += field * sin(row) * .7;` : ''}
+          skin *= 1. - .72 * split;
+          bent.xy *= 1. + split;
+          /* Wheels press the soil down and leave it darker, with a pale crumbled lip. */
+          float rut = worn.r * smoothstep(.2, .55, worn.r + (fine.g - .5) * .3);
+          skin *= 1. - .46 * rut + .3 * smoothstep(.05, .2, worn.r) * smoothstep(.5, .25, worn.r) * fine.g;
+          skin = mix(skin, skin * vec3(1.25, .97, .6) * (.75 + fine.g), worn.b * smoothstep(.5, .62, fine.g) * .8);
+          float level = worn.g * 1.05 + (mid.g - .5) * 1.1 + (fine.g - .5) * .75 + rut * .1;
+          float water = smoothstep(.55, .61, level) * step(.04, worn.g);
+          float shore = smoothstep(.28, .56, level) * smoothstep(.02, .12, worn.g);
+          float coat = rain * (.32 + .68 * smoothstep(.4, .62, mid.g * .6 + broad.g * .4)) * (1. - .6 * bent.z * bent.z);
+          ${plan.river ? `
+            float deep = smoothstep(.35, .95, part.w);
+            vec2 flow = vec2(sin(wp.y * .8) * .1, -clock * .34);
+            float wave = texture2D(masks, wp * vec2(.62, .2) + flow * .3).g + texture2D(masks, wp * vec2(1.3, .43) + flow * .62 + .4).g;
+            float near = texture2D(shade, fieldUV(wp)).r;
+            float foam = smoothstep(1.09, 1.25, wave + (1. - near) * .5) * smoothstep(.1, .8, part.w);
+            skin = mix(skin * .55, vec3(.021, .041, .046) + skin * .13, deep);
+            skin += foam * vec3(.16, .19, .2);
+            water = max(water, deep);
+            bent.xy = mix(bent.xy, vec2(wave - 1., .3 * wave), deep);` : ''}
+          skin *= 1. - .42 * max(shore, coat * .7);
+          skin = mix(skin, skin * vec3(.42, .43, .46), water);
+          bent.xy *= 1. - .92 * water;
+          rough = mix(mix(rough, .42, coat), .09, water);
+          float open = texture2D(shade, fieldUV(wp)).r;
+          diffuseColor.rgb = skin;
+          vec3 lamp = texture2D(spill, fieldUV(wp)).rgb;
+          totalEmissiveRadiance += lamp * lamp * (skin * 5.5 + .012) * open;
+          {
+            float gloss = water * .5 + coat * .16 + shore * .03;
+            if (gloss > .005) {
+              vec2 ripple = bent.xy * (.55 - .4 * water) + (fine.gr - .5) * .1 * (1. - water);
+              vec2 at = fieldUV(wp + ripple * vec2(.35, .8));
+              vec4 image = texture2D(mirror, at);
+              /* Bare branches and cloud break up the sky in still water. */
+              vec3 seen = skyTone * mix(.08, 1.05, smoothstep(.45, .6, texture2D(masks, at * vec2(4.3, 8.7) + .2).g + .12 * texture2D(masks, at * 21.).g)) * (1. - .75 * water * texture2D(masks, at * vec2(9., 5.)).b);
+              seen = mix(seen, image.rgb, clamp(image.a, 0., 1.));
+              totalEmissiveRadiance += seen * gloss * (.55 + .45 * open);
+              vec3 streak = texture2D(glint, at).rgb;
+              totalEmissiveRadiance += streak * streak * (coat * 1.1 + water * 1.5) * (.5 + fine.g);
+            }
+          }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, .06, 1.);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(bent.x, 1., -bent.y, 0.)).xyz);')
+        .replace('#include <lights_fragment_begin>', sunThroughLeaves('vec3(wp.x, 0., wp.y)'))
+        .replace('#include <aomap_fragment>', `
+          reflectedLight.indirectDiffuse *= open;
+          reflectedLight.directDiffuse *= .45 + .55 * open;
+          reflectedLight.indirectSpecular *= open;`);
+    };
+    return material;
+  }
 }

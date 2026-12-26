@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import type { TelegraphSnap } from '../../shared/protocol';
 import { frameFight } from './world/framing';
+import { LOOKS, skyLight } from './world/looks';
+import { Post } from './world/post';
 import type { MapId } from '../../shared/data/map';
 
 /** World units per sim unit, so a hero stands a little under two units tall. */
@@ -11,18 +13,6 @@ const FOV = 30;
 /** Ground shown across the middle of the screen, and the most shown from near to far. */
 const WIDE = 18.5;
 const DEEP = 11.5;
-
-/** `from` is where the sun stands: x east, y south, and how high in degrees. */
-interface Look { sky: number; ground: number; hemi: number; sun: number; sunPower: number; from: [number, number, number]; fog: number }
-
-// Colours and sun angles from the v4 design. The powers are set by eye for this renderer.
-const LOOKS: Record<MapId, Look> = {
-  city: { sky: 0x8a9ab4, ground: 0x726760, hemi: 3.2, sun: 0xafc0d6, sunPower: 3.2, from: [-1, -1, 45], fog: 0x586277 },
-  camp: { sky: 0xa8a390, ground: 0x81705a, hemi: 2.9, sun: 0xf0ca94, sunPower: 3.6, from: [-1, 0, 35], fog: 0xb49b75 },
-  farm: { sky: 0xb0c4d2, ground: 0x777e76, hemi: 3.1, sun: 0xc9d6c6, sunPower: 3.2, from: [1, 0, 30], fog: 0x9baaaa },
-  hospital: { sky: 0x8e9fba, ground: 0x626c77, hemi: 3, sun: 0x9fb8d9, sunPower: 2.7, from: [1, -1, 55], fog: 0x4d647c },
-  railyard: { sky: 0xb6b4b4, ground: 0x735f51, hemi: 2.6, sun: 0xffd0a1, sunPower: 4, from: [-1, 1, 28], fog: 0xa18069 },
-};
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -41,15 +31,18 @@ export class Stage {
   private shakeFor = 1;
   private shakeBy = 0;
   private sunAt = new THREE.Vector3(-9, 18, 7);
+  private skies = new Map<MapId, THREE.WebGLRenderTarget>();
+  private post = new Post();
   private ray = new THREE.Raycaster();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private v = new THREE.Vector3();
   private ndc = new THREE.Vector2();
 
   constructor(parent: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Several passes make one frame, so the draw count is cleared by hand once per frame.
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     parent.append(this.renderer.domElement);
@@ -66,14 +59,6 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target, this.hemi);
     this.scene.fog = new THREE.Fog(0x000000, 20, 50);
     this.scene.background = new THREE.Color(0x101214);
-    const grade = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: 'varying vec2 v; void main(){v=position.xy;gl_Position=vec4(v,0.,1.);}',
-      fragmentShader: 'varying vec2 v; void main(){ gl_FragColor=vec4(.028,.024,.035,.19*smoothstep(.32,2.,dot(v,v))); }',
-    }));
-    grade.frustumCulled = false;
-    grade.renderOrder = 500;
-    this.scene.add(grade);
     this.setLook('city');
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -91,13 +76,20 @@ export class Stage {
     const [x, z, up] = look.from;
     const rise = (up * Math.PI) / 180;
     const flat = Math.cos(rise) / Math.hypot(x, z);
-    this.sunAt.set(x * flat, Math.sin(rise), z * flat).multiplyScalar(22);
+    this.sunAt.set(x * flat, Math.sin(rise), z * flat).multiplyScalar(26);
+    let sky = this.skies.get(map);
+    if (!sky) this.skies.set(map, (sky = skyLight(this.renderer, look, this.sunAt)));
+    this.scene.environment = sky.texture;
+    this.scene.environmentIntensity = look.shine;
+    this.post.setGrade(look.grade);
   }
 
   resize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.renderer.setSize(this.width, this.height);
+    const { x, y } = this.renderer.getDrawingBufferSize(this.ndc);
+    this.post.resize(x, y);
     const aspect = this.width / this.height;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -181,6 +173,7 @@ export class Stage {
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    this.post.render(this.renderer, this.scene, this.camera);
   }
 }

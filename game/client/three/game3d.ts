@@ -168,7 +168,9 @@ export class Renderer3D implements Renderer {
     const latest = this.deps.interp.latest!;
     const you = this.deps.you();
 
-    if (this.map.show(latest.map)) this.stage.setLook(latest.map);
+    // The light comes first, because a new map draws its reflections with it.
+    if (latest.map !== this.map.id) this.stage.setLook(latest.map);
+    this.map.show(latest.map);
     const drawn = this.controls.players(now, dt, latest, players);
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
