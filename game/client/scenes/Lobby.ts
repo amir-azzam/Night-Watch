@@ -185,7 +185,7 @@ function heroDetail(id: HeroId, v: LobbyView) {
       ),
       lock
         ? el('div', { class: 'lock' },
-          el('span', { text: `Locked. ${lock.task}, or pay ${lock.gold} gold.` }),
+          el('span', { text: `Locked. ${lock.gold} gold unlocks it. Every run pays gold.` }),
           el('button', { text: `Unlock for ${lock.gold} gold`, disabled: !lock.canBuy, onclick: () => v.onUnlock(id) }))
         : null,
       el('div', { class: 'segmented tabs' }, tabButton('abilities', 'Abilities'), tabButton('build', 'Build'), tabButton('story', 'Story')),

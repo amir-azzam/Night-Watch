@@ -20,7 +20,6 @@ function payoutBox(pay: Payout) {
       pay.starter ? el('div', {}, el('dt', { text: 'First run top up' }), el('dd', { text: `+${pay.starter}` })) : null),
     el('div', { class: 'total' }, el('span', { text: 'Gold earned' }), el('b', {}, coin(), `${pay.total}`)),
     el('div', { class: 'muted', text: `You now have ${pay.gold} gold. Spend it in the Shop, in the lobby or on the main menu.` }),
-    pay.unlocked.length ? el('div', { text: `Unlocked: ${pay.unlocked.map((id) => HEROES[id].name).join(', ')}` }) : null,
   );
 }
 

@@ -37,11 +37,11 @@ function upgradeRow(u: UpgradeRow, view: ProfileView) {
   );
 }
 
-function heroOffer(id: HeroId, gold: number, task: string, view: ProfileView) {
+function heroOffer(id: HeroId, gold: number, view: ProfileView) {
   const open = view.unlocked.includes(id);
   return el('li', {},
     el('img', { class: 'face', src: `art/${id}_portrait.png`, alt: '' }),
-    el('div', {}, el('b', { text: HEROES[id].name }), el('p', { text: open ? 'Unlocked' : `${task}, or buy` })),
+    el('div', {}, el('b', { text: HEROES[id].name }), el('p', { text: open ? 'Unlocked' : 'Unlock with gold' })),
     open ? null : el('button', { class: 'buy', disabled: view.gold < gold, onclick: () => actions?.unlock(id) }, coin(), `${gold}`),
   );
 }
@@ -61,7 +61,7 @@ function draw() {
       el('div', { class: 'error', role: 'status', text: profile.error }),
       view ? el('ul', { class: 'upgrades' }, ...SHOP.upgrades.map((u) => upgradeRow(u, view))) : el('p', { text: 'Loading your save' }),
       view ? el('h2', { text: 'Heroes' }) : null,
-      view ? el('ul', { class: 'unlocks' }, ...SHOP.heroes.locked.map((h) => heroOffer(h.id, h.gold, h.task, view))) : null,
+      view ? el('ul', { class: 'unlocks' }, ...SHOP.heroes.locked.map((h) => heroOffer(h.id, h.gold, view))) : null,
       view
         ? el('div', { class: 'row' },
           el('button', { text: 'Refund all', disabled: !Object.values(view.ranks).some(Boolean), onclick: actions!.refund }),

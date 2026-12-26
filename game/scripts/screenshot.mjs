@@ -263,6 +263,36 @@ const scenes = {
     await page.context().close();
   },
 
+  // A chest half open, with two heroes on it.
+  async chest() {
+    const { page, world, p } = await run('CHST', 'Pella', { others: ['sivra'] });
+    world.spawning = false;
+    clear(world);
+    for (const o of world.players) o.invulnUntil = 0;
+    world.chest = { x: p.x + 40, y: p.y, left: 30, hold: 0 };
+    Object.assign(world.players[1], { x: p.x + 90, y: p.y + 30 });
+    // Shot while the ring is about half full, before the card screen.
+    await page.waitForFunction(() => window.gameScene.deps.interp.latest.chest?.hold > 0.45);
+    await shot(page, 'chest-opening');
+    await page.context().close();
+  },
+
+  // A vote being asked, then the paused screen.
+  async pause() {
+    const { page, world } = await run('PAUS', 'Pella', { others: TEAM });
+    const [me, second, third] = world.players;
+    world.vote(second.id, true);
+    await sleep(700);
+    await shot(page, 'pause-vote');
+    world.vote(third.id, true);
+    await page.keyboard.press('KeyP');
+    await page.waitForFunction(() => window.gameScene.deps.interp.latest.pause?.paused);
+    await sleep(700);
+    await shot(page, 'paused');
+    console.log('paused', JSON.stringify(world.pause), me.id);
+    await page.context().close();
+  },
+
   async quests() {
     const { page, world, p } = await run('QEST', 'Brontel', { others: ['kestil'] });
     world.spawning = false;

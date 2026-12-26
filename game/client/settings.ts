@@ -8,7 +8,7 @@ export interface Settings {
   showPing: boolean;
 }
 
-export const DEFAULTS: Settings = { master: 0.8, music: 0.6, sfx: 0.8, aim: 'auto', showPing: false };
+export const DEFAULTS: Settings = { master: 0.8, music: 0.6, sfx: 0.8, aim: 'cursor', showPing: false };
 const KEY = 'nw.settings';
 
 /** Takes whatever was stored and keeps only well formed values. */
