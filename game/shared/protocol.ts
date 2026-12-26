@@ -130,13 +130,16 @@ export interface PlayerSnap {
   dsh: boolean; // mid dash, so the client does not predict
   ev: boolean; // the class weapon has evolved, for the evolved look
   away: boolean; // disconnected, seat held for a rejoin
+  au: number; // rings this hero carries, one bit per entry of AURAS
 }
 
 export interface SelfSnap {
   w: [id: string, level: number, evolved: 0 | 1][];
   p: [id: string, stacks: number][];
   ab: number[]; // one per ability slot: cooldown left, -1 when locked or empty
+  qUses: number; // Q uses stored, 0 to 2, with the card Two Q charges. -1 without it
   speed: number; // for client prediction
+  pick: number; // pickup range, in units
   dodge: number; // seconds until the next dodge, 0 = ready
   ack: number; // the last input this position includes
   items: ItemId[]; // build items carried, in the order taken
@@ -181,10 +184,14 @@ export interface MapQuestSnap {
   kind: QuestStep['kind'];
   count: number; // finished parts of this step: points searched, cans delivered, clusters destroyed
   need: number;
-  // search spots, the hold circle, delivery targets or root clusters. pct is 0..1: search or hold
-  // progress, cans delivered to a target, or health left on a cluster
+  // search spots, the hold circle, delivery targets, root clusters or the car of an escort step.
+  // pct is 0..1: search, hold or escort progress, cans delivered to a target, or health left on a
+  // cluster. An escort's x,y is where the car is now, and r its circle
   points: [x: number, y: number, r: number, pct: number, done: 0 | 1][];
   cans: [x: number, y: number, carrier: number][]; // carry step: cans not delivered yet. carrier 0 = on the ground
+  // Escort step: the route of the car from start to end. It rolls while somebody stands in its
+  // circle, and `points[0]` is at `pct` of the way. null in every other step.
+  path: [x: number, y: number][] | null;
 }
 
 /**
@@ -204,17 +211,37 @@ export interface ChestSnap {
   hold: number; // opening, 0..1
 }
 
+/**
+ * What a circular effect does, which decides how it looks: the `circleTypes` of
+ * docs/design-v4.md, in their order. `ct` on an effect is an index in this list.
+ */
+export const CIRCLE_TYPES = [
+  'heal', 'damage', 'hazard', 'slow', 'shield', 'pull', 'warnEnemy', 'warnBoss', 'quest', 'chest', 'pickup', 'revive', 'buff', 'arena',
+] as const;
+export type CircleType = (typeof CIRCLE_TYPES)[number];
+export const circleType = (id: CircleType) => CIRCLE_TYPES.indexOf(id);
+
 export type Fx =
-  // o is the player who caused it, 0 for the enemy.
-  | { k: 'boom'; x: number; y: number; r: number; o: number }
-  | { k: 'cone'; x: number; y: number; r: number; a: number; arc: number; o: number }
+  // o is the player who caused it, 0 for the enemy. ct is an index in CIRCLE_TYPES.
+  | { k: 'boom'; x: number; y: number; r: number; o: number; ct: number }
+  | { k: 'cone'; x: number; y: number; r: number; a: number; arc: number; o: number; ct: number }
   | { k: 'chain'; pts: number[]; o: number }
   | { k: 'heal'; x: number; y: number; r: number }
-  | { k: 'ring'; x: number; y: number; r: number; o: number }
-  | { k: 'beam'; x: number; y: number; a: number; len: number; w: number; o: number }
+  | { k: 'ring'; x: number; y: number; r: number; o: number; ct: number }
+  | { k: 'beam'; x: number; y: number; a: number; len: number; w: number; o: number; ct: number }
   // The shape of an ability as it is cast. s is the slot, 0 to 3.
-  | { k: 'cast'; sh: Shape; s: number; x: number; y: number; a: number; len: number; w: number; r: number; arc: number; o: number }
+  | { k: 'cast'; sh: Shape; s: number; x: number; y: number; a: number; len: number; w: number; r: number; arc: number; o: number; ct: number }
   | { k: 'nova' };
+
+/**
+ * The bits of PlayerSnap.au, and the radius of each ring. Side by side is only set while an ally
+ * is inside its ring.
+ */
+export const AURAS = ['wall', 'bodyguard', 'field_command', 'field_radio', 'side_by_side', 'shared_healing', 'shared_power'] as const;
+export type AuraId = (typeof AURAS)[number];
+export const AURA_RADIUS: Record<AuraId, number> = {
+  wall: 300, bodyguard: 320, field_command: 350, field_radio: 350, side_by_side: 250, shared_healing: 300, shared_power: 400,
+};
 
 /** [id, typeIndex, x, y, hpPct, flags] */
 export const ENEMY_STRIDE = 6;
@@ -228,6 +255,7 @@ export const PROJ_STRIDE = 7;
 
 export const ZONE_KINDS = [
   'fire', 'acid', 'garden', 'lock', 'rally', 'mine', 'wire', 'coal', 'seam', 'basin', 'lure', 'cog', 'beacon', 'wall', 'pool',
+  'broken', // Broken ground: slows
 ] as const;
 export type ZoneKind = (typeof ZONE_KINDS)[number];
 
@@ -243,6 +271,7 @@ export interface TelegraphSnap {
   o: number; // player who caused it, 0 for the enemy
   arc: number; // a cone of this many radians when above 0
   gap: number; // for a wall, the middle of its safe gap measured along it, -1 = none
+  ct: number; // index in CIRCLE_TYPES: warnEnemy, warnBoss, or a hero's own mark
 }
 
 export interface Snapshot {

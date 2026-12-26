@@ -2,12 +2,13 @@
 import { MAP_SIZE, type EventZone } from '../../shared/data/map';
 import { QUEST_CIRCLE, questFillRate, questScale } from '../../shared/data/rules';
 import type { QuestKind } from '../../shared/types';
+import { circleType } from '../../shared/protocol';
 import { ringPoint, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
 import { collide, dist2 } from './geometry';
 import { CRATE_ITEM_QUESTS } from './loot';
 import { FlowField, pointAtWalk } from './nav';
-import { addShield, heal, isAlive, type Player } from './players';
+import { addShield, circleCount, heal, isAlive, type Player } from './players';
 import { runTime } from './timeline';
 import type { World } from './world';
 
@@ -166,7 +167,7 @@ export function endQuest(world: World, success: boolean) {
   if (!success) { world.questStats.failed++; return; }
   world.questStats.succeeded++;
   if (CRATE_ITEM_QUESTS.includes(DROPS.indexOf(q.drop) + 1)) world.pickQueue.push('item');
-  world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0 });
+  world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0, ct: circleType('buff') });
   if (q.drop.reward === 'card') world.pickQueue.push('card');
   for (const p of world.players) {
     if (q.drop.reward === 'heal') heal(world, p, p.stats.maxHp * 0.25);
@@ -181,7 +182,7 @@ function domination(world: World, q: Quest, players: Player[], dt: number) {
   for (const z of q.zones) {
     if (z.done) continue;
     // It waits while empty. Zombies inside do not hold it up.
-    const inside = players.filter((p) => touching(p, z, z.r)).length;
+    const inside = circleCount(players.filter((p) => touching(p, z, z.r)));
     if (!inside) continue;
     z.progress += dt * questFillRate(inside);
     z.done = z.progress >= z.need - 1e-9;

@@ -1,13 +1,13 @@
 // The one place hero base numbers, passives and temporary buffs become a Stats record.
 import { HEROES } from '../../shared/data/heroes';
 import { BOON_TABLE } from '../../shared/data/cards';
-import { BUILD_SETS, ITEMS, VISUALS, applyOps, type StatOp } from '../../shared/data/design';
+import { BUILD_SETS, CARD_RULES, ITEMS, VISUALS, applyOps, type StatOp } from '../../shared/data/design';
 import { PASSIVES } from '../../shared/data/passives';
 import type { BoonSlot, HeroId, ItemId, PassiveSlot, Stats } from '../../shared/types';
 
 export interface Buffs { haste: number }
 /** Build items carried, and the lasting bonuses from the shop and the map quest. */
-export interface Gear { items: readonly ItemId[]; bonus: readonly StatOp[] }
+export interface Gear { items: readonly ItemId[]; bonus: readonly StatOp[]; sets?: number }
 
 /** Items that belong to any of the sets of the hero's class. */
 function classItems(hero: HeroId, items: readonly ItemId[]) {
@@ -29,7 +29,7 @@ export function computeStats(
     healing: 1, knockResist: 0, eliteDamage: 0, shieldPower: 1, thorns: 0,
   };
   for (const p of passives) PASSIVES[p.id].apply(s, p.stacks);
-  for (const b of boons) BOON_TABLE[b.id].apply?.(s, b.stacks);
+  for (const b of boons) if (b.id !== 'glass_cannon') BOON_TABLE[b.id].apply?.(s, b.stacks);
   for (const id of gear.items) applyOps(s, ITEMS[id].stats ?? []);
   if (boons.some((b) => b.id === 'loaded_kit')) {
     s.damage *= 1 + 0.07 * gear.items.length;
@@ -41,6 +41,11 @@ export function computeStats(
     s.armor += 4 * n;
   }
   applyOps(s, gear.bonus);
+  const mastery = boons.some((b) => b.id === 'set_mastery') ? gear.sets ?? 0 : 0;
+  s.damage *= 1 + CARD_RULES.set_mastery.perActiveSet!.damage * mastery;
+  s.armor += CARD_RULES.set_mastery.perActiveSet!.armor * mastery;
+  // Glass cannon takes its share of HP after everything that adds to it.
+  if (boons.some((b) => b.id === 'glass_cannon')) BOON_TABLE.glass_cannon.apply!(s, 1);
   s.haste += buffs.haste;
   return s;
 }

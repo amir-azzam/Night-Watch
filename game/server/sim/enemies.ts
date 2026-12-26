@@ -1,9 +1,11 @@
 // Zombie behaviour: spawning one, hurting one, killing one, and moving them all.
-import { ENEMY_TYPES, type EnemyTypeId } from '../../shared/types';
+import { ENEMY_TYPES, type EnemyTypeId, type WeaponId } from '../../shared/types';
+import { CARD_RULES } from '../../shared/data/design';
 import { BURST, CONTACT_COOLDOWN, ENEMIES, RUSH, SLAM, SPIT, type EnemyAi } from '../../shared/data/enemies';
 import { VIEW_HALF_H, VIEW_HALF_W, MAP_SIZE, blocked } from '../../shared/data/map';
 import { BOSS } from '../../shared/data/boss';
 import { DIFFICULTY, FULL_RUN_SECONDS, damageGrowth, hpGrowth } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { onNestDestroyed } from './boss';
 import { addTelegraph, addZone, later } from './effects';
 import { ROLE } from './enemyPool';
@@ -202,6 +204,7 @@ export type Source = 'weapon' | 'ability' | 'extra';
 /** What a hit came from, for the cards, sets and tasks that care. */
 export interface HitInfo {
   slot?: number; // ability slot, 0 to 3
+  weapon?: WeaponId; // the weapon that dealt it
   classWeapon?: boolean;
   robot?: boolean; // one of Tullo's robots
 }
@@ -219,6 +222,7 @@ export function hurtEnemy(
   if (by) {
     if (info.classWeapon && hasSet(by, 'heavyweight')) amount += by.stats.maxHp * 0.02;
     let bonus = by.stats.damage * (world.time < by.damageUntil ? 1.2 : 1) * damageBonus(world, by, i, info);
+    if (world.time < pool.calledUntil[i] && pool.calledBy[i] !== by.id) bonus *= 1 + CARD_RULES.called_target.damageFromAllies!;
     const elite = isElite(world, i);
     if (elite) bonus *= 1 + by.stats.eliteDamage;
     amount *= bonus;
@@ -244,6 +248,10 @@ export function hurtEnemy(
   const x = pool.x[i], y = pool.y[i];
   if (pool.hp[i] <= 0) killEnemy(world, i, by, source, { ...info, crit: critical });
   if (!by) return;
+  if (source !== 'extra' && has(by, 'called_target')) {
+    pool.calledUntil[i] = world.time + CARD_RULES.called_target.seconds!;
+    pool.calledBy[i] = by.id;
+  }
   if (source === 'weapon') onWeaponHit(world, i, by);
   if (info.robot && source !== 'extra') onRobotHit(world, by, x, y);
 }
@@ -252,7 +260,7 @@ function burst(world: World, x: number, y: number, fuse: number) {
   addTelegraph(world, {
     x, y, r: BURST.radius, t: fuse,
     fire: () => {
-      world.fx.push({ k: 'boom', x, y, r: BURST.radius, o: 0 });
+      world.fx.push({ k: 'boom', x, y, r: BURST.radius, o: 0, ct: circleType('warnEnemy') });
       hurtPlayersIn(world, x, y, BURST.radius, BURST.damage);
     },
   });
@@ -264,7 +272,7 @@ export function hurtPlayersIn(world: World, x: number, y: number, r: number, dam
   for (const p of world.players) if (dist2(p.x, p.y, x, y) <= r * r) damagePlayer(world, p, amount);
 }
 
-interface Kill { crit: boolean; stunned: boolean; slowed: boolean; distance: number; robot: boolean }
+interface Kill { crit: boolean; stunned: boolean; slowed: boolean; distance: number; robot: boolean; slot?: number }
 
 /** Every kill a hero caused counts toward their evolution task, burns and card blasts included. */
 function countKill(world: World, p: Player, kill: Kill) {
@@ -279,6 +287,11 @@ function countKill(world: World, p: Player, kill: Kill) {
 function onKill(world: World, p: Player, x: number, y: number, kill: Kill) {
   p.kills++;
   onKillBuild(world, p, x, y, kill);
+  if (has(p, 'kill_charge') && p.kills % CARD_RULES.kill_charge.every! === 0) p.cd[3] = Math.max(0, p.cd[3] - CARD_RULES.kill_charge.cutSeconds!);
+  if (has(p, 'dash_cut_kills') && kill.slot === 1 && (p.counters.cuts ?? 0) < CARD_RULES.dash_cut_kills.capPerCast!) {
+    p.counters.cuts = (p.counters.cuts ?? 0) + 1;
+    p.cd[1] = Math.max(0, p.cd[1] - CARD_RULES.dash_cut_kills.cutSeconds!);
+  }
   if (has(p, 'hot_barrel') && p.kills % 10 === 0) p.hotUntil = world.time + 4;
   // Deferred so one kill cannot recurse through another.
   if (has(p, 'shrapnel') && p.kills % 5 === 0) {
@@ -291,7 +304,7 @@ function onKill(world: World, p: Player, x: number, y: number, kill: Kill) {
   }
   if (has(p, 'chain_reaction')) {
     later(world, 0, () => {
-      world.fx.push({ k: 'boom', x, y, r: 250, o: p.id });
+      world.fx.push({ k: 'boom', x, y, r: 250, o: p.id, ct: circleType('damage') });
       forEachInCircle(world, x, y, 250, (j) => hurtEnemy(world, j, 350, p, 'extra'));
     });
   }
@@ -308,7 +321,7 @@ export function killEnemy(
   const summoned = (pool.role[i] & ROLE.summon) !== 0;
   const root = (pool.role[i] & ROLE.root) !== 0;
   const kill: Kill | null = by && def.counts ? {
-    crit: !!info.crit, robot: !!info.robot, distance: Math.hypot(by.x - x, by.y - y),
+    crit: !!info.crit, robot: !!info.robot, slot: info.slot, distance: Math.hypot(by.x - x, by.y - y),
     stunned: pool.stunUntil[i] > world.time, slowed: pool.slowUntil[i] > world.time,
   } : null;
   pool.hp[i] = 0;
@@ -343,7 +356,7 @@ function slam(world: World, x: number, y: number) {
   addTelegraph(world, {
     x, y, r: SLAM.radius, t: SLAM.warn,
     fire: () => {
-      world.fx.push({ k: 'boom', x, y, r: SLAM.radius, o: 0 });
+      world.fx.push({ k: 'boom', x, y, r: SLAM.radius, o: 0, ct: circleType('warnEnemy') });
       hurtPlayersIn(world, x, y, SLAM.radius, SLAM.damage);
     },
   });
@@ -406,7 +419,7 @@ export function updateEnemies(world: World, dt: number) {
     if (!pool.alive[i]) continue;
     const def = defOf(world, i);
     if (world.time < pool.bleedUntil[i]) damageOverTime(world, i, pool.bleedDps[i] * dt, pool.bleedBy[i]);
-    if (world.time < pool.burnUntil[i]) damageOverTime(world, i, 15 * dt, pool.burnBy[i]);
+    if (world.time < pool.burnUntil[i]) damageOverTime(world, i, pool.burnDps[i] * dt, pool.burnBy[i]);
     if (!pool.alive[i]) continue;
     if (isSturdy(def.ai)) continue; // boss.ts drives the boss and its nests
     if (pool.stunUntil[i] > world.time) continue;

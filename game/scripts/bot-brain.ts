@@ -1,5 +1,5 @@
 // What a test bot does with one tick: keep off the zombies and the warnings, do the objective,
-// revive, pick up, and cast everything as soon as it is ready. It reads the world directly,
+// revive and pick up. It plays on full auto, so the server casts its abilities. It reads the world directly,
 // which a real client cannot, so it says nothing about what a player can see.
 import { FlowField, clearLine } from '../server/sim/nav';
 import { inStrip, isAlive, type Player } from '../server/sim/players';
@@ -129,9 +129,9 @@ export function makeBrain(turn = 0) {
     if (len > 1) { mx /= len; my /= len; }
     const q = world.quest;
     return {
-      mx, my, ax: Math.round(look.x), ay: Math.round(look.y), am: 'cursor' as const,
-      // Dodge out of a crowd, cast as soon as anything is ready.
-      k: (tick % 10 === 0 ? 15 : 0) | (nearest < 110 ** 2 ? DODGE_BIT : 0),
+      mx, my, ax: Math.round(look.x), ay: Math.round(look.y), am: 'auto' as const,
+      // Dodge out of a crowd. Abilities cast themselves.
+      k: nearest < 110 ** 2 ? DODGE_BIT : 0,
       u: false,
     };
   };

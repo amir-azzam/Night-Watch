@@ -5,7 +5,7 @@ export const BOSS = {
   // set of build items, so she has this many times the health. The number is from design-v3.md.
   fullRunHp: 55,
   /** The same for a short run, on top of the zombie HP growth it already gets. */
-  testRunHp: 1.85,
+  testRunHp: 3.1,
   giantShare: 0.005, // of her max HP, once a second, from Giant killer
   scale: [1, 1.6, 2.2, 2.8], // by player count, 1 to 4
   contact: 65,

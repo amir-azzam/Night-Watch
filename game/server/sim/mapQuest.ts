@@ -2,11 +2,12 @@
 // crate quests, with a reward that lasts the rest of the run.
 import { MAP_QUESTS, type MapQuestRow, type Point, type QuestStep } from '../../shared/data/design';
 import { ENEMY_SOFT_CAP, FULL_RUN_SECONDS, QUEST_CIRCLE, hpGrowth, questFillRate } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { addTelegraph } from './effects';
 import { forEachInCircle, hurtEnemy, isOrdinary, ringPoint, runMinutes, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
 import { dist2 } from './geometry';
-import { isAlive, refreshStats } from './players';
+import { circleCount, isAlive, refreshStats } from './players';
 import type { World } from './world';
 
 export interface QuestPoint {
@@ -52,8 +53,9 @@ function startStep(world: World, q: MapQuest, index: number) {
   const points = take(step.points ?? []);
   Object.assign(q, { step: index, kind: step.kind, count: 0, spawnIn: 0, cans: [], points: [] });
   const point = (p: Point, r: number, need: number): QuestPoint => ({ x: p.x, y: p.y, r, need, progress: 0, done: false });
-  if (step.kind === 'search' || step.kind === 'hold') {
-    q.points = points.map((p) => point(p, step.radius! * QUEST_CIRCLE.scale, secondsOf(world, q.row, step.seconds!)));
+  if (step.kind === 'search' || step.kind === 'hold' || step.kind === 'escort') {
+    const spots = step.kind === 'escort' ? [step.path![0]] : points;
+    q.points = spots.map((p) => point(p, step.radius! * QUEST_CIRCLE.scale, secondsOf(world, q.row, step.seconds!)));
     q.need = q.points.length;
   } else if (step.kind === 'carry') {
     q.cans = take(step.from!).map((c) => ({ x: c.x, y: c.y, carrier: 0 }));
@@ -87,11 +89,12 @@ function reward(world: World, q: MapQuest) {
   if (rule?.dodgeCooldown) world.dodgeScale *= rule.dodgeCooldown;
   if (rule?.every) world.mortarIn = rule.every;
   for (const p of world.players) {
+    p.revives += rule?.selfRevives ?? 0;
     p.bonus.push(...(stats ?? []));
     refreshStats(p);
   }
   const first = world.players[0];
-  if (first) world.fx.push({ k: 'ring', x: first.x, y: first.y, r: 400, o: first.id });
+  if (first) world.fx.push({ k: 'ring', x: first.x, y: first.y, r: 400, o: first.id, ct: circleType('buff') });
 }
 
 function alive(world: World, root: NonNullable<QuestPoint['root']>) {
@@ -146,12 +149,23 @@ function carryStep(world: World, q: MapQuest, step: QuestStep) {
   });
 }
 
+/** The point a share of the way along a route. */
+export function pointAlong(path: readonly Point[], share: number): Point {
+  const legs = path.slice(1).map((to, k) => Math.hypot(to.x - path[k].x, to.y - path[k].y));
+  let left = Math.min(1, Math.max(0, share)) * legs.reduce((a, b) => a + b, 0);
+  let k = 0;
+  while (k < legs.length - 1 && left > legs[k]) left -= legs[k++];
+  const t = legs[k] ? left / legs[k] : 0;
+  return { x: path[k].x + (path[k + 1].x - path[k].x) * t, y: path[k].y + (path[k + 1].y - path[k].y) * t };
+}
+
 function timedStep(world: World, q: MapQuest, step: QuestStep, dt: number) {
   for (const p of q.points) {
     if (p.done) continue;
-    const inside = world.players.filter((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2).length;
+    const inside = circleCount(world.players.filter((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2));
     if (!inside) continue;
     p.progress += dt * questFillRate(inside);
+    if (step.path) Object.assign(p, pointAlong(step.path, p.progress / p.need));
     if (p.progress >= p.need - 1e-9) {
       p.done = true;
       q.count++;
@@ -186,7 +200,7 @@ function mortar(world: World, dt: number) {
   addTelegraph(world, {
     ...at, r: rule.radius!, t: rule.warnSeconds!, owner: world.players[0]?.id ?? 0,
     fire: () => {
-      world.fx.push({ k: 'boom', ...at, r: rule.radius!, o: world.players[0]?.id ?? 0 });
+      world.fx.push({ k: 'boom', ...at, r: rule.radius!, o: world.players[0]?.id ?? 0, ct: circleType('damage') });
       forEachInCircle(world, at.x, at.y, rule.radius!, (i) => hurtEnemy(world, i, rule.damage!, null));
     },
   });

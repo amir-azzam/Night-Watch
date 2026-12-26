@@ -5,7 +5,7 @@ import design from '../shared/data/design.json';
 import designV4 from '../shared/data/design-v4.json';
 import { HEROES } from '../shared/data/heroes';
 import { ITEM_DROPS } from '../shared/data/design';
-import { GROWTH, PAUSE, QUEST_CIRCLE } from '../shared/data/rules';
+import { GROWTH, PAUSE, QUEST_CIRCLE, TEST_RUN_DAMAGE } from '../shared/data/rules';
 import { CRATE } from '../server/sim/quests';
 import type { HeroId } from '../shared/types';
 
@@ -42,7 +42,8 @@ describe('design data', () => {
 
 describe('balance numbers', () => {
   it('match the code', () => {
-    const { fullRunHp, testRunHp, nestDamageFrac, growth } = design.rules.balance;
+    const { fullRunHp, testRunHp, testRunDamage, nestDamageFrac, growth } = design.rules.balance;
+    expect(testRunDamage).toBe(TEST_RUN_DAMAGE);
     expect({ fullRunHp, testRunHp, nestDamageFrac }).toEqual({ fullRunHp: BOSS.fullRunHp, testRunHp: BOSS.testRunHp, nestDamageFrac: BOSS.nestDamageFrac });
     expect(growth).toEqual(GROWTH);
   });

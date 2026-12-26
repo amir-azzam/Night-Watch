@@ -83,6 +83,9 @@ export const XP_SCALE = 0.45;
  * levels in real time cannot take the full crowd. It gets this share of the zombies, which is
  * about what a full run has sent by five minutes, and one brute in three.
  */
+/** A short run ends before zombie damage has grown much, so everything hits harder in it. */
+export const TEST_RUN_DAMAGE = 1.55;
+export const enemyDamageScale = (runSeconds: number) => (runSeconds >= FULL_RUN_SECONDS ? 1 : TEST_RUN_DAMAGE);
 export const waveScale = (runSeconds: number) => (runSeconds >= FULL_RUN_SECONDS ? 1 : 0.6);
 export const bruteStride = (runSeconds: number) => (runSeconds >= FULL_RUN_SECONDS ? 1 : 3);
 

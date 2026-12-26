@@ -4,15 +4,15 @@ import { WEAPONS } from '../shared/data/weapons';
 import { abilityBar } from '../shared/data/abilityBar';
 import { REVIVE_SECONDS, xpToNext } from '../shared/data/rules';
 import {
-  EF, PICKUP_KINDS, PROJ_KINDS,
-  type BossSnap, type Fx, type MapQuestSnap, type PauseSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
+  AURAS, AURA_RADIUS, EF, PICKUP_KINDS, PROJ_KINDS,
+  type AuraId, type BossSnap, type Fx, type MapQuestSnap, type PauseSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
 } from '../shared/protocol';
 import { BOSS } from '../shared/data/boss';
 import type { MapId } from '../shared/data/map';
 import { CRATE } from './sim/quests';
 import { enrageCountdown } from './sim/boss';
-import { isAlive, moveSpeedOf, type Player } from './sim/players';
-import { setOfItem, setProgress, slotsOf } from './sim/builds';
+import { has, hasItem, hasSet, isAlive, moveSpeedOf, type Player } from './sim/players';
+import { anyNear, setOfItem, setProgress, slotsOf, wingPositions } from './sim/builds';
 import { ROLE } from './sim/enemyPool';
 import { evoNeed, evoReady, evolved } from './sim/evolution';
 import { chestOpenSeconds } from './sim/loot';
@@ -27,6 +27,21 @@ const CULL_Y = 800;
 
 const r = Math.round;
 const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The rings a hero carries, as bits in the order of AURAS. A hero who is down carries none. */
+function aurasOf(world: World, p: Player): number {
+  if (!isAlive(p)) return 0;
+  const on: Record<AuraId, boolean> = {
+    wall: hasSet(p, 'wall'),
+    bodyguard: hasSet(p, 'bodyguard'),
+    field_command: hasSet(p, 'field_command'),
+    field_radio: hasItem(p, 'field_radio'),
+    side_by_side: has(p, 'side_by_side') && anyNear(world, p.x, p.y, AURA_RADIUS.side_by_side, (o) => o !== p),
+    shared_healing: has(p, 'shared_healing'),
+    shared_power: has(p, 'shared_power'),
+  };
+  return AURAS.reduce((bits, id, i) => bits | (on[id] ? 1 << i : 0), 0);
+}
 
 function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
   const life = p.life;
@@ -47,6 +62,7 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
     dsh: p.dash !== null,
     ev: evolved(p),
     away: p.away,
+    au: aurasOf(world, p),
   };
 }
 
@@ -81,6 +97,13 @@ export function sharedFrame(world: World, pings: ReadonlyMap<number, number> = n
         const a = Math.atan2(m.ty - m.y, m.tx - m.x);
         projectiles.push({ x: m.x, y: m.y, row: [-(p.id * 100 + 50 + n++), kind === 'crab' ? crab : drone, r(m.x), r(m.y), r2(a), ws.evolved ? 30 : 24, p.id] });
       }
+    }
+  }
+
+  for (const p of world.players) {
+    if (!isAlive(p) || !has(p, 'drone_wing')) continue;
+    for (const [n, m] of wingPositions(world, p).entries()) {
+      projectiles.push({ x: m.x, y: m.y, row: [-(p.id * 100 + 80 + n), drone, r(m.x), r(m.y), r2(m.a), 24, p.id] });
     }
   }
 
@@ -133,6 +156,7 @@ function mapQuestSnap(world: World): MapQuestSnap | null {
       return [r(p.x), r(p.y), p.r, r2(Math.min(1, share)), p.done || done ? 1 : 0];
     }),
     cans: q.cans.map((c) => [r(c.x), r(c.y), c.carrier]),
+    path: q.kind === 'escort' ? q.row.steps[q.step].path!.map((p) => [p.x, p.y]) : null,
   };
 }
 
@@ -194,10 +218,14 @@ export function snapshotFor(
       ? {
           w: me.weapons.map((w) => [w.id, w.level, w.evolved ? 1 : 0]),
           p: me.passives.map((x) => [x.id, x.stacks]),
-          ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel ? r2(me.cd[i]) : -1)),
+          // A stored Q use reads as ready, whatever the timer of the next one says.
+          ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel
+            ? r2(i === 0 && has(me, 'two_charges') && me.qUses > 0 ? 0 : me.cd[i]) : -1)),
+          qUses: has(me, 'two_charges') ? me.qUses : -1,
           // What the client predicts with: carrying the flag is slower, a slip seam faster.
           // While paused: no speed and no dodge, so the browser does not predict a walk.
           speed: world.pause.paused ? 0 : r2(moveSpeedOf(world, me)),
+          pick: r(me.stats.pickup),
           dodge: r2(Math.max(world.pause.paused ? 0.1 : 0, me.dodgeReadyAt - world.time)),
           ack: me.input.s ?? 0,
           items: me.items,
@@ -216,7 +244,7 @@ export function snapshotFor(
       .map((z) => [z.kind, r(z.x), r(z.y), r(z.r), z.owner, r2(z.a ?? 0), r(z.len ?? 0), r(z.gap ?? -1)]),
     tg: world.telegraphs
       .filter((t) => seen(t.x, t.y, t.len + t.r))
-      .map((t) => ({ id: t.id, x: r(t.x), y: r(t.y), r: r(t.r), len: r(t.len), a: r2(t.a), p: r2(1 - t.t / t.dur), o: t.owner, arc: r2(t.arc), gap: r(t.gap) })),
+      .map((t) => ({ id: t.id, x: r(t.x), y: r(t.y), r: r(t.r), len: r(t.len), a: r2(t.a), p: r2(1 - t.t / t.dur), o: t.owner, arc: r2(t.arc), gap: r(t.gap), ct: t.ct })),
     pk: world.pickups
       .filter((k) => seen(k.x, k.y) || isKept(k.kind))
       .map((k) => [k.id, k.kind, r(k.x), r(k.y)]),

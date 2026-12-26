@@ -91,7 +91,7 @@ describe('choice generation', () => {
     }
   });
 
-  const held = Object.entries(BOON_TABLE).filter(([, b]) => !b.scaling).map(([id]) => ({ id, stacks: 1 }));
+  const held = Object.entries(BOON_TABLE).filter(([, b]) => !b.scaling).map(([id, b]) => ({ id, stacks: b.max }));
 
   it('falls back to scaling cards when everything is maxed', () => {
     const build: Build = {

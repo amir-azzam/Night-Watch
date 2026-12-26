@@ -3,6 +3,7 @@ import { BOSS } from '../../shared/data/boss';
 import { MAP_SIZE } from '../../shared/data/map';
 import { ENEMIES } from '../../shared/data/enemies';
 import { DIFFICULTY, ENEMY_SOFT_CAP } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { addTelegraph, addZone, type Telegraph } from './effects';
 import { spawnEnemy, typeIndex, typeOf } from './enemies';
 import { ROLE } from './enemyPool';
@@ -140,9 +141,9 @@ function barrage(world: World, b: BossState, players: Player[]) {
     const a = world.rng() * Math.PI * 2;
     const x = p.x + Math.cos(a) * spread, y = p.y + Math.sin(a) * spread;
     addTelegraph(world, {
-      x, y, r: BOSS.barrageRadius, t: BOSS.barrageWarn,
+      x, y, r: BOSS.barrageRadius, t: BOSS.barrageWarn, ct: circleType('warnBoss'),
       fire: () => {
-        world.fx.push({ k: 'boom', x, y, r: BOSS.barrageRadius, o: 0 });
+        world.fx.push({ k: 'boom', x, y, r: BOSS.barrageRadius, o: 0, ct: circleType('warnBoss') });
         for (const o of world.players) {
           if (dist2(o.x, o.y, x, y) <= BOSS.barrageRadius ** 2) damagePlayer(world, o, damageFor(b, BOSS.barrageDamage));
         }
@@ -160,9 +161,9 @@ function sweepClaw(world: World, b: BossState, players: Player[]) {
   const swipe = (a: number, again: boolean) => {
     const bx = x[b.idx], by = y[b.idx];
     addTelegraph(world, {
-      x: bx, y: by, r: BOSS.sweepRange, a, arc, t: BOSS.sweepWarn,
+      x: bx, y: by, r: BOSS.sweepRange, a, arc, t: BOSS.sweepWarn, ct: circleType('warnBoss'),
       fire: () => {
-        world.fx.push({ k: 'cone', x: bx, y: by, r: BOSS.sweepRange, a, arc, o: 0 });
+        world.fx.push({ k: 'cone', x: bx, y: by, r: BOSS.sweepRange, a, arc, o: 0, ct: circleType('warnBoss') });
         for (const o of world.players) {
           if (dist2(o.x, o.y, bx, by) > (BOSS.sweepRange + BODY) ** 2) continue;
           if (angleDiff(Math.atan2(o.y - by, o.x - bx), a) <= arc / 2) damagePlayer(world, o, damageFor(b, BOSS.sweepDamage));
@@ -187,7 +188,7 @@ function sporeWall(world: World, b: BossState) {
   const gap = reach + (world.rng() - 0.5) * 600;
   const shape = { a: line, len: reach * 2, gap };
   addTelegraph(world, {
-    ...start, ...shape, r: BOSS.wallWidth / 2, t: BOSS.wallWarn,
+    ...start, ...shape, r: BOSS.wallWidth / 2, t: BOSS.wallWarn, ct: circleType('warnBoss'),
     fire: () => {
       const crossed = new Set<number>();
       let last = world.time;
@@ -233,7 +234,7 @@ function charge(world: World, b: BossState, players: Player[]) {
   for (const p of players) {
     if (dist2(x[b.idx], y[b.idx], p.x, p.y) > dist2(x[b.idx], y[b.idx], target.x, target.y)) target = p;
   }
-  const lane = addTelegraph(world, { x: x[b.idx], y: y[b.idx], r: BOSS.chargeWidth / 2, len: 1, t: BOSS.markTime });
+  const lane = addTelegraph(world, { x: x[b.idx], y: y[b.idx], r: BOSS.chargeWidth / 2, len: 1, t: BOSS.markTime, ct: circleType('warnBoss') });
   b.mode = { k: 'mark', target: target.id, left: BOSS.markTime, lane };
   aimLane(world, b, lane, target);
   return BOSS.markTime + lane.len / BOSS.chargeSpeed;

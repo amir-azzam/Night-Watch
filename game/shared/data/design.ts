@@ -17,6 +17,38 @@ export function applyOps(s: Stats, ops: readonly StatOp[], times = 1) {
   }
 }
 
+/** When a card can be offered. All its keys must hold. See `pickRules.needs` in docs/design-v4.md. */
+export interface CardNeeds {
+  weaponAny?: string[];
+  notEvolved?: string[];
+  otherWeapons?: number;
+  heroAny?: string[];
+  teamLevel?: number;
+  before?: number;
+  activeSets?: number;
+  freeItemSlots?: number;
+}
+
+/** The numbers of a v4 card. A list is the total at rank 1, 2 and 3. */
+export interface CardRule {
+  classWeapon?: number; otherWeapons?: number;
+  perWeapon?: { damage: number };
+  afterSeconds?: number; damageBonus?: number | number[]; armor?: number;
+  perMinute?: number; cap?: number; perMissingHp?: number;
+  weaponRate?: number | number[];
+  area?: number; push?: number; pierce?: number;
+  weapons?: string[]; burnPerSecond?: number; seconds?: number;
+  targets?: number; radius?: number; damage?: number; count?: number; drones?: number; every?: number; range?: number;
+  charges?: number; cooldown?: number[]; size?: number[]; shield?: number; repeatAfter?: number; cutSeconds?: number; capPerCast?: number;
+  strikes?: number; heal?: number; addSeconds?: number; reflect?: number;
+  zone?: { radius: number; seconds: number; slow: number };
+  damageTaken?: number; pull?: number; slow?: number; perRobot?: { damage: number };
+  share?: number; aura?: number; moveSpeed?: number; damageFromAllies?: number; stun?: number;
+  boss?: { slow: number; seconds: number };
+  questCircleCount?: number;
+  perActiveSet?: { damage: number; armor: number };
+}
+
 export interface CardRow {
   id: string;
   kind: 'weapon' | 'passive' | 'upgrade' | 'endgame' | 'fallback' | 'evolution';
@@ -32,6 +64,10 @@ export interface CardRow {
   step?: number;
   minPlayers?: number;
   needsItems?: number;
+  icon?: string; // v4 cards name theirs
+  needs?: CardNeeds;
+  notFor?: HeroId[];
+  rule?: CardRule;
 }
 
 export interface ItemRow {
@@ -89,7 +125,8 @@ export interface EvolutionRow {
 export interface Point { x: number; y: number }
 
 export interface QuestStep {
-  kind: 'search' | 'hold' | 'carry' | 'destroy';
+  kind: 'search' | 'hold' | 'carry' | 'destroy' | 'escort';
+  path?: Point[]; // escort: the circle rolls along this as it fills
   points?: Point[];
   from?: Point[];
   to?: Point[];
@@ -117,7 +154,11 @@ export interface MapQuestRow {
   goalTemplate: string; // goal with {count} and {seconds}, filled by mapQuestTargets()
   availableFrom: number;
   steps: QuestStep[];
-  reward: { text: string; stats?: StatOp[]; rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number } };
+  reward: {
+    text: string;
+    stats?: StatOp[];
+    rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number; selfRevives?: number };
+  };
   testRun: { points: number; timeScale: number };
 }
 
@@ -172,7 +213,10 @@ export const AUTO_CAST = {
 
 export const RULES = data.rules;
 export const VISUALS = data.visuals;
-export const CARD_ROWS = data.cards;
+const NEW_CARDS = designV4.newCards as unknown as CardRow[];
+export const CARD_ROWS = [...data.cards, ...NEW_CARDS];
+export const CARD_RULES = Object.fromEntries(NEW_CARDS.map((c) => [c.id, c.rule ?? {}])) as Record<string, CardRule>;
+export const PICK_GUARANTEE = designV4.pickRules.guarantee;
 export const ITEMS: Record<ItemId, ItemRow> = Object.fromEntries(data.items.map((i) => [i.id, i]));
 export const ITEM_IDS: ItemId[] = data.items.map((i) => i.id);
 export const BUILD_SETS = data.buildSets;
@@ -180,7 +224,9 @@ export const ITEM_DROPS = data.itemDrops;
 const LOCKED_LINE = 'Earn gold in runs';
 export const SHOP = { ...data.shop, heroes: { ...data.shop.heroes, locked: data.shop.heroes.locked.map((h) => ({ ...h, task: LOCKED_LINE })) } };
 export const EVOLUTIONS = Object.fromEntries(data.evolutions.map((e) => [e.hero, e])) as Record<HeroId, EvolutionRow>;
-export const MAP_QUESTS = Object.fromEntries(data.mapQuests.map((q) => [q.map, q])) as Record<MapId, MapQuestRow>;
+export const MAP_QUESTS = Object.fromEntries(
+  [...data.mapQuests, ...(designV4.newMapQuests as unknown as MapQuestRow[])].map((q) => [q.map, q]),
+) as Record<MapId, MapQuestRow>;
 
 export function cardRow(kind: CardRow['kind'], id: string): CardRow {
   const row = CARD_ROWS.find((c) => c.kind === kind && c.id === id);

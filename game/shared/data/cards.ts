@@ -1,7 +1,7 @@
 // The card pool. Names, text and numbers come from the design data (design.ts). This file adds
 // an icon to each card and turns a choice into what a card shows.
 import type { Choice, HeroId, Rarity, Stats, WeaponId } from '../types';
-import { CARD_ROWS, EVOLUTIONS, ITEMS, RULES, applyOps, type CardRow, type CardTag } from './design';
+import { CARD_ROWS, EVOLUTIONS, ITEMS, RULES, applyOps, type CardNeeds, type CardRow, type CardTag } from './design';
 import { PASSIVES } from './passives';
 import type { LevelRow } from './heroes';
 import { PASSIVE_MAX, WEAPON_MAX } from './rules';
@@ -53,6 +53,10 @@ export interface BoonDef {
   minPlayers?: number;
   /** Offered only to a player who carries this many items. */
   needsItems?: number;
+  needs?: CardNeeds;
+  /** Offered only to this hero, or never to these. */
+  hero?: HeroId;
+  notFor?: HeroId[];
   /** Lasting change. `n` is the number of stacks held. */
   apply?: (s: Stats, n: number) => void;
   /** A fallback card is only offered when the other cards cannot fill the offer. */
@@ -75,7 +79,22 @@ const BOON_ICON = {
   stride: 'boot', focus: 'crit', satchel: 'magnet',
 } satisfies Record<string, IconId>;
 
-export type BoonId = keyof typeof BOON_ICON;
+/**
+ * The cards of docs/design-v4.md. Their icon is in the data, so this list only makes `has()`
+ * catch a typo. test/v4.test.ts fails when it and the data differ.
+ */
+export const V4_CARD_IDS = [
+  'hard_hitter', 'steady_aim', 'tough_frame', 'quick_feet', 'fast_recovery', 'quick_reset', 'glass_cannon', 'heavy_build',
+  'specialist', 'arsenal', 'keep_moving', 'stand_ground', 'rising_power', 'wounded_fury', 'weapon_training', 'faster_attacks',
+  'sidearm_training', 'wider_swings', 'piercing_shots', 'bigger_blasts', 'burning_blasts', 'stronger_pulses', 'ricochet',
+  'extra_jumps', 'twin_drone', 'two_charges', 'quick_e_f', 'wider_abilities', 'casting_shield', 'q_echo', 'dodge_reset',
+  'kill_charge', 'longer_red_sky', 'second_patch', 'strong_brace', 'hot_steps', 'dash_cut_kills', 'broken_ground',
+  'full_marks', 'stronger_sink', 'crew_blast', 'lead_the_pack', 'shared_healing', 'side_by_side', 'avenger', 'called_target',
+  'lone_wolf', 'rescue_blast', 'circle_keeper', 'set_piece', 'set_mastery', 'overflow', 'cold_finish', 'deep_winter',
+  'drone_wing', 'walking_storm', 'shared_power',
+] as const;
+
+export type BoonId = keyof typeof BOON_ICON | (typeof V4_CARD_IDS)[number];
 
 /** The nth pick of a fallback card is worth n steps, so n picks are worth this many. */
 const steps = (n: number) => (n * (n + 1)) / 2;
@@ -84,7 +103,7 @@ const steps = (n: number) => (n * (n + 1)) / 2;
 const filled = (text: string, n: number) => text.replace(/\{(\d+)n\}/g, (_, k) => String(Number(k) * n));
 
 function boon(c: CardRow): BoonDef {
-  const icon = (BOON_ICON as Record<string, IconId>)[c.id];
+  const icon = (c.icon as IconId | undefined) ?? (BOON_ICON as Record<string, IconId>)[c.id];
   if (!icon) throw new Error(`no icon for the card "${c.id}"`);
   const fallback = c.kind === 'fallback';
   return {
@@ -92,6 +111,7 @@ function boon(c: CardRow): BoonDef {
     summary: fallback ? (n) => filled(c.effect, n) : c.effect,
     details: fallback ? 'Each pick is worth more than the last' : c.effect,
     max: c.max ?? Infinity, minPlayers: c.minPlayers, needsItems: c.needsItems, scaling: fallback || undefined,
+    needs: c.needs, hero: c.hero, notFor: c.notFor,
     apply: c.stats && ((s, n) => applyOps(s, c.stats!, fallback ? steps(n) : n)),
   };
 }
@@ -204,7 +224,7 @@ export function cardOffer(c: Choice, set: SetProgress | null = null, held: reado
   const kind = cardKind(c);
   const boon = c.t === 'boon' ? BOON_TABLE[c.id] : null;
   const rank = c.t === 'weapon' ? c.level : c.t === 'passive' || c.t === 'boon' ? c.stacks : 1;
-  const maxRank = c.t === 'weapon' ? WEAPON_MAX : c.t === 'passive' ? PASSIVE_MAX : boon && boon.max === Infinity ? 0 : 1;
+  const maxRank = c.t === 'weapon' ? WEAPON_MAX : c.t === 'passive' ? PASSIVE_MAX : boon ? (boon.max === Infinity ? 0 : boon.max) : 1;
   return {
     ...c, key: face.key, kind, name: face.name, effect: face.summary + noEffectNote(c, held), rarity: face.rarity, tag: cardTag(c),
     rank, maxRank, endgame: kind === 'endgame', evolution: kind === 'evolution', set,

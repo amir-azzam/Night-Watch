@@ -1,11 +1,12 @@
 // Pure rules for team XP and the cards offered at each pick.
-import { BOON_TABLE, LATE_LEVEL, RARITY_ODDS, addsOnlyProjectiles, cardKey } from '../../shared/data/cards';
+import { BOON_TABLE, LATE_LEVEL, RARITY_ODDS, addsOnlyProjectiles, cardKey, type BoonDef } from '../../shared/data/cards';
+import { PICK_GUARANTEE } from '../../shared/data/design';
 import { PASSIVES, PASSIVE_IDS } from '../../shared/data/passives';
-import { SHARED_WEAPON_IDS, WEAPONS, usesProjectiles } from '../../shared/data/weapons';
+import { SHARED_WEAPON_IDS, WEAPONS, signatureOf, usesProjectiles } from '../../shared/data/weapons';
 import {
   CARDS_PER_PICK, ENDGAME_CARDS, LEVEL_CAP, PASSIVE_MAX, PASSIVE_SLOTS, WEAPON_MAX, WEAPON_SLOTS, xpToNext,
 } from '../../shared/data/rules';
-import type { BoonSlot, Choice, PassiveId, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
+import type { BoonSlot, Choice, HeroId, PassiveId, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
 
 /** Adds XP to the team and returns how many levels it gained. */
 export function gainXp(team: Team, amount: number): number {
@@ -30,12 +31,35 @@ export interface Build {
   items?: readonly string[]; // build items carried
   /** The class weapon whose task is done, so its evolution card is waiting. */
   evolution?: WeaponSlot['id'];
+  hero?: HeroId;
+  runShare?: number; // run time as a share of bossAt
+  activeSets?: number;
+  freeItemSlots?: number;
 }
 
 export const canEvolve = (w: WeaponSlot, passives: readonly PassiveSlot[]) =>
   !w.evolved && w.level >= WEAPON_MAX && !!WEAPONS[w.id].evolution && passives.some((p) => p.id === WEAPONS[w.id].paired);
 
 interface Card { choice: Choice; rarity: Rarity; scaling: boolean }
+
+/** A card that is offered does something for the player who sees it. */
+function offered(def: BoonDef, build: Build): boolean {
+  if ((def.minPlayers ?? 1) > (build.players ?? 1) || (def.needsItems ?? 0) > (build.items?.length ?? 0)) return false;
+  if (def.hero && def.hero !== build.hero) return false;
+  if (build.hero && def.notFor?.includes(build.hero)) return false;
+  const n = def.needs;
+  if (!n) return true;
+  const holds = (w: WeaponSlot) => n.weaponAny!.includes(w.id) && !(w.evolved && n.notEvolved?.includes(w.id));
+  if (n.weaponAny && !build.weapons.some(holds)) return false;
+  if (n.otherWeapons !== undefined && build.weapons.filter((w) => !build.hero || w.id !== signatureOf(build.hero)).length < n.otherWeapons) return false;
+  if (n.heroAny && !(build.hero && n.heroAny.includes(build.hero))) return false;
+  if (n.teamLevel !== undefined && (build.level ?? 1) < n.teamLevel) return false;
+  if (n.before !== undefined && (build.runShare ?? 0) >= n.before) return false;
+  if (n.activeSets !== undefined && (build.activeSets ?? 0) < n.activeSets) return false;
+  return n.freeItemSlots === undefined || (build.freeItemSlots ?? 0) >= n.freeItemSlots;
+}
+
+export const isCore = (c: Choice) => c.t === 'weapon' || c.t === 'passive';
 
 /** Every card this build could be offered right now. */
 function candidates(build: Build): Card[] {
@@ -63,8 +87,7 @@ function candidates(build: Build): Card[] {
   }
   for (const [id, def] of Object.entries(BOON_TABLE)) {
     const held = build.boons?.find((b) => b.id === id)?.stacks ?? 0;
-    if (held >= def.max) continue;
-    if ((def.minPlayers ?? 1) > (build.players ?? 1) || (def.needsItems ?? 0) > (build.items?.length ?? 0)) continue;
+    if (held >= def.max || !offered(def, build)) continue;
     add({ t: 'boon', id, stacks: held + 1 }, def.rarity, def.scaling === true);
   }
   return out;
@@ -114,6 +137,11 @@ export function rollChoices(
     take(all.filter((c) => c.rarity === 'epic'), EPIC_ONLY);
   } else {
     take(all.filter((c) => !c.scaling && c.rarity !== 'broken'));
+    // With this many upgrades in the draw, weapons and passives would otherwise starve.
+    if (out.length && !out.some(isCore) && rng() < PICK_GUARANTEE.chance) {
+      const core = draw(all.filter((c) => isCore(c.choice) && open(c)), odds, rng);
+      if (core) out[out.length - 1] = core.choice;
+    }
   }
   take(all.filter((c) => c.scaling));
 

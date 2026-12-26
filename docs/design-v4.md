@@ -23,7 +23,7 @@ Every JSON block below is one table or more, keyed by name. No name is used twic
 - **Card needs.** `candidates` has to check `needs`, `hero` and `notFor`. For that, `Build` needs the hero, the run time as a share of `bossAt` and the number of active sets.
 - **The draw.** `rollChoices` has to apply `pickRules.guarantee` to normal picks.
 - **View height.** `VIEW_HALF_H` goes from 600 to 640, or zombies appear inside the 3D camera's view.
-- **Circle types.** `boom`, `ring`, `cone`, `beam`, `cast` and `telegraph` need the field `y`. `PlayerSnap.au` and `SelfSnap.pick` are new (`circleWire`).
+- **Circle types.** `boom`, `ring`, `cone`, `beam`, `cast` and `telegraph` need the field `ct`. `PlayerSnap.au` and `SelfSnap.pick` are new (`circleWire`).
 - **Map quests.** `escort` is a new step kind.
 
 **Client**
@@ -630,7 +630,7 @@ Every circle in the game has one of 14 types, and each type has its own edge, it
 
 `from` is the ability, weapon, card, set or enemy. `wire` is how it reaches the client today. `radius` is the base value before attack size, for reading only. The snapshot has the real one.
 
-Most effects arrive as `boom`, `ring`, `cone`, `beam`, `cast` or `telegraph` with a position, a radius and an owner. That isn't enough to know what they do, so the server has to send the type. `circleWire` has the change: one small number `y`, the index in `circleTypes`. Zones need nothing new, because their kind already says it.
+Most effects arrive as `boom`, `ring`, `cone`, `beam`, `cast` or `telegraph` with a position, a radius and an owner. That isn't enough to know what they do, so the server has to send the type. `circleWire` has the change: one small number `ct`, the index in `circleTypes` (not `y`, which every effect already uses for its position). Zones need nothing new, because their kind already says it.
 
 Four auras are not sent at all today, so players can't see where a set bonus works. `PlayerSnap.au` is a bit mask for them and for the 3 new co-op auras. `SelfSnap.pick` gives the client your pickup range.
 
@@ -737,7 +737,7 @@ Four auras are not sent at all today, so players can't see where a set bonus wor
     {"from": "pickup range", "wire": "SelfSnap, new field pick", "radius": 100, "type": "pickup", "note": "base value, grows with the pickup stat"}
   ],
   "circleWire": {
-    "field": "y",
+    "field": "ct",
     "value": "index in circleTypes",
     "on": ["boom", "cone", "ring", "beam", "cast", "telegraph"],
     "zones": "no new field, look the zone kind up in circleMap",
@@ -1284,6 +1284,28 @@ These are the decisions of [plan-v4.md](plan-v4.md) as data. The wave 1 server a
 }
 ```
 
+## Balance measured in wave 2
+
+Four bots on full auto pick cards at random, take an evolution when it is offered, and can die for good. "Before" is the wave 1 build with its bots, 8 seeds per map on 3 maps. "After" is 10 seeds per map on all 5 maps.
+
+| | Test run, before | Test run, after | Full run, before | Full run, after |
+| --- | ---: | ---: | ---: | ---: |
+| Runs won | 21 of 24 | 26 of 50 | 21 of 24 | 34 of 50 |
+| Boss fight, median | 78 s | 87 s | 92 s | 94 s |
+| Boss fight, shortest | 46 s | 71 s | 73 s | 74 s |
+| Fights under 60 s | 2 | 0 | 0 | 0 |
+| Evolution task done, median | 2:21 | 2:19 | 6:39 | 6:35 |
+
+| Map | Test runs won, after | Full runs won, after |
+| --- | ---: | ---: |
+| City | 5 of 10 | 7 of 10 |
+| Camp | 5 of 10 | 6 of 10 |
+| Farm | 7 of 10 | 8 of 10 |
+| Hospital | 4 of 10 | 6 of 10 |
+| Rail yard | 5 of 10 | 7 of 10 |
+
+Only the test run needed new numbers. The boss has 3.1 times her HP there (it was 1.85), and every enemy hit does 1.55 times the damage. Full runs got harder from full auto and the new cards alone.
+
 ## What was checked
 
 - **Maps.** Both layouts were loaded into the game's own map code and passed its map and terrain tests: every zone and the boss arena can be reached from the start, zombies walk around the props, and a hero who walks into any prop keeps moving or can step away. A separate script measured every gap.
@@ -1293,7 +1315,8 @@ These are the decisions of [plan-v4.md](plan-v4.md) as data. The wave 1 server a
 
 ### Not checked
 
-- No new card, map quest or `autoCast` rule has been played or built yet. The balance is reasoned from the v3 numbers, and win rates have to be measured again with the bots once the cards are in.
+- The new cards, both new map quests and `autoCast` are built and covered by tests, but no person has played them.
+- The bots don't do map quests, so their rewards are not in the win rates.
 - Nobody has seen the hospital, the rail yard or the circles in 3D. Building heights and what they hide are calculated from the camera angle.
 - The bases of the figures were chosen from the packed models. The Quaternius zombie pack's page allows commercial use but doesn't say CC0, so `LICENSES.md` has to quote the license file that came with the download.
 - Color-blind players were simulated, not asked.

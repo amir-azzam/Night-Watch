@@ -1,10 +1,11 @@
 import { HEROES } from '../../shared/data/heroes';
 import { HERO_BODY } from '../../shared/data/map';
 import type { BoonId } from '../../shared/data/cards';
-import type { SetId, StatOp } from '../../shared/data/design';
+import { CARD_RULES, type SetId, type StatOp } from '../../shared/data/design';
 import {
-  DODGE, DOWNED_SECONDS, REVIVE_HP, REVIVE_INVULN, REVIVE_RADIUS, REVIVE_SECONDS, respawnSeconds,
+  DODGE, DOWNED_SECONDS, REVIVE_HP, REVIVE_INVULN, REVIVE_RADIUS, REVIVE_SECONDS, respawnSeconds, enemyDamageScale,
 } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { signatureOf } from '../../shared/data/weapons';
 import { DODGE_BIT } from '../../shared/data/abilityBar';
 import type { AimMode, BoonSlot, Choice, HeroId, ItemId, LifeState, PassiveSlot, Stats, WeaponId, WeaponSlot } from '../../shared/types';
@@ -77,6 +78,11 @@ export interface Player {
   until: Record<string, number>; // timed buffs, by world time
   momentum: boolean; // the next weapon attack hits three times as hard
   crowd: number; // Crowd breaker's share, recounted a few times a second
+  movingFor: number; // seconds of running without a stop
+  stillFor: number; // seconds without a step
+  qUses: number; // Q uses stored with Two Q charges
+  qFilling: boolean; // cd[0] is refilling one of them
+  wing: number; // seconds to the next volley of Drone wing
   lifeBank: number; // Life steal still to be paid out
   lastDashAt: number;
   shieldFrom: number; // player whose Q or E made the current shield, 0 = none
@@ -113,7 +119,7 @@ export function newPlayer(id: number, name: string, hero: HeroId, x: number, y: 
     damageUntil: 0, hotUntil: 0, deadeyeUntil: 0,
     stats, weapons: [newWeapon(signatureOf(hero))], passives: [], boons: [],
     items: [], sets: new Set(), bonus: [], ranks: {}, revives: 0, rerolls: 0, evo: 0, counters: {}, until: {},
-    momentum: false, crowd: 0, lifeBank: 0, lastDashAt: -10, shieldFrom: 0,
+    momentum: false, crowd: 0, movingFor: 0, stillFor: 0, qUses: 0, qFilling: false, wing: 0, lifeBank: 0, lastDashAt: -10, shieldFrom: 0,
     away: false,
     slot: 0, cd: [0, 0, 0, 0], queued: 0, recent: [],
     kills: 0, volleys: 0, orbs: 0, ready: {}, travel: 0, dash: null, dashFrom: null, past: [], beacon: null,
@@ -128,6 +134,12 @@ export const bodyRadius = (p: Player) => HEROES[p.hero].stats.hitboxRadius;
 export const has = (p: Player, id: BoonId) => p.boons.some((b) => b.id === id);
 export const hasItem = (p: Player, id: ItemId) => p.items.includes(id);
 export const hasSet = (p: Player, id: SetId) => p.sets.has(id);
+export const rankOf = (p: Player, id: BoonId) => p.boons.find((b) => b.id === id)?.stacks ?? 0;
+/** The value of a card rule that grows by rank, or `none` when the card is not held. */
+export const byRank = (p: Player, id: BoonId, values: unknown, none: number) => (values as number[])[rankOf(p, id) - 1] ?? none;
+/** How many heroes these count as in a quest circle: Circle keeper makes one count twice. */
+export const circleCount = (inside: readonly Player[]) =>
+  inside.reduce((n, p) => n + (has(p, 'circle_keeper') ? CARD_RULES.circle_keeper.questCircleCount! : 1), 0);
 
 /** True, and starts the wait, when `key` is off cooldown. */
 export function ready(world: World, p: Player, key: string, wait: number): boolean {
@@ -142,15 +154,35 @@ export const trigger = (world: World, p: Player, id: BoonId, wait: number) => ha
 export function refreshStats(p: Player) {
   const before = p.stats.maxHp;
   p.sets = activeSets(p);
-  p.stats = computeStats(p.hero, p.passives, { haste: p.hasteBonus }, p.boons, { items: p.items, bonus: p.bonus });
+  p.stats = computeStats(p.hero, p.passives, { haste: p.hasteBonus }, p.boons, { items: p.items, bonus: p.bonus, sets: p.sets.size });
   if (p.stats.maxHp > before && isAlive(p)) p.hp += p.stats.maxHp - before;
   p.hp = Math.min(p.hp, p.stats.maxHp);
 }
 
+/** Shared healing passes a share of a heal on to allies near. A shared heal is not shared again. */
+export function shareHeal(world: World, p: Player, amount: number, by: Player | null) {
+  if (!has(p, 'shared_healing')) return;
+  const { share, radius } = CARD_RULES.shared_healing;
+  for (const o of world.players) {
+    if (o !== p && dist2(o.x, o.y, p.x, p.y) <= radius! ** 2) heal(world, o, amount * share!, by, true);
+  }
+}
+
 /** `by` is set for a heal from a hero's weapon or ability, which sets and tasks count. */
-export function heal(world: World, p: Player, amount: number, by: Player | null = null) {
+export function heal(world: World, p: Player, amount: number, by: Player | null = null, shared = false) {
   if (!isAlive(p)) return;
   const offered = amount * p.stats.healing;
+  if (!shared) shareHeal(world, p, amount, by);
+  if (has(p, 'overflow')) {
+    // What does not fit in HP stays as a shield.
+    const { cap, seconds } = CARD_RULES.overflow;
+    const over = offered - (p.stats.maxHp - p.hp);
+    if (over > 0 && p.shield < cap!) {
+      p.shield = Math.min(cap!, p.shield + over);
+      p.shieldUntil = Math.max(p.shieldUntil, world.time + seconds!);
+      p.shieldFrom = 0;
+    }
+  }
   if (by) {
     if (hasSet(by, 'lifeline')) addShield(world, p, offered * 0.5, 5);
     if (hasSet(by, 'war_medic')) p.until.medic = world.time + 4;
@@ -191,10 +223,12 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
   }
   const half = p.stats.maxHp / 2;
   const wasAbove = p.hp >= half;
-  const armor = p.stats.armor + (has(p, 'last_stand') && p.hp < p.stats.maxHp * 0.35 ? 35 : 0);
-  let amount = damageAfterArmor(raw, armor) * (1 - reduction);
+  const armor = p.stats.armor + (has(p, 'last_stand') && p.hp < p.stats.maxHp * 0.35 ? 35 : 0)
+    + (has(p, 'stand_ground') && p.stillFor >= CARD_RULES.stand_ground.afterSeconds! ? CARD_RULES.stand_ground.armor! : 0);
+  let amount = damageAfterArmor(raw * enemyDamageScale(world.bossAt), armor) * (1 - reduction);
   if (anyNear(world, p.x, p.y, 300, (o) => hasSet(o, 'wall'))) amount *= 0.85;
   if (hasSet(p, 'handler')) amount *= 1 - Math.min(0.2, robotsOf(p) * 0.03);
+  if (sideBySide(world, p)) amount *= CARD_RULES.side_by_side.damageTaken!;
   if (has(p, 'thick_skin')) amount = Math.min(amount, p.stats.maxHp * 0.35);
   const absorbed = Math.min(p.shield, amount);
   p.shield -= absorbed;
@@ -203,22 +237,23 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
   const shielder = absorbed > 0 && p.shieldFrom ? world.players.find((o) => o.id === p.shieldFrom) : undefined;
   if (shielder) progress(shielder, 'blocked', absorbed);
   if (hit.enemy !== undefined) {
-    const back = (world.time < p.reflectUntil ? absorbed : 0) + (hit.contact ? p.stats.thorns : 0);
+    const reflect = has(p, 'strong_brace') ? CARD_RULES.strong_brace.reflect! : 1;
+    const back = (world.time < p.reflectUntil ? absorbed * reflect : 0) + (hit.contact ? p.stats.thorns : 0);
     if (back > 0) hurtEnemy(world, hit.enemy, back, p, 'extra');
   }
   if (hasSet(p, 'spikes') && ready(world, p, 'spikes', 1)) {
-    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 220, o: p.id });
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 220, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, p.x, p.y, 220, (i) => hurtEnemy(world, i, 150, p, 'extra'));
   }
   if (p.hp <= 0) {
     if (trigger(world, p, 'borrowed_time', 60)) {
       p.hp = p.stats.maxHp;
       p.invulnUntil = world.time + 4;
-      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id });
+      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id, ct: circleType('shield') });
     } else if (saved(world, p)) {
       p.hp = 1;
       p.invulnUntil = world.time + 1;
-      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id });
+      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id, ct: circleType('shield') });
     } else knockDown(world, p);
     return;
   }
@@ -227,13 +262,19 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
     heal(world, p, p.stats.maxHp * 0.2);
   }
   if (trigger(world, p, 'rescue_flare', 8)) {
-    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 220, o: p.id });
+    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 220, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, p.x, p.y, 220, (i) => hurtEnemy(world, i, 120, p, 'extra'));
   }
   if (wasAbove && p.hp < half && trigger(world, p, 'cold_snap', 25)) {
-    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 300, o: p.id });
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 300, o: p.id, ct: circleType('slow') });
     forEachInCircle(world, p.x, p.y, 300, (i) => stunEnemy(world, i, 2, p));
   }
+}
+
+/** Within reach of a holder, with somebody beside you, the holder included. Two do not add up. */
+function sideBySide(world: World, p: Player) {
+  const r = CARD_RULES.side_by_side.aura!;
+  return anyNear(world, p.x, p.y, r, (o) => has(o, 'side_by_side') && (o !== p || anyNear(world, p.x, p.y, r, (m) => m !== p)));
 }
 
 /** Guardian: a holder within reach, the hero themself included, stops a killing blow. */
@@ -274,6 +315,13 @@ function standUp(world: World, p: Player, share = REVIVE_HP, immunity = REVIVE_I
   p.invulnUntil = world.time + immunity;
 }
 
+/** Reviving an ally stuns what stands around them. */
+function rescueBlast(world: World, by: Player, at: Player) {
+  const { radius, stun } = CARD_RULES.rescue_blast;
+  world.fx.push({ k: 'ring', x: at.x, y: at.y, r: radius!, o: by.id, ct: circleType('slow') });
+  forEachInCircle(world, at.x, at.y, radius!, (i) => stunEnemy(world, i, stun!, by));
+}
+
 export function updateLife(world: World, p: Player, dt: number) {
   const life = p.life;
   if (life.kind === 'downed') {
@@ -283,7 +331,10 @@ export function updateLife(world: World, p: Player, dt: number) {
       const medic = helpers.some((o) => has(o, 'field_medic'));
       // The countdown holds while someone is helping. A field medic is done in 1.5 s.
       life.revive += medic ? (dt * REVIVE_SECONDS) / 1.5 : dt;
-      if (life.revive >= REVIVE_SECONDS - 1e-9) standUp(world, p, medic ? 0.8 : REVIVE_HP);
+      if (life.revive >= REVIVE_SECONDS - 1e-9) {
+        standUp(world, p, medic ? 0.8 : REVIVE_HP);
+        for (const o of helpers) if (has(o, 'rescue_blast')) rescueBlast(world, o, p);
+      }
     } else {
       life.revive = Math.max(0, life.revive - dt);
       if (life.selfIn === undefined) life.timeLeft -= dt;
@@ -312,6 +363,7 @@ export function moveSpeedOf(world: World, p: Player) {
   if (world.mapQuest?.cans.some((c) => c.carrier === p.id)) speed *= 0.85;
   if (world.zones.some((z) => z.speed && inStrip(z, p.x, p.y))) speed *= 1.25;
   if (world.time < (p.until.sprint ?? 0)) speed *= 1.15;
+  if (has(p, 'avenger') && world.players.some((o) => o !== p && !isAlive(o))) speed *= CARD_RULES.avenger.moveSpeed!;
   return speed;
 }
 
@@ -321,7 +373,7 @@ const PAST_EVERY = 0.1;
 export const PAST_SECONDS = 3;
 
 export function movePlayer(world: World, p: Player, dt: number) {
-  if (!isAlive(p)) return;
+  if (!isAlive(p)) { p.movingFor = p.stillFor = 0; return; }
   if (!p.past.length || world.time - p.past[p.past.length - 1].t >= PAST_EVERY - 1e-9) {
     p.past.push({ t: world.time, x: p.x, y: p.y, hp: p.hp });
     while (p.past[0].t < world.time - PAST_SECONDS - 1e-9) p.past.shift();
@@ -330,8 +382,11 @@ export function movePlayer(world: World, p: Player, dt: number) {
     p.queued &= ~DODGE_BIT;
     startDodge(world, p);
   }
-  if (p.dash) return; // sim/abilities.ts moves a dashing hero
   const len = Math.hypot(p.input.mx, p.input.my);
+  // Dashes and dodges count as moving.
+  if (p.dash || len >= 0.01) { p.movingFor += dt; p.stillFor = 0; }
+  else { p.stillFor += dt; p.movingFor = 0; }
+  if (p.dash) return; // sim/abilities.ts moves a dashing hero
   if (len < 0.01) return;
   const nx = p.input.mx / len, ny = p.input.my / len;
   p.faceX = nx;
