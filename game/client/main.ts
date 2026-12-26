@@ -13,6 +13,7 @@ import { hideLobby, showLobby } from './scenes/Lobby';
 import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
 import { showShop } from './scenes/Shop';
 import { keepSeat, lockedHeroes, onProfile, profile, profileId, savedSeat, setProfile } from './profile';
+import { hidePause, updatePause } from './scenes/Pause';
 import { settingsForm } from './ui/parts';
 
 const query = new URLSearchParams(location.search);
@@ -73,6 +74,8 @@ function leaveRoom() {
   location.assign(showDebug ? `${location.pathname}?debug=1` : location.pathname);
 }
 
+const callVote = (v: boolean) => net.send({ t: 'vote', v });
+
 function toggleSettings(open?: boolean) {
   const node = document.getElementById('settings')!;
   const show = open ?? node.hidden;
@@ -80,6 +83,7 @@ function toggleSettings(open?: boolean) {
   node.replaceChildren(...(show
     ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(),
         el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) }),
+        inRun ? el('button', { text: previous?.pause?.paused ? 'Vote to resume (P)' : 'Call a pause vote (P)', onclick: () => { toggleSettings(false); callVote(true); } }) : null,
         inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null)]
     : []));
 }
@@ -100,6 +104,7 @@ function leaveRun() {
   showHud(false);
   hideEnd();
   updateLevelUp(null, () => {}, () => {});
+  hidePause();
 }
 
 /** Drawn again when the save changes, so locks and unlock buttons stay current. */
@@ -177,6 +182,7 @@ function receive(msg: ServerMsg) {
       updateHud(msg, you, scene.aimMode);
       updateLevelUp(msg, (r, i) => net.send({ t: 'choose', r, i }), (r) => net.send({ t: 'reroll', r }));
       updateEnd(msg, you, payout, () => net.send({ t: 'again' }));
+      updatePause(msg, you, callVote);
     }
   }
 }

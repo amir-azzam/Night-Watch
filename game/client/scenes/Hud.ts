@@ -31,7 +31,7 @@ const QUEST_NAME = { domination: 'Domination', flag: 'Capture the flag', defend:
 /** The one line that says what the crate wants and how far along it is. */
 function questLine(q: NonNullable<Snapshot['q']>, you: number): string {
   if (q.phase === 'marked') return `A crate lands in ${clock(q.left)}`;
-  if (q.phase === 'waiting') return `Hold G at the crate. It leaves in ${clock(q.left)}`;
+  if (q.phase === 'waiting') return `Stand on the crate to open it. It leaves in ${clock(q.left)}`;
   const name = QUEST_NAME[q.kind];
   const time = clock(q.left);
   if (q.kind === 'domination') {
@@ -54,7 +54,8 @@ function mapQuestStep(q: NonNullable<Snapshot['mq']>): string {
   if (q.kind === 'search') return `Searched ${q.count} of ${q.need}`;
   if (q.kind === 'carry') return `Fuel delivered ${q.count} of ${q.need}`;
   if (q.kind === 'destroy') return `Roots destroyed ${q.count} of ${q.need}`;
-  return `Hold the circle, ${Math.round((q.points[0]?.[3] ?? 0) * 100)}%`;
+  const share = Math.round((q.points[0]?.[3] ?? 0) * 100);
+  return q.kind === 'escort' ? `Stay with the car, ${share}% of the way` : `Hold the circle, ${share}%`;
 }
 
 function task(title: string, line: string, frac: number | null, done = false) {
@@ -84,9 +85,9 @@ function renderTasks(s: Snapshot, hero: HeroId) {
     if (mq) {
       const data = MAP_QUESTS[s.map];
       out.push(mq.phase === 'done' ? task(data.name, data.reward.text, null, true)
-        : task(data.name, `${mapQuestTargets(s.map, s.bossAt).goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
+        : task(data.name, `${mapQuestTargets(s.map, s.bossAt).goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' || mq.kind === 'escort' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
     }
-    if (chest) out.push(task('Item chest', `Hold G next to it. It leaves in ${clock(chest.left)}`, null));
+    if (chest) out.push(task('Item chest', `Stand on it to open it. It leaves in ${clock(chest.left)}`, null));
     return out;
   });
 }
@@ -213,7 +214,7 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
     selfText.textContent = `${Math.max(0, me.hp)} / ${me.mhp}${me.sh ? `, shield ${me.sh}` : ''}`;
     renderItems(s.me);
     renderLoadout(s.me);
-    renderAbilities(s.me.ab, s.me.dodge, me.h);
+    renderAbilities(s.me.ab, s.me.dodge, me.h, s.me.qUses);
   }
 
   notice.textContent = !me || s.ph === 'won' || s.ph === 'lost' ? ''
@@ -269,7 +270,7 @@ function renderLoadout(mine: NonNullable<Snapshot['me']>) {
 }
 
 /** Four ability slots and the dodge. A sweep shows the cooldown, a lock shows what is not yet yours. */
-function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId) {
+function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId, qUses: number) {
   const slots = abilityBar(hero);
   const all = [
     ...slots.map((slot, i) => ({ key: ABILITY_KEYS[i] as string, name: slot.name, title: slot.effect, cooldown: slot.cooldown, unlock: slot.unlockLevel })),
@@ -292,7 +293,8 @@ function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId) {
     if (node.className !== cls) node.className = cls;
     node.style.setProperty('--left', left > 0 ? String(Math.min(1, left / slot.cooldown)) : '0');
     const state = node.querySelector<HTMLElement>('.state')!;
-    const text = locked ? `Level ${slot.unlock}` : left > 0 ? `${Math.ceil(left)}s` : 'Ready';
+    // With two Q charges the box also says how many are stored.
+    const text = locked ? `Level ${slot.unlock}` : left > 0 ? `${Math.ceil(left)}s` : i === 0 && qUses > 0 ? `Ready, ${qUses}` : 'Ready';
     renderWhenChanged(state, `${locked}:${text}`, () => [locked ? icon('lock', 14) : null, text ? el('span', { text }) : null]);
   });
 }

@@ -18,6 +18,8 @@ const LOOKS: Record<MapId, Look> = {
   city: { sky: 0x8a9ab4, ground: 0x4a4036, hemi: 3.2, sun: 0xafc0d6, sunPower: 3.2, from: [-1, -1, 45], fog: 0x1b2027 },
   camp: { sky: 0xa8a390, ground: 0x4c4734, hemi: 2.9, sun: 0xe8c79a, sunPower: 3.6, from: [-1, 0, 35], fog: 0x26241c },
   farm: { sky: 0xaab8b0, ground: 0x46472f, hemi: 3.1, sun: 0xc9d6c6, sunPower: 3.2, from: [1, 0, 30], fog: 0x23291f },
+  hospital: { sky: 0x8e9fba, ground: 0x3c4446, hemi: 3, sun: 0x9fb8d9, sunPower: 2.7, from: [1, -1, 55], fog: 0x12181d },
+  railyard: { sky: 0xb09890, ground: 0x4a3a2c, hemi: 2.6, sun: 0xf0a868, sunPower: 4, from: [-1, 1, 28], fog: 0x261c17 },
 };
 
 export class Stage {
@@ -67,7 +69,7 @@ export class Stage {
   }
 
   setLook(map: MapId) {
-    const look = LOOKS[map];
+    const look = LOOKS[map] ?? LOOKS.city;
     (this.scene.background as THREE.Color).setHex(look.fog);
     this.scene.fog!.color.setHex(look.fog);
     this.hemi.color.setHex(look.sky);

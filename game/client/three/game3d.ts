@@ -3,16 +3,18 @@
 import * as THREE from 'three';
 import { ENEMIES } from '../../shared/data/enemies';
 import { HEROES } from '../../shared/data/heroes';
-import { DIFFICULTY, REVIVE_RADIUS, hpGrowth } from '../../shared/data/rules';
-import type { Fx, PlayerSnap, Snapshot } from '../../shared/protocol';
+import { DIFFICULTY, hpGrowth } from '../../shared/data/rules';
+import { ZONE_KINDS, type Fx, type PlayerSnap, type Snapshot } from '../../shared/protocol';
 import { ENEMY_TYPES, type AimMode, type EnemyTypeId } from '../../shared/types';
 import { easeAngle } from '../anim/direction';
 import { Controls, ShotWatch, arrows, type GameDeps, type Renderer } from '../controls';
-import { drawMapQuest, drawQuest } from '../draw/quest';
-import { drawAura, drawFx, drawTelegraphs, drawZones, fxLife, plus, type LiveFx } from '../draw/world';
+import { drawFx, fxLife, loader, plus, type LiveFx } from '../draw/world';
 import type { Lerped } from '../interp';
-import { HAZARD, HEAL, css, slotColor, toneFor, type Tone } from '../palette';
+import { HAZARD, HEAL, OBJECTIVE, css, slotColor, toneFor, type Tone } from '../palette';
 import { Fixtures } from './boss';
+import { auraCircles, mapQuestCircles, pulseCircle, questCircles, reviveCircle, warningCircle, zoneCircles, type Circle, type Owner } from './circleMap';
+import { Circles } from './circles';
+import { Effects } from './effects';
 import { HeroView } from './heroes';
 import { Horde } from './horde';
 import { Objects, Pickups, Projectiles } from './items';
@@ -22,7 +24,11 @@ import { Painter } from './painter';
 import { S, Stage } from './stage';
 
 const EVOLVED = 0xedc264;
-const ARENA = 0x7a4660;
+/** A one off pulse stays this long, and a teammate's are thinned to this many at once. */
+const PULSE_SECONDS = 0.45;
+/** The gel every infected thing bleeds, the same as the server's zombies and the boss. */
+const GEL = 0xc9736b, GEL_GLOW = 0xff5a4a, MUZZLE = 0xffd080, FIRE = 0xffa040;
+const ALLY_PULSES = 12;
 const GROAN_EVERY = 5; // seconds, on average
 /** While the boss stands within reach the camera leans toward her, a little. */
 const BOSS_LOOK = { shift: 0.15, max: 120, within: 1200, rate: 5 };
@@ -41,6 +47,11 @@ export class Renderer3D implements Renderer {
   private map: MapScene;
   private under = new Painter(0.045, true, 1);
   private over = new Painter(0.07, false, 10);
+  private circles: Circles;
+  private owners = new Map<number, Owner>();
+  private allyPulses: number[] = [];
+  /** Circles drawn on top of the game's own, for the screenshot script to show every type. */
+  readonly gallery: Circle[] = [];
   private overlay: Overlay;
   private horde: Horde;
   private fixtures: Fixtures;
@@ -50,7 +61,8 @@ export class Renderer3D implements Renderer {
   private controls: Controls;
   private watch: ShotWatch;
   private heroes = new Map<number, { view: HeroView; x: number; y: number; dashing: boolean; aim: number }>();
-  private flashes: { mesh: THREE.Mesh; age: number }[] = [];
+  private effects: Effects;
+  private bossTrail = { x: 0, y: 0 };
   private fx: LiveFx[] = [];
   private pendingFx: Fx[] = [];
   private marks: Mark[] = [];
@@ -73,6 +85,8 @@ export class Renderer3D implements Renderer {
     this.map = new MapScene(this.stage.scene);
     this.stage.scene.add(this.under.mesh, this.over.mesh);
     this.overlay = new Overlay(parent, this.stage);
+    this.circles = new Circles(this.stage.scene);
+    this.effects = new Effects(this.stage.scene);
     this.horde = new Horde(this.stage.scene, (name) => deps.sound(name));
     this.fixtures = new Fixtures(this.stage.scene);
     this.pickups = new Pickups(this.stage.scene);
@@ -126,6 +140,8 @@ export class Renderer3D implements Renderer {
     this.projectiles.clear();
     this.objects.update(null);
     this.overlay.clear();
+    this.circles.clear();
+    this.effects.clear();
     this.stage.forget();
   }
 
@@ -172,30 +188,34 @@ export class Renderer3D implements Renderer {
     this.over.begin();
     this.overlay.begin();
     this.toneOf = toneFor(latest.ps, you);
-    const time = now;
+    this.owners = new Map(latest.ps.map((p) => [p.id, { hero: p.h, you: p.id === you, seat: slotColor(p.c) }]));
+    this.circles.begin(now / 1000);
     // Player effects go down first and warnings go over them.
     this.drawMarks(dt);
-    this.stepFx(dt);
-    drawZones(this.under, snap.z.filter((z) => z[3] > 0), this.toneOf, time);
-    drawTelegraphs(this.under, snap.tg, this.toneOf, time);
-    if (latest.q) drawQuest(this.under, this.over, latest.q, time, true);
-    if (latest.mq) drawMapQuest(this.under, this.over, latest.mq, time, true);
+    this.stepFx(dt, now);
+    this.drawAreas(snap, latest, drawn, dt);
     this.objects.update(latest);
-    this.drawChest(latest, time);
-    if (latest.boss) this.drawArena(latest.boss.arena, time);
     this.pickups.update(latest.pk, drawn, this.under, dt);
     this.levelUps(latest.team.level, drawn);
 
     this.horde.update(enemies, drawn, snap.tg, focus, dt);
-    for (const d of this.horde.deaths) this.splat(d.x, d.y, d.type);
-    this.fixtures.update(enemies, latest.boss, drawn, NEST, POD, BOSS_TYPE, dt);
+    for (const d of this.horde.deaths) {
+      this.splat(d.x, d.y, d.type);
+      const big = d.type === 'brute' || d.type === 'bloater';
+      this.effects.chunk(d.x, d.y, big ? 1.4 : 0.8, GEL, big ? 16 : 6, big ? 3 : 2);
+      this.effects.spark(d.x, d.y, 0.9, GEL_GLOW, big ? 10 : 3, 3);
+    }
+    for (const hit of this.horde.damage.slice(0, 16)) this.effects.spark(hit.x, hit.y, 1, GEL, 3, 2.5);
+    this.fixtures.update(enemies, latest.boss, snap.tg, drawn, NEST, POD, BOSS_TYPE, dt);
+    this.bossGlow(boss);
     this.enemyHud(enemies, latest);
-    this.drawPlayers(drawn, latest, time, dt);
+    this.drawPlayers(drawn, latest, now, dt);
     this.projectiles.update(projectiles, this.toneOf, this.under, dt);
-    this.stepFlashes(dt);
-    this.overlay.drawNumbers(dt);
+    this.overlay.drawNumbers(dt, focus);
     this.under.end();
     this.over.end();
+    this.circles.commit();
+    this.effects.step(dt, this.stage.target);
     this.groan(dt, enemies);
 
     this.stage.render();
@@ -269,55 +289,156 @@ export class Renderer3D implements Renderer {
     });
   }
 
-  private stepFx(dt: number) {
+  private owner(id: number): Owner | null {
+    return this.owners.get(id) ?? null;
+  }
+
+  /** One off effects: a pulse of the same circle language, and what flies off it. */
+  private stepFx(dt: number, now: number) {
+    this.allyPulses = this.allyPulses.filter((at) => now - at < 250);
     for (const fx of this.pendingFx) {
-      if (this.fx.length < 250) this.fx.push({ fx, age: 0, life: fxLife(fx) });
-      if (fx.k === 'nova') this.stage.shake(0.7, 0.35);
+      const owner = 'o' in fx ? this.owner(fx.o) : null;
+      const ally = owner !== null && !owner.you;
+      if (ally && this.allyPulses.length >= ALLY_PULSES) continue;
+      if (ally) this.allyPulses.push(now);
+      this.burst(fx);
+      const life = fx.k === 'nova' ? fxLife(fx) : Math.max(fxLife(fx), PULSE_SECONDS);
+      if (this.fx.length < 250 && fx.k !== 'chain') this.fx.push({ fx, age: 0, life });
     }
     this.pendingFx = [];
     for (const live of this.fx) live.age += dt;
     this.fx = this.fx.filter((live) => live.age < live.life);
     const x = this.stage.target.x / S, y = this.stage.target.z / S;
-    drawFx(this.under, this.over, this.fx, this.toneOf, { x: x - 3000, y: y - 3000, width: 6000, height: 6000 });
+    drawFx(this.under, this.over, this.fx.filter((live) => live.fx.k === 'nova'), this.toneOf, { x: x - 3000, y: y - 3000, width: 6000, height: 6000 });
+    for (const { fx, age, life } of this.fx) {
+      const circle = pulseCircle(fx, 'o' in fx ? this.owner(fx.o) : null);
+      if (circle) this.circles.add({ ...circle, pulse: age / life });
+    }
+  }
+
+  /** The sparks, bolts and lights of one effect. */
+  private burst(fx: Fx) {
+    const effects = this.effects;
+    switch (fx.k) {
+      case 'nova':
+        this.stage.shake(0.7, 0.35);
+        break;
+      case 'chain': {
+        // Jagged lightning at chest height, from one target to the next.
+        const color = this.toneOf(fx.o).color;
+        for (let i = 2; i + 1 < fx.pts.length; i += 2) {
+          const [x0, y0, x1, y1] = [fx.pts[i - 2], fx.pts[i - 1], fx.pts[i], fx.pts[i + 1]];
+          const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 60, my = (y0 + y1) / 2 + (Math.random() - 0.5) * 60;
+          effects.bolt(x0, y0, mx, my, 1.1, color, 0.09);
+          effects.bolt(mx, my, x1, y1, 1.1, color, 0.09);
+          effects.spark(x1, y1, 1.1, color, 4, 3);
+        }
+        break;
+      }
+      case 'beam': {
+        const x = fx.x + Math.cos(fx.a) * fx.len, y = fx.y + Math.sin(fx.a) * fx.len;
+        const color = this.toneOf(fx.o).color;
+        effects.bolt(fx.x, fx.y, x, y, 1, color, 0.2, 0.3);
+        effects.bolt(fx.x, fx.y, x, y, 1, 0xffffff, 0.07, 0.22);
+        effects.spark(x, y, 1, color, 8, 4, fx.a);
+        effects.flash(fx.x, fx.y, 1.2, color, 6, 0.2);
+        break;
+      }
+      case 'boom': {
+        const color = fx.o ? this.toneOf(fx.o).color : GEL_GLOW;
+        effects.spark(fx.x, fx.y, 0.5, color, Math.min(28, Math.round(fx.r / 8)), 2 + fx.r * S);
+        effects.chunk(fx.x, fx.y, 0.2, fx.o ? 0x6a5a4a : GEL, Math.min(12, Math.round(fx.r / 25)), 2.5);
+        effects.flash(fx.x, fx.y, 1.4, fx.o ? FIRE : GEL_GLOW, 9, 0.28, 4 + fx.r * S * 2);
+        break;
+      }
+      case 'cone':
+        effects.spark(fx.x, fx.y, 0.9, fx.o ? this.toneOf(fx.o).color : GEL_GLOW, 10, 2 + fx.r * S * 2, fx.a);
+        break;
+      case 'heal':
+        for (let i = 0; i < 6; i++) effects.ember(fx.x + (Math.random() - 0.5) * 90, fx.y + (Math.random() - 0.5) * 90, HEAL);
+        break;
+    }
+  }
+
+  /** Her glow, and the gel she leaves behind as she drags herself along. */
+  private bossGlow(boss: Lerped | undefined) {
+    const core = this.fixtures.core;
+    if (core) this.effects.glow(core.x, core.y, 3.2, GEL_GLOW, core.power, 10);
+    if (boss && Math.hypot(boss.x - this.bossTrail.x, boss.y - this.bossTrail.y) > 90) {
+      this.bossTrail = { x: boss.x, y: boss.y };
+      this.marks.push({ kind: 'splat', x: boss.x, y: boss.y, r: 140, a: boss.x + boss.y, color: 0x5a2b2e, age: 0, life: 6 });
+    }
+  }
+
+  /** Everything that stays on the ground for a while: zones, warnings, quests, the chest, the arena. */
+  private drawAreas(snap: Snapshot, latest: Snapshot, players: PlayerSnap[], dt: number) {
+    const circles = this.circles;
+    for (const c of this.gallery) circles.add(c);
+    for (const z of snap.z) {
+      if (z[3] <= 0) continue;
+      for (const c of zoneCircles(z, this.owner(z[4]))) circles.add(c);
+      this.burn(z, dt);
+      // The loader that Tullo leaves behind is a machine, not only an area.
+      if (ZONE_KINDS[z[0]] === 'cog') loader(this.under, z[1], z[2], performance.now());
+    }
+    for (const t of snap.tg) circles.add(warningCircle(t, this.owner(t.o)));
+    if (latest.q) {
+      for (const c of questCircles(latest.q, players)) circles.add(c);
+      const { gen, hunt } = latest.q;
+      if (gen) this.overlay.bar(gen[0], gen[1], 1.3, 80, gen[2] / gen[3], css(OBJECTIVE));
+      if (hunt) this.overlay.bar(hunt[0], hunt[1], 2.4, 80, hunt[2] / hunt[3], css(OBJECTIVE));
+    }
+    const mq = latest.mq;
+    if (mq) {
+      for (const c of mapQuestCircles(mq, players)) circles.add(c);
+      if (mq.kind === 'destroy' && mq.phase === 'active') {
+        for (const [x, y, , pct, done] of mq.points) if (!done) this.overlay.bar(x, y, 1.3, 70, pct, css(OBJECTIVE));
+      }
+      if (mq.path && mq.phase === 'active') this.drawRoute(mq.path);
+    }
+    if (latest.chest) {
+      circles.add({ type: 'chest', x: latest.chest.x, y: latest.chest.y, r: 100, progress: latest.chest.hold });
+      this.effects.glow(latest.chest.x, latest.chest.y, 1.6, 0xe0b04a, 4, 5);
+    }
+    if (latest.q?.phase === 'waiting') this.effects.glow(latest.q.x, latest.q.y, 1.6, 0xfff4d6, 5, 6);
+    if (latest.boss) {
+      const [x, y, r] = latest.boss.arena;
+      circles.add({ type: 'arena', x, y, r: r + 40 });
+    }
+  }
+
+  /** Arrow heads along the way the escort car will roll. */
+  private drawRoute(path: [number, number][]) {
+    const g = this.under;
+    g.lineStyle(6, OBJECTIVE, 0.55);
+    for (let i = 1; i < path.length; i++) {
+      const [ax, ay] = path[i - 1], [bx, by] = path[i];
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      for (let along = 40; along < len; along += 110) {
+        const x = ax + ux * along, y = ay + uy * along;
+        g.lineBetween(x - ux * 26 - uy * 24, y - uy * 26 + ux * 24, x, y).lineBetween(x - ux * 26 + uy * 24, y - uy * 26 - ux * 24, x, y);
+      }
+    }
   }
 
   private muzzle(p: PlayerSnap, angle: number) {
     if (HEROES[p.h].range !== 'ranged' || p.h === 'tullo' || p.h === 'veskir') return;
-    let flash = this.flashes.find((f) => f.age >= 1);
-    if (!flash) {
-      if (this.flashes.length >= 12) return;
-      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      this.stage.scene.add(mesh);
-      this.flashes.push((flash = { mesh, age: 0 }));
-    }
-    flash.age = 0;
-    flash.mesh.position.set((p.x + Math.cos(angle) * 90) * S, 1.05, (p.y + Math.sin(angle) * 90) * S);
-    flash.mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    const x = p.x + Math.cos(angle) * 85, y = p.y + Math.sin(angle) * 85;
+    this.effects.bolt(x, y, x + Math.cos(angle) * 45, y + Math.sin(angle) * 45, 1.05, MUZZLE, 0.16, 0.08);
+    this.effects.spark(x, y, 1.05, MUZZLE, 4, 3.5, angle);
+    this.effects.flash(x, y, 1.3, MUZZLE, 3, 0.09, 4);
   }
 
-  private stepFlashes(dt: number) {
-    for (const f of this.flashes) {
-      f.age += dt / 0.07;
-      f.mesh.visible = f.age < 1;
-      f.mesh.scale.setScalar(0.6 + f.age);
+  /** Flames and their light over burning ground. */
+  private burn([kind, x, y, r]: Snapshot['z'][number], dt: number) {
+    const name = ZONE_KINDS[kind];
+    if (name !== 'fire' && name !== 'coal') return;
+    for (let n = dt * r * 0.12; n > Math.random(); n--) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 0.85;
+      this.effects.ember(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.random() < 0.3 ? 0xffd27a : 0xff7a1a);
     }
-  }
-
-  private drawArena([x, y, r]: [number, number, number], time: number) {
-    this.under.lineStyle(14, ARENA, 0.85);
-    for (let i = 0; i < 48; i++) {
-      const from = time / 5000 + (i / 48) * Math.PI * 2;
-      this.under.beginPath().arc(x, y, r + 40, from, from + 0.08).strokePath();
-    }
-  }
-
-  private drawChest({ chest }: Snapshot, time: number) {
-    if (!chest) return;
-    this.under.fillStyle(0x000000, 0.35).fillEllipse(chest.x, chest.y, 120, 70);
-    this.under.lineStyle(5, 0xe7b55b, 0.5 + 0.3 * Math.sin(time / 200)).strokeCircle(chest.x, chest.y, 100);
-    if (chest.hold > 0) {
-      this.over.lineStyle(14, 0xe7b55b, 1).beginPath().arc(chest.x, chest.y, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chest.hold).strokePath();
-    }
+    this.effects.glow(x, y, 0.8, FIRE, 4, 3 + r * S * 2);
   }
 
   private levelUps(level: number, players: PlayerSnap[]) {
@@ -359,7 +480,7 @@ export class Renderer3D implements Renderer {
         held = undefined;
       }
       if (!held) {
-        held = { view: new HeroView(p.h, p), x: p.x, y: p.y, dashing: p.dsh, aim: p.aim };
+        held = { view: new HeroView(p.h, p, p.id === this.deps.you()), x: p.x, y: p.y, dashing: p.dsh, aim: p.aim };
         this.stage.scene.add(held.view.root);
         this.heroes.set(p.id, held);
       }
@@ -378,10 +499,16 @@ export class Renderer3D implements Renderer {
 
       const tone = this.toneOf(p.id);
       const own = slotColor(p.c);
-      const g = this.under;
-      g.fillStyle(0x000000, 0.25).fillCircle(p.x, p.y, 48);
-      g.lineStyle(mine ? 9 : 4, own, mine ? 1 : 0.7).strokeCircle(p.x, p.y, 58);
-      if (p.aura) drawAura(g, p.x, p.y, p.aura, tone, time);
+      const owner = this.owner(p.id);
+      this.circles.owner(p.x, p.y, own, mine);
+      // The aura weapon: the teeth of a damage circle, faint, with no fill.
+      if (p.aura) this.circles.add({ type: 'damage', x: p.x, y: p.y, r: p.aura, bare: true, alpha: 0.5, ...(mine ? {} : { seat: own }) });
+      for (const c of auraCircles(p, owner)) this.circles.add(c);
+      const reach = mine ? latest.me?.pick : undefined;
+      if (reach && p.ls === 0) {
+        const flying = latest.pk.some(([, , x, y]) => (x - p.x) ** 2 + (y - p.y) ** 2 < reach * reach * 2.25);
+        this.circles.add({ type: 'pickup', x: p.x, y: p.y, r: reach, progress: flying ? 1 : 0, alpha: 0.6 });
+      }
       // An evolved weapon stays marked while its owner walks: gold sparks circle their feet.
       if (p.ev && p.ls === 0) {
         for (let i = 0; i < 3; i++) {
@@ -393,12 +520,9 @@ export class Renderer3D implements Renderer {
       if (mine) this.over.lineStyle(4, own, 0.5).strokeCircle(p.x, p.y, 58);
       const up = HEAD[p.h] ?? 2.15;
       if (p.ls === 1) {
-        // Helping is green: stand inside the dashed ring to revive.
-        g.fillStyle(HEAL, 0.08).fillCircle(p.x, p.y, REVIVE_RADIUS);
-        g.lineStyle(6, HEAL, 0.5 + 0.3 * Math.sin(time / 180));
-        for (let i = 0; i < 18; i++) g.beginPath().arc(p.x, p.y, REVIVE_RADIUS, (i / 18) * Math.PI * 2, ((i + 0.55) / 18) * Math.PI * 2).strokePath();
+        // Helping is green: stand inside the segmented ring to revive.
+        this.circles.add(reviveCircle(p));
         plus(this.over, p.x, p.y - 100, 40, HEAL, 1);
-        if (p.rv > 0) this.over.lineStyle(14, HEAL, 1).beginPath().arc(p.x, p.y, REVIVE_RADIUS, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.rv).strokePath();
         this.overlay.text(p.x, p.y, 1.1, p.rv > 0 ? 'Reviving' : `Down ${Math.ceil(p.lt)}`);
       } else {
         // Your own manual aim is where the mouse is now, not where the server last had it.

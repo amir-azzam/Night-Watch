@@ -22,6 +22,8 @@ export class MapLayer {
     if (id === this.id || id === this.wanted) return;
     this.wanted = id;
     const map = MAPS[id];
+    // The maps built from the design data have no 2D images, so they are drawn as plain blocks.
+    if (map.props.some((p) => p.h !== undefined)) return this.sketch(map);
     const images = new Set([...map.ground.map((g) => g.texture), ...map.decals.map((d) => d.image), ...map.props.map((p) => p.image)]);
     const missing = [...images].filter((image) => !this.scene.textures.exists(key(id, image)));
     if (!missing.length) return this.build(map);
@@ -52,6 +54,18 @@ export class MapLayer {
     const edge = this.scene.add.graphics().setDepth(2.5);
     edge.lineStyle(14, 0x2a1614).strokeRect(0, 0, MAP_SIZE, MAP_SIZE);
     this.objects.push(edge);
+  }
+
+  private sketch(map: MapDef) {
+    for (const o of this.objects) o.destroy();
+    this.tall = [];
+    this.id = map.id;
+    const g = this.scene.add.graphics().setDepth(1);
+    this.objects = [g];
+    g.fillStyle(0x2c3033).fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+    g.fillStyle(0x6b6f73).lineStyle(6, 0x15171a);
+    for (const { x0, y0, x1, y1 } of map.solids) g.fillRect(x0, y0, x1 - x0, y1 - y0).strokeRect(x0, y0, x1 - x0, y1 - y0);
+    g.lineStyle(14, 0x2a1614).strokeRect(0, 0, MAP_SIZE, MAP_SIZE);
   }
 
   private prop(id: MapId, p: Prop) {

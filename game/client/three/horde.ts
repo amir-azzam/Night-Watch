@@ -1,164 +1,217 @@
-// Every zombie, in a handful of draw calls. The zombie model's clips are baked once into a
-// texture of vertex positions, and each instance only says which two frames to blend. Each kind
-// is a different size and colour, with its own extra parts.
+// Every zombie, in a handful of draw calls. The skeleton's clips are baked once into a texture of
+// bone matrices, shared by every body, and each instance only says which two frames to blend.
+// The bodies themselves are built in code (zombieBody.ts).
 import * as THREE from 'three';
-import { BURST, ENEMIES, SLAM, SPIT } from '../../shared/data/enemies';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { BURST, ENEMIES, RUSH, SLAM, SPIT } from '../../shared/data/enemies';
 import { EF, type TelegraphSnap } from '../../shared/protocol';
 import { ENEMY_TYPES, type EnemyTypeId } from '../../shared/types';
 import { easeAngle } from '../anim/direction';
 import type { Lerped } from '../interp';
 import type { Sfx } from '../audio/cues';
 import { loadModel } from './models';
-import { ball, box, cylinder, merge, rod } from './shapes';
 import { S } from './stage';
+import { BONES, zombieBody, type Bone, type Joints, type Variant } from './zombieBody';
 
-export type ZombieClip = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | 'die';
+export type ZombieClip = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | 'windup' | 'die' | 'rise';
 
 const FPS = 18;
 const CAP = 420;
-const CORPSE_CAP = 80;
-const HEIGHT = 1.62; // world units of the baked model
-const SOURCE: Record<ZombieClip, string> = { idle: 'Idle', walk: 'Walk', run: 'Run_Arms', attack: 'Punch', hit: 'HitReact', die: 'Death' };
-const LOOPS: Record<ZombieClip, boolean> = { idle: true, walk: true, run: true, attack: true, hit: false, die: false };
+const CORPSE_CAP = 40;
+/** Height of the bodies as built, before a kind scales them. */
+const BUILT = 1.8;
+/** The skeleton and its clips come from the smallest of the hero models. */
+const SKELETON = 'worker';
+/** `rise` is the death clip played backwards, so it is not baked again. */
+type Baked = Exclude<ZombieClip, 'rise'>;
+const SOURCE: Record<Baked, string> = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch_Right', hit: 'HitRecieve', windup: 'Idle', die: 'Death' };
+const LOOPS: Record<ZombieClip, boolean> = { idle: true, walk: true, run: true, attack: true, hit: false, windup: false, die: false, rise: false };
+const WINDUP_SECONDS = 0.45;
+const RISE_SECONDS = 0.7;
 
 type Walker = Exclude<EnemyTypeId, 'nest' | 'pod' | 'hive_mother'>;
 
+/** A bone turned about a world axis, after it is eased `hold` of the way back to standing. */
+type Bend = [bone: Bone, x: number, z?: number, hold?: number];
+
 interface Kind {
-  /** Width, height and depth next to the baked model. */
-  scale: [number, number, number];
-  /** Clothes and skin. A kind with more than one mixes them through the crowd. */
-  tints: number[];
+  /** Height in world units, and how much wider than built. */
+  height: number;
+  width: number;
+  bodies: Variant[];
   walk: ZombieClip;
+  /** How it carries itself, and how it stands while a warning of its own fills. */
+  stance: Bend[];
+  windup: Bend[];
 }
 
-// Sizes and tints follow the v4 design: a brute is twice a shambler each way.
 const KINDS: Record<Walker, Kind> = {
-  shambler: { scale: [0.82, 1, 0.82], tints: [0x7f8c7a, 0x8a8478, 0x6f7f86], walk: 'walk' },
-  runner: { scale: [0.7, 0.975, 0.75], tints: [0x97907f], walk: 'run' },
-  spitter: { scale: [0.82, 1.07, 0.85], tints: [0x86906b], walk: 'walk' },
-  bloater: { scale: [1.5, 1.05, 1.5], tints: [0x8e8a72], walk: 'walk' },
-  brute: { scale: [1.64, 1.95, 1.64], tints: [0x7a7468], walk: 'walk' },
+  // Upright and uneven: head on one side, one arm reaching further than the other.
+  shambler: {
+    height: 1.62, width: 1.1, bodies: ['gown', 'vest', 'coat'], walk: 'walk',
+    stance: [['Abdomen', 0.2], ['Head', 0.12, 0.32], ['UpperArmL', -1.1, 0.05, 0.8], ['UpperArmR', -0.5, -0.1, 0.7], ['LowerArmL', -0.25, 0, 0.6]],
+    windup: [['Abdomen', -0.1], ['UpperArmL', -1.6, 0.2, 1], ['UpperArmR', -1.6, -0.2, 1]],
+  },
+  // Thin and leaning far forward, and it crouches before it sprints.
+  runner: {
+    height: 1.58, width: 0.95, bodies: ['jogger', 'barefoot'], walk: 'run',
+    stance: [['Abdomen', 0.45], ['Head', -0.3], ['UpperArmL', -0.3, 0.15], ['UpperArmR', -0.3, -0.15]],
+    windup: [['Abdomen', 0.85], ['Head', -0.6], ['UpperArmL', 0.9, 0.35, 0.9], ['UpperArmR', 0.9, -0.35, 0.9]],
+  },
+  // Head back before it spits.
+  spitter: {
+    height: 1.74, width: 1.05, bodies: ['office'], walk: 'walk',
+    stance: [['Abdomen', 0.08], ['Head', -0.15], ['UpperArmL', -0.25, 0.1], ['UpperArmR', -0.25, -0.1]],
+    windup: [['Torso', -0.3], ['Neck', -0.45], ['Head', -0.5], ['UpperArmL', 0.5, 0.5, 0.8], ['UpperArmR', 0.5, -0.5, 0.8]],
+  },
+  bloater: {
+    height: 1.7, width: 1.15, bodies: ['overalls'], walk: 'walk',
+    stance: [['Abdomen', -0.14], ['UpperArmL', -0.2, 0.75, 0.8], ['UpperArmR', -0.2, -0.75, 0.8]],
+    windup: [['Abdomen', -0.25], ['Head', -0.4], ['UpperArmL', -0.2, 1.4, 1], ['UpperArmR', -0.2, -1.4, 1]],
+  },
+  // Both big arms go up for as long as the slam takes to warn.
+  brute: {
+    height: 3.16, width: 1.05, bodies: ['joined'], walk: 'walk',
+    stance: [['Abdomen', 0.24], ['Head', 0.1, -0.2], ['UpperArmL', -0.3, 0.4, 0.5], ['UpperArmR', -0.3, -0.4, 0.5]],
+    windup: [['Abdomen', -0.3], ['UpperArmL', -2.7, 0.35, 1], ['UpperArmR', -2.7, -0.35, 1], ['LowerArmL', -0.4, 0, 1], ['LowerArmR', -0.4, 0, 1]],
+  },
 };
-/** The gel is the same two colours on every one. Never green: green is healing. */
-const GEL = 0xc9736b;
-const GEL_GLOW = 0xff5a4a;
-const WHITE = new THREE.Color(0xffffff), FUSE = new THREE.Color(0xffb020), STUN = new THREE.Color(0xfff0a0), ICE = new THREE.Color(0x6ac8ff);
 const WALKERS = Object.keys(KINDS) as Walker[];
+/** Cloth is multiplied by one of these, so neighbours in the same outfit differ. */
+const TINTS = [[1, 1, 1], [0.86, 0.94, 0.82], [0.82, 0.88, 1.05], [1.12, 0.96, 0.84], [0.7, 0.7, 0.72]] as const;
 
-interface Baked {
-  geometry: THREE.BufferGeometry;
-  positions: THREE.DataTexture;
-  map: THREE.Texture | null;
-  clips: Record<ZombieClip, { from: number; frames: number; seconds: number }>;
+interface Poses {
+  texture: THREE.DataTexture;
+  joints: Joints;
+  clips: Record<Walker, Record<Baked, { from: number; frames: number; seconds: number }>>;
 }
 
-/** Plays every clip once and writes each vertex of each frame into a float texture row. */
-async function bake(): Promise<Baked> {
-  const template = await loadModel('zombie');
-  const scene = template.scene;
-  const meshes: THREE.SkinnedMesh[] = [];
-  scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) meshes.push(o); });
-  scene.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(scene, true);
-  const scale = HEIGHT / (bounds.max.y - bounds.min.y);
-  const vertices = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+/** Plays every clip once for every kind's stance and writes each bone's matrix into a row. */
+async function bake(): Promise<Poses> {
+  const template = await loadModel(SKELETON);
+  const scene = cloneSkeleton(template.scene) as THREE.Group;
+  const bones = BONES.map((name) => scene.getObjectByName(name)!);
+  const mixer = new THREE.AnimationMixer(scene);
+  const clipNamed = (name: string) => template.clips.get(name)!;
 
-  const clips = {} as Baked['clips'];
-  let frames = 0;
-  for (const name of Object.keys(SOURCE) as ZombieClip[]) {
-    const seconds = template.clips.get(SOURCE[name])!.duration;
-    const count = Math.max(2, Math.round(seconds * FPS));
-    clips[name] = { from: frames, frames: count, seconds };
-    frames += count;
+  // The bodies are built on the first frame of standing still.
+  const stand = mixer.clipAction(clipNamed('Idle'));
+  stand.play();
+  mixer.setTime(0);
+  scene.updateMatrixWorld(true);
+  const joints = Object.fromEntries(BONES.map((name, i) => [name, bones[i].getWorldPosition(new THREE.Vector3())])) as Joints;
+  const built = bones.map((bone) => bone.matrixWorld.clone().invert());
+  const standing = bones.map((bone) => bone.quaternion.clone());
+
+  const clips = {} as Poses['clips'];
+  let rows = 0;
+  for (const type of WALKERS) {
+    clips[type] = {} as Poses['clips'][Walker];
+    for (const name of Object.keys(SOURCE) as Baked[]) {
+      const seconds = name === 'windup' ? WINDUP_SECONDS : clipNamed(SOURCE[name]).duration;
+      const frames = Math.max(2, Math.round(seconds * FPS));
+      clips[type][name] = { from: rows, frames, seconds };
+      rows += frames;
+    }
   }
 
-  const data = new Float32Array(vertices * frames * 4);
-  const mixer = new THREE.AnimationMixer(scene);
-  const v = new THREE.Vector3();
-  for (const name of Object.keys(SOURCE) as ZombieClip[]) {
-    const { from, frames: count, seconds } = clips[name];
-    mixer.stopAllAction();
-    const action = mixer.clipAction(template.clips.get(SOURCE[name])!);
-    action.play();
-    for (let f = 0; f < count; f++) {
-      mixer.setTime((f / (LOOPS[name] ? count : count - 1)) * seconds * 0.999);
-      scene.updateMatrixWorld(true);
-      let at = (from + f) * vertices * 4;
-      for (const mesh of meshes) {
-        mesh.skeleton.update();
-        const count2 = mesh.geometry.attributes.position.count;
-        for (let i = 0; i < count2; i++) {
-          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).multiplyScalar(scale);
-          data[at] = v.x;
-          data[at + 1] = v.y - bounds.min.y * scale;
-          data[at + 2] = v.z;
-          data[at + 3] = 1;
-          at += 4;
-        }
+  const width = BONES.length * 3;
+  const data = new Float32Array(width * rows * 4);
+  const turn = new THREE.Quaternion(), world = new THREE.Quaternion(), back = new THREE.Quaternion();
+  const axisX = new THREE.Vector3(1, 0, 0), axisZ = new THREE.Vector3(0, 0, 1);
+  const matrix = new THREE.Matrix4();
+  const bend = (list: Bend[], amount: number) => {
+    for (const [name, x, z = 0, hold = 0] of list) {
+      const at = BONES.indexOf(name);
+      const bone = bones[at];
+      bone.quaternion.slerp(standing[at], hold * amount);
+      bone.parent!.getWorldQuaternion(world);
+      turn.setFromAxisAngle(axisZ, z * amount).multiply(back.setFromAxisAngle(axisX, x * amount));
+      bone.quaternion.premultiply(world).premultiply(turn).premultiply(world.invert());
+    }
+  };
+  for (const type of WALKERS) {
+    for (const name of Object.keys(SOURCE) as Baked[]) {
+      const { from, frames, seconds } = clips[type][name];
+      const source = clipNamed(SOURCE[name]);
+      mixer.stopAllAction();
+      mixer.uncacheRoot(scene);
+      const action = mixer.clipAction(source);
+      action.play();
+      for (let f = 0; f < frames; f++) {
+        const k = f / (LOOPS[name] ? frames : frames - 1);
+        mixer.setTime(name === 'windup' ? 0 : k * seconds * 0.999);
+        // The mixer only writes what changed since last time, so the bends are undone after.
+        const posed = bones.map((bone) => bone.quaternion.clone());
+        const { stance, windup } = KINDS[type];
+        if (name === 'windup') bend(windup, k * (2 - k));
+        else if (name === 'walk' || name === 'idle' || name === 'run') bend(stance, 1);
+        // Swinging, flinching and falling keep the arms the clip gave them, and a little of the stoop.
+        else bend(stance.filter(([bone]) => !/Arm/.test(bone)), name === 'die' ? 1 - k : 1);
+        scene.updateMatrixWorld(true);
+        bones.forEach((bone, i) => {
+          const e = matrix.multiplyMatrices(bone.matrixWorld, built[i]).elements;
+          data.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]], ((from + f) * width + i * 3) * 4);
+        });
+        bones.forEach((bone, i) => bone.quaternion.copy(posed[i]));
       }
     }
   }
   mixer.stopAllAction();
   mixer.uncacheRoot(scene);
-
-  // One geometry for all the meshes, in the order their positions were written.
-  const uv = new Float32Array(vertices * 2);
-  const index: number[] = [];
-  let base = 0;
-  for (const mesh of meshes) {
-    const g = mesh.geometry;
-    const count = g.attributes.position.count;
-    for (let i = 0; i < count; i++) {
-      uv[(base + i) * 2] = g.attributes.uv?.getX(i) ?? 0;
-      uv[(base + i) * 2 + 1] = g.attributes.uv?.getY(i) ?? 0;
-    }
-    for (let i = 0; i < g.index!.count; i++) index.push(base + g.index!.getX(i));
-    base += count;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  const positions = new THREE.DataTexture(data, vertices, frames, THREE.RGBAFormat, THREE.FloatType);
-  positions.needsUpdate = true;
-  const map = (meshes[meshes.length - 1].material as THREE.MeshStandardMaterial).map;
-  return { geometry, positions, map, clips };
+  const texture = new THREE.DataTexture(data, width, rows, THREE.RGBAFormat, THREE.FloatType);
+  texture.needsUpdate = true;
+  return { texture, joints, clips };
 }
 
-/** Swaps the vertex position for the blend of two baked frames. */
-function animated(material: THREE.Material, positions: THREE.DataTexture) {
+/**
+ * Skins each vertex by its one bone from the baked rows, colours it, and thins out any body that
+ * stands between the camera and your hero.
+ */
+function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Texture | null }; focus: { value: THREE.Vector3 } }) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.bakedPositions = { value: positions };
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2D bakedPositions;\nattribute vec3 frames;')
-      .replace('#include <begin_vertex>', `vec3 transformed = mix(
-        texelFetch(bakedPositions, ivec2(gl_VertexID, int(frames.x)), 0).xyz,
-        texelFetch(bakedPositions, ivec2(gl_VertexID, int(frames.y)), 0).xyz,
-        frames.z);`);
-    // The pack's skin is a cartoon green. Keep only its light and shade, so each kind's tint decides.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb = vec3(min(1.3, 0.22 + dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 1.7));`);
+      .replace('#include <common>', `#include <common>
+        uniform highp sampler2D bones;
+        uniform vec3 focus;
+        attribute vec3 zcolor;
+        attribute vec3 rig;    // bone, takes the tint, glows
+        attribute vec3 frames; // from, to, blend
+        attribute vec3 tint;
+        attribute vec4 flash;
+        varying vec3 vZed;
+        varying float vGlow;
+        varying float vThin;
+        mat3x4 boneAt(float row) {
+          int x = int(rig.x) * 3, y = int(row);
+          return mat3x4(texelFetch(bones, ivec2(x, y), 0), texelFetch(bones, ivec2(x + 1, y), 0), texelFetch(bones, ivec2(x + 2, y), 0));
+        }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        mat3x4 a = boneAt(frames.x), b = boneAt(frames.y);
+        mat3x4 pose = a * (1.0 - frames.z) + b * frames.z;
+        objectNormal = vec4(objectNormal, 0.0) * pose;`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vec4(position, 1.0) * pose;
+        vZed = mix(zcolor * mix(vec3(1.0), tint, rig.y), flash.rgb, flash.a);
+        vGlow = rig.z;
+        // How far this vertex is on screen from your hero's middle, in world units at the
+        // hero's depth, and how much nearer the camera it is than your hero.
+        vec4 hero = projectionMatrix * viewMatrix * vec4(focus.x, 0.95, focus.z, 1.0);
+        vec4 here = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vec2 off = (here.xy / here.w - hero.xy / hero.w) * hero.w / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+        vThin = (1.0 - smoothstep(0.75, 1.15, length(off / vec2(1.0, 1.45)))) * smoothstep(0.0, 0.3, hero.w - here.w);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vZed;\nvarying float vGlow;\nvarying float vThin;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vThin * 0.86) discard;`)
+      .replace('#include <map_fragment>', 'diffuseColor.rgb = vZed;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vZed * vGlow * 0.85;')
+      // A thin cold edge, so a body does not melt into the dark ground or into the next one.
+      .replace('#include <opaque_fragment>', `outgoingLight += vec3(0.055, 0.065, 0.075) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0);
+        #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'baked';
+  material.customProgramCacheKey = () => 'zombie';
 }
-
-/** Extra parts, in the model's own space: standing on the origin, HEIGHT tall, facing +z. */
-const EXTRAS: Record<Walker, () => THREE.BufferGeometry> = {
-  // One shoulder wound.
-  shambler: () => merge([ball(GEL, 0.13, 0.22, 1.02, 0.06, 0), ball(GEL_GLOW, 0.06, 0.26, 1.06, 0.13, 0)]),
-  // Lit hips, the legs that sprint.
-  runner: () => merge([ball(GEL_GLOW, 0.1, -0.13, 0.62, 0.05, 0), ball(GEL_GLOW, 0.1, 0.13, 0.62, 0.05, 0), ball(GEL, 0.14, 0, 0.66, 0.02, 0)]),
-  // A pale lump under the chin.
-  spitter: () => merge([ball(0xd7e36a, 0.19, 0, 0.98, 0.3, 1), ball(GEL, 0.13, 0, 0.72, 0.22, 1)]),
-  // A stretched belly you can see is full.
-  bloater: () => merge([ball(GEL, 0.34, 0, 0.8, 0.08, 1), ball(GEL_GLOW, 0.14, 0.16, 0.92, 0.3, 1), ball(GEL_GLOW, 0.09, -0.2, 0.74, 0.3, 1)]),
-  // Two bodies joined: a second pair of arms, a third head on the back, hospital badges.
-  brute: () => merge([
-    ball(0x7a7468, 0.19, -0.1, 1.38, -0.2, 1), rod(0x6e685e, [-0.24, 0.9, -0.05], [-0.56, 0.45, 0.24], 0.085), rod(0x6e685e, [0.24, 0.86, -0.05], [0.58, 0.38, 0.2], 0.085),
-    rod(GEL_GLOW, [-0.16, 1.1, 0.17], [0.14, 0.62, 0.2], 0.03), ball(GEL, 0.13, 0.22, 1.14, -0.12, 0),
-    ...[[-0.16, 0.92], [0.02, 0.8], [0.14, 0.98], [-0.06, 1.04], [0.18, 0.76]].flatMap(([x, y]) => [box(0xf2f4f6, 0.09, 0.12, 0.02, x, y, 0.24), box(0x3f7dff, 0.09, 0.03, 0.025, x, y + 0.09, 0.24)]),
-  ]),
-};
 
 interface Zombie {
   id: number;
@@ -179,24 +232,34 @@ interface Zombie {
   attackT: number;
   swell: number; // seconds since it started to burst
   seed: number;
+  windup: number; // the telegraph it is winding up for, 0 if none
+  riseT: number;
 }
 
 export interface EnemyDamage { x: number; y: number; type: EnemyTypeId; lost: number }
 
+interface Body {
+  type: Walker;
+  mesh: THREE.InstancedMesh;
+  frames: THREE.InstancedBufferAttribute;
+  tint: THREE.InstancedBufferAttribute;
+  flash: THREE.InstancedBufferAttribute;
+  count: number;
+}
+
 export class Horde {
-  private baked: Baked | null = null;
-  private body: THREE.InstancedMesh | null = null;
-  private frames!: THREE.InstancedBufferAttribute;
-  private extras = new Map<Walker, THREE.InstancedMesh>();
+  private poses: Poses | null = null;
+  private bodies = new Map<Variant, Body>();
+  private uniforms = { bones: { value: null as THREE.Texture | null }, focus: { value: new THREE.Vector3(1e6, 0, 1e6) } };
   private shadows: THREE.InstancedMesh;
   private zombies = new Map<number, Zombie>();
   private corpses: (Zombie & { age: number })[] = [];
   private seenTelegraphs = new Set<number>();
+  private liveTelegraphs = new Set<number>();
   private matrix = new THREE.Matrix4();
   private quat = new THREE.Quaternion();
   private pos = new THREE.Vector3();
   private size = new THREE.Vector3();
-  private color = new THREE.Color();
   private up = new THREE.Vector3(0, 1, 0);
   /** Hits taken this frame, for the damage numbers. */
   damage: EnemyDamage[] = [];
@@ -207,41 +270,45 @@ export class Horde {
   constructor(private scene: THREE.Scene, private sound: (name: Sfx) => void) {
     // A soft disc under each one stands in for a cast shadow, which would double the triangles.
     this.shadows = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
+      new THREE.CircleGeometry(0.34, 10).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }),
       CAP + CORPSE_CAP,
     );
     this.shadows.frustumCulled = false;
     this.shadows.count = 0;
     scene.add(this.shadows);
-    void bake().then((baked) => this.build(baked));
+    void bake().then((poses) => this.build(poses));
   }
 
   get ready() {
-    return !!this.body;
+    return !!this.poses;
   }
 
-  private build(baked: Baked) {
-    this.baked = baked;
-    this.frames = new THREE.InstancedBufferAttribute(new Float32Array((CAP + CORPSE_CAP) * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    baked.geometry.setAttribute('frames', this.frames);
-    const material = new THREE.MeshLambertMaterial({ map: baked.map, flatShading: true });
-    animated(material, baked.positions);
-    const body = new THREE.InstancedMesh(baked.geometry, material, CAP + CORPSE_CAP);
-    body.frustumCulled = false;
-    body.receiveShadow = true;
-    body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    body.setColorAt(0, this.color);
-    body.count = 0;
-    this.body = body;
-    this.scene.add(body);
+  private build(poses: Poses) {
+    this.poses = poses;
+    this.uniforms.bones.value = poses.texture;
+    const material = new THREE.MeshLambertMaterial({ flatShading: true });
+    animated(material, this.uniforms);
     for (const type of WALKERS) {
-      const make = EXTRAS[type];
-      const extra = new THREE.InstancedMesh(make(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x1a0604 }), type === 'shambler' || type === 'runner' ? CAP : 140);
-      extra.frustumCulled = false;
-      extra.count = 0;
-      this.extras.set(type, extra);
-      this.scene.add(extra);
+      for (const variant of KINDS[type].bodies) {
+        const geometry = zombieBody(variant, poses.joints);
+        geometry.setAttribute('zcolor', geometry.attributes.color);
+        geometry.deleteAttribute('color');
+        const cap = type === 'brute' ? 60 : type === 'bloater' || type === 'spitter' ? 120 : CAP;
+        const attribute = (name: string, size: number) => {
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size).setUsage(THREE.DynamicDrawUsage);
+          geometry.setAttribute(name, a);
+          return a;
+        };
+        const frames = attribute('frames', 3), tint = attribute('tint', 3), flash = attribute('flash', 4);
+        const mesh = new THREE.InstancedMesh(geometry, material, cap);
+        mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.count = 0;
+        this.scene.add(mesh);
+        this.bodies.set(variant, { type, mesh, frames, tint, flash, count: 0 });
+      }
     }
   }
 
@@ -251,14 +318,16 @@ export class Horde {
 
   /** Head height in world units, for the health bar. */
   heightOf(type: EnemyTypeId) {
-    return HEIGHT * (KINDS[type as Walker]?.scale[1] ?? 1);
+    return KINDS[type as Walker]?.height ?? 1.62;
   }
 
-  private add(e: Lerped, type: Walker): Zombie {
+  /** `rises` says it appeared well inside the view, so something summoned it out of the ground. */
+  private add(e: Lerped, type: Walker, rises: boolean): Zombie {
     const seed = (e.id * 0.618) % 1;
     const z: Zombie = {
       id: e.id, type, x: e.x, y: e.y, facing: seed * 6.28, speed: 0, moving: false, hp: e.extra, flags: e.flags,
-      phase: seed * 2, clip: 'idle', clipT: 0, from: 'idle', fromT: 0, blend: 1, hitT: 1e9, attackT: 1e9, swell: 0, seed,
+      phase: seed * 2, clip: rises ? 'rise' : 'idle', clipT: 0, from: rises ? 'rise' : 'idle', fromT: 0, blend: 1,
+      hitT: 1e9, attackT: 1e9, swell: 0, seed, windup: 0, riseT: rises ? 0 : 1e9,
     };
     this.zombies.set(e.id, z);
     return z;
@@ -266,6 +335,9 @@ export class Horde {
 
   /** `heroes` are who they face, `focus` the hero the camera follows, all in sim units. */
   update(list: Lerped[], heroes: { x: number; y: number; ls: number }[], telegraphs: TelegraphSnap[], focus: { x: number; y: number } | undefined, dt: number) {
+    if (focus) this.uniforms.focus.value.set(focus.x * S, 0, focus.y * S);
+    // The first snapshot of a run or of a new place is not a summoning.
+    const settled = this.zombies.size > 0;
     this.damage.length = 0;
     this.deaths.length = 0;
     const present = new Set<number>();
@@ -273,7 +345,8 @@ export class Horde {
       const type = ENEMY_TYPES[e.kind];
       if (type === 'nest' || type === 'pod' || type === 'hive_mother') continue;
       present.add(e.id);
-      this.step(this.zombies.get(e.id) ?? this.add(e, type), e, heroes, dt);
+      const rises = settled && !!focus && Math.abs(e.x - focus.x) < 750 && Math.abs(e.y - focus.y) < 420;
+      this.step(this.zombies.get(e.id) ?? this.add(e, type, rises), e, heroes, dt);
     }
     this.watch(telegraphs);
     for (const [id, z] of this.zombies) {
@@ -294,24 +367,33 @@ export class Horde {
     this.corpses.push({ ...z, age: 0 });
   }
 
-  /** A new hostile circle tells which zombie is attacking, so it can swing. */
+  /** A new hostile warning tells which zombie is attacking, so it can wind up until it lands. */
   private watch(telegraphs: TelegraphSnap[]) {
-    const live = new Set<number>();
+    const live = this.liveTelegraphs;
+    live.clear();
     for (const t of telegraphs) {
       live.add(t.id);
-      if (this.seenTelegraphs.has(t.id) || t.o !== 0 || t.len !== 0) continue;
+      if (this.seenTelegraphs.has(t.id) || t.o !== 0 || t.arc > 0 || t.gap >= 0) continue;
       this.seenTelegraphs.add(t.id);
-      const type: Walker | null = t.r === SPIT.radius ? 'spitter' : t.r === SLAM.radius ? 'brute' : null;
+      const type: Walker | null = t.len > 0 ? (t.r <= ENEMIES.runner.radius ? 'runner' : null)
+        : t.r === SPIT.radius ? 'spitter' : t.r === SLAM.radius ? 'brute' : t.r === BURST.radius ? 'bloater' : null;
       if (!type) continue;
-      let best: Zombie | null = null, bestD = 700 ** 2;
+      // A spit lands away from the spitter. The others warn from where the zombie stands.
+      const reach = type === 'spitter' ? SPIT.range + 120 : type === 'runner' ? RUSH.within : SLAM.range + 100;
+      let best: Zombie | null = null, bestD = reach ** 2;
       for (const z of this.zombies.values()) {
-        if (z.type !== type || z.attackT < 0.9) continue;
+        if (z.type !== type || z.windup) continue;
         const d = (z.x - t.x) ** 2 + (z.y - t.y) ** 2;
         if (d < bestD) { bestD = d; best = z; }
       }
       if (!best) continue;
-      best.attackT = 0;
+      best.windup = t.id;
       this.counts.attacks++;
+    }
+    for (const z of this.zombies.values()) {
+      if (!z.windup || live.has(z.windup)) continue;
+      z.windup = 0;
+      z.attackT = 0;
     }
     for (const id of this.seenTelegraphs) if (!live.has(id)) this.seenTelegraphs.delete(id);
   }
@@ -328,6 +410,7 @@ export class Horde {
   private step(z: Zombie, e: Lerped, heroes: { x: number; y: number; ls: number }[], dt: number) {
     z.hitT += dt;
     z.attackT += dt;
+    z.riseT += dt;
     if (e.extra < z.hp || (e.flags & EF.hit && !(z.flags & EF.hit))) {
       z.hitT = 0;
       this.counts.hits++;
@@ -355,8 +438,10 @@ export class Horde {
     z.swell = e.flags & EF.swell ? z.swell + dt : 0;
 
     const stunned = !!(e.flags & EF.stun);
-    const clip: ZombieClip = stunned ? 'idle'
-      : z.attackT < 0.9 || biting ? 'attack'
+    const clip: ZombieClip = z.riseT < RISE_SECONDS ? 'rise'
+      : stunned ? 'idle'
+      : z.windup ? 'windup'
+      : z.attackT < 0.5 || biting ? 'attack'
       : z.hitT < 0.16 && !z.moving ? 'hit'
       : z.moving ? KINDS[z.type].walk : 'idle';
     this.blendTo(z, clip);
@@ -364,7 +449,7 @@ export class Horde {
 
   private advance(z: Zombie, dt: number) {
     const moving = z.clip === 'walk' || z.clip === 'run';
-    const size = KINDS[z.type].scale[1];
+    const size = KINDS[z.type].height / 1.62;
     // Legs keep pace with the ground covered. A big body steps more slowly.
     const rate = moving ? Math.max(0.5, Math.min(2, z.speed / Math.max(1, ENEMIES[z.type].speed))) / Math.sqrt(size) : z.flags & EF.stun ? 0.25 : 1;
     z.clipT += dt * rate;
@@ -373,44 +458,48 @@ export class Horde {
     z.blend = Math.min(1, z.blend + dt / 0.14);
   }
 
-  private frame(clip: ZombieClip, t: number) {
-    const c = this.baked!.clips[clip];
+  private frame(type: Walker, clip: ZombieClip, t: number) {
+    const clips = this.poses!.clips[type];
+    if (clip === 'rise') {
+      const c = clips.die;
+      return c.from + Math.round((c.frames - 1) * (1 - Math.min(1, t / RISE_SECONDS)));
+    }
+    const c = clips[clip];
     const k = t / c.seconds;
     return c.from + Math.min(c.frames - 1, Math.floor((LOOPS[clip] ? k % 1 : Math.min(1, k)) * c.frames));
   }
 
   private draw(dt: number) {
-    const body = this.body;
-    if (!body) return;
+    if (!this.poses) return;
     let n = 0;
-    const extraCounts = new Map<Walker, number>();
+    for (const body of this.bodies.values()) body.count = 0;
     const put = (z: Zombie, sink: number) => {
       if (n >= CAP + CORPSE_CAP) return;
       const kind = KINDS[z.type];
+      const body = this.bodies.get(kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length])!;
+      const i = body.count;
+      if (i >= body.mesh.instanceMatrix.count) return;
+      body.count++;
       const swell = z.swell ? 1 + Math.min(0.45, z.swell / BURST.swell / 2) + 0.06 * Math.sin(z.swell * 40) : 1;
-      const [sx, sy, sz] = kind.scale;
+      // No two are quite the same height.
+      const scale = (kind.height / BUILT) * (0.95 + ((z.seed * 37) % 1) * 0.1);
+      const wide = scale * kind.width;
       this.quat.setFromAxisAngle(this.up, Math.atan2(Math.cos(z.facing), Math.sin(z.facing)));
-      this.pos.set(z.x * S, -sink, z.y * S);
-      this.size.set(sx * swell, sy * (1 + (swell - 1) * 0.3), sz * swell);
+      const tremble = z.flags & EF.stun ? Math.sin(z.phase * 90 + z.seed * 20) * 0.02 : 0;
+      this.pos.set(z.x * S + tremble, -sink, z.y * S);
+      this.size.set(wide * swell, scale * (1 + (swell - 1) * 0.3), wide * swell);
       this.matrix.compose(this.pos, this.quat, this.size);
-      body.setMatrixAt(n, this.matrix);
-      this.color.setHex(kind.tints[Math.floor(z.seed * kind.tints.length)]);
+      body.mesh.setMatrixAt(i, this.matrix);
+      const tint = TINTS[Math.floor(z.seed * 131) % TINTS.length];
+      body.tint.setXYZ(i, tint[0], tint[1], tint[2]);
       // Zombies are under fire most of the time, so the flash is faint.
-      if (z.hitT < 0.06) this.color.lerp(WHITE, 0.3);
-      else if (z.swell) this.color.lerp(FUSE, 0.6);
-      else if (z.flags & EF.stun) this.color.lerp(STUN, 0.6);
-      else if (z.flags & EF.slow) this.color.lerp(ICE, 0.4);
-      // Lifted a touch, so a crowd stands out from the dark ground.
-      this.color.multiplyScalar(1.15);
-      body.setColorAt(n, this.color);
-      this.frames.setXYZ(n, this.frame(z.from, z.fromT), this.frame(z.clip, z.clipT), z.blend);
-      const extra = this.extras.get(z.type);
-      const at = extraCounts.get(z.type) ?? 0;
-      if (extra && at < extra.instanceMatrix.count) {
-        extra.setMatrixAt(at, this.matrix);
-        extraCounts.set(z.type, at + 1);
-      }
-      this.matrix.makeScale(sx, 1, sz).setPosition(z.x * S, 0.03, z.y * S);
+      if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 1, 1, 0.22);
+      else if (z.swell) body.flash.setXYZW(i, 1, 0.42, 0.02, 0.6);
+      else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.45, 0.7, 0.22);
+      else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.2, 0.4, 0.7, 0.15);
+      else body.flash.setXYZW(i, 0, 0, 0, 0);
+      body.frames.setXYZ(i, this.frame(z.type, z.from, z.fromT), this.frame(z.type, z.clip, z.clipT), z.blend);
+      this.matrix.makeScale(wide, 1, wide).setPosition(z.x * S, 0.03, z.y * S);
       this.shadows.setMatrixAt(n, this.matrix);
       n++;
     };
@@ -425,27 +514,25 @@ export class Horde {
       c.blend = Math.min(1, c.blend + dt / 0.1);
       c.hitT += dt;
       if (c.age > 2.4) return false;
-      put(c, Math.max(0, c.age - 1.4) * 0.35 * KINDS[c.type].scale[1]);
+      put(c, Math.max(0, c.age - 1.5) * 0.4 * KINDS[c.type].height);
       return true;
     });
-    body.count = n;
-    body.instanceMatrix.needsUpdate = true;
-    body.instanceColor!.needsUpdate = true;
-    this.frames.needsUpdate = true;
+    for (const body of this.bodies.values()) {
+      body.mesh.count = body.count;
+      body.mesh.visible = body.count > 0;
+      if (!body.count) continue;
+      body.mesh.instanceMatrix.needsUpdate = true;
+      body.frames.needsUpdate = body.tint.needsUpdate = body.flash.needsUpdate = true;
+    }
     this.shadows.count = n;
     this.shadows.instanceMatrix.needsUpdate = true;
-    for (const [type, extra] of this.extras) {
-      extra.count = extraCounts.get(type) ?? 0;
-      extra.instanceMatrix.needsUpdate = true;
-    }
   }
 
   clear() {
     this.zombies.clear();
     this.corpses = [];
     this.seenTelegraphs.clear();
-    if (this.body) this.body.count = 0;
+    for (const body of this.bodies.values()) body.mesh.count = 0;
     this.shadows.count = 0;
-    for (const extra of this.extras.values()) extra.count = 0;
   }
 }

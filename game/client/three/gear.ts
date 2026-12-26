@@ -3,7 +3,7 @@
 // on the sheets in characters/maps/heroes.
 import * as THREE from 'three';
 import type { HeroId } from '../../shared/types';
-import { ball, box, cone, cylinder, glowing, merge, painted, rod, tint } from './shapes';
+import { ball, box, cone, cylinder, rod, tint } from './shapes';
 
 /**
  * Hangs pieces on a bone. Pieces are authored in the hero's own space, in world units: +z is
@@ -11,7 +11,7 @@ import { ball, box, cone, cylinder, glowing, merge, painted, rod, tint } from '.
  */
 export interface Fitting {
   at(bone: Bone): THREE.Vector3;
-  put(bone: Bone, solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[], see?: THREE.Material): void;
+  put(bone: Bone, solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[]): void;
 }
 
 export type Bone = 'Head' | 'Neck' | 'Chest' | 'Hips' | 'WristL' | 'WristR' | 'LowerArmL' | 'LowerArmR' | 'ShoulderL' | 'ShoulderR' | 'LowerLegL' | 'LowerLegR';
@@ -23,6 +23,8 @@ export interface HeroBuild {
   width: number;
   /** New colours by the base model's material names. */
   tint: Record<string, number>;
+  /** Covers the bare skin of the base model's legs. */
+  trousers?: number;
   /** Meshes of the base model that are taken off. */
   hide?: RegExp;
   idle: string;
@@ -30,8 +32,6 @@ export interface HeroBuild {
   cast: string;
   gear(fit: Fitting): void;
 }
-
-const glass = new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.35 });
 
 /** Offsets a set of pieces to a point. */
 const shift = (at: THREE.Vector3, parts: THREE.BufferGeometry[], dx = 0, dy = 0, dz = 0) => {
@@ -70,7 +70,12 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     tint: { Skin: 0x7a4b32, Pink: 0x2b2a2b, Black: 0x2b2a2b, Grey: 0x343434, Hair_Brown: 0x15110f, Brown: 0x5b3a24 },
     idle: 'Idle_Gun', attack: 'Punch_Right', cast: 'Punch_Right',
     gear(fit) {
-      hair(fit, [ball(0x15110f, 0.27, 0, 0.52, -0.05, 1), ...goggles(0x9fd0e8)]);
+      const curls = Array.from({ length: 11 }, (_, i) => {
+        const a = (i / 11) * Math.PI * 2;
+        const top = i % 3 === 0;
+        return ball(i % 2 ? 0x15110f : 0x241a15, 0.085, Math.sin(a) * (top ? 0.07 : 0.15), top ? 0.55 : 0.45, Math.cos(a) * (top ? 0.07 : 0.14) - 0.07);
+      });
+      hair(fit, [...curls, ...goggles(0x9fd0e8)]);
       fit.put('Hips', shift(fit.at('Hips'), [box(0x343434, 0.42, 0.55, 0.05, 0, -0.45, 0.15)]));
       const chest = fit.at('Chest');
       fit.put('Chest', shift(chest, [
@@ -93,15 +98,15 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
   // Paramedic: navy with grey bands, silver bun, a big green pack with a white cross, vial launcher.
   sivra: {
     model: 'womanB', height: 1.78, width: 1.06,
-    tint: { White: 0x1e2a44, Skin: 0x5a3a28, Grey: 0x1e2a44, Hair_Blond: 0xc4c8cc, Hair_Brown: 0xc4c8cc, Brown: 0x141416, Orange: 0xc9ced3 },
+    tint: { White: 0x1e2a44, Skin: 0x5a3a28, Grey: 0x1e2a44, Hair_Blond: 0xc4c8cc, Hair_Brown: 0xc4c8cc, Brown: 0x141416, Orange: 0x1e2a44 },
     idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Interact',
     gear(fit) {
       hair(fit, [ball(0xc4c8cc, 0.13, 0, 0.46, -0.16, 1)]);
       const chest = fit.at('Chest');
       fit.put('Chest', shift(chest, [
-        box(0x4cc46a, 0.6, 0.62, 0.26, 0, -0.36, -0.3), box(0x3a9c53, 0.62, 0.05, 0.28, 0, -0.14, -0.3),
-        box(0xf4f6f4, 0.36, 0.03, 0.11, 0, 0.265, -0.3), box(0xf4f6f4, 0.11, 0.031, 0.26, 0, 0.265, -0.3),
-        box(0xf4f6f4, 0.3, 0.1, 0.02, 0, -0.1, -0.44), box(0xf4f6f4, 0.1, 0.3, 0.02, 0, -0.2, -0.441),
+        box(0x3f9e58, 0.4, 0.46, 0.18, 0, -0.3, -0.24), box(0x2f7a43, 0.42, 0.05, 0.2, 0, -0.12, -0.24),
+        box(0xe4e8e4, 0.24, 0.03, 0.08, 0, 0.165, -0.24), box(0xe4e8e4, 0.08, 0.031, 0.17, 0, 0.165, -0.24),
+        box(0xe4e8e4, 0.22, 0.07, 0.02, 0, -0.08, -0.34), box(0xe4e8e4, 0.07, 0.22, 0.02, 0, -0.155, -0.341),
         box(0xc9ced3, 0.46, 0.05, 0.3, 0, -0.14, 0.01), rod(0x1c1d20, [-0.1, 0.12, 0.14], [0, -0.06, 0.18], 0.015),
       ]));
       for (const side of ['L', 'R'] as const) fit.put(`Wrist${side}`, shift(fit.at(`Wrist${side}`), [ball(0x3e7fc1, 0.075, 0, -0.03, 0, 1)]));
@@ -119,18 +124,18 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     idle: 'Idle', attack: 'Punch_Left', cast: 'Punch_Right',
     gear(fit) {
       fit.put('Head', shift(fit.at('Head'), [
-        ball(0x141619, 0.27, 0, 0.38, -0.03, 1), box(0x8a5f45, 0.16, 0.04, 0.03, 0, 0.19, 0.19), box(0x9ea2a6, 0.14, 0.035, 0.04, 0, 0.19, 0.2),
-      ]), [ball(0x3f7dff, 0.035, 0.2, 0.55, 0.05)].map((g) => g.translate(fit.at('Head').x, fit.at('Head').y, fit.at('Head').z)), undefined);
-      fit.put('Head', shift(fit.at('Head'), [box(0xa9cbe0, 0.3, 0.13, 0.04, 0, 0.3, 0.23)]), undefined, glass);
+        ball(0x2b3036, 0.2, 0, 0.38, -0.03, 1), box(0x8a5f45, 0.16, 0.04, 0.03, 0, 0.19, 0.19), box(0x9ea2a6, 0.14, 0.035, 0.04, 0, 0.19, 0.2),
+      ]), [ball(0x3f7dff, 0.035, 0.2, 0.55, 0.05)].map((g) => g.translate(fit.at('Head').x, fit.at('Head').y, fit.at('Head').z)));
+      fit.put('Head', shift(fit.at('Head'), [box(0x7d98ab, 0.3, 0.13, 0.04, 0, 0.3, 0.23)]));
       const chest = fit.at('Chest');
       fit.put('Chest', shift(chest, [
-        cylinder(0x2e3338, 0.34, 0.3, 0.22, 0, 0.06, -0.06, 8), box(0x141619, 0.52, 0.34, 0.12, 0, -0.2, 0.15), box(0x2e3338, 0.56, 0.4, 0.12, 0, -0.2, -0.17),
+        cylinder(0x2e3338, 0.27, 0.25, 0.18, 0, 0.06, -0.06, 8), box(0x141619, 0.52, 0.34, 0.12, 0, -0.2, 0.15), box(0x2e3338, 0.56, 0.4, 0.12, 0, -0.2, -0.17),
       ]));
       for (const side of ['L', 'R'] as const) fit.put(`LowerLeg${side}`, shift(fit.at(`LowerLeg${side}`), [box(0x141619, 0.17, 0.3, 0.07, 0, -0.34, 0.11)]));
       const arm = fit.at('WristL');
       fit.put('WristL', shift(arm, [
-        box(0x16181b, 0.82, 1.32, 0.07, -0.06, -0.72, 0.2), box(0x3f7dff, 0.84, 0.3, 0.075, -0.06, 0.26, 0.2), box(0x9fd4ee, 0.42, 0.08, 0.08, -0.06, 0.14, 0.2),
-        box(0x5c6068, 0.06, 1.32, 0.085, -0.46, -0.72, 0.2), box(0x5c6068, 0.06, 1.32, 0.085, 0.34, -0.72, 0.2),
+        box(0x16181b, 0.52, 1.0, 0.07, 0.02, -0.52, 0.2), box(0x3f7dff, 0.54, 0.2, 0.075, 0.02, 0.18, 0.2), box(0x9fd4ee, 0.28, 0.07, 0.08, 0.02, 0.1, 0.2),
+        box(0x5c6068, 0.05, 1.0, 0.085, -0.24, -0.52, 0.2), box(0x5c6068, 0.05, 1.0, 0.085, 0.28, -0.52, 0.2),
       ]));
       fit.put('WristR', shift(fit.at('WristR'), [cylinder(0x5c6068, 0.06, 0.06, 0.34, 0, 0, 0).rotateX(Math.PI / 2).translate(0, -0.03, -0.08), box(0x2b2d31, 0.14, 0.14, 0.1, 0, -0.1, 0.28)]));
     },
@@ -164,7 +169,7 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     idle: 'Idle_Sword', attack: 'Sword_Slash', cast: 'Punch_Left',
     gear(fit) {
       const head = fit.at('Head');
-      fit.put('Head', shift(head, [ball(0xe23b3b, 0.24, 0, 0.36, -0.06, 1), box(0xa8522b, 0.2, 0.05, 0.06, 0, 0.36, 0.16), cone(0xe23b3b, 0.16, 0.26, 0, 0.36, -0.22).rotateX(-0.1)]));
+      fit.put('Head', shift(head, [ball(0xe23b3b, 0.18, 0, 0.37, -0.08, 1), box(0xa8522b, 0.2, 0.05, 0.06, 0, 0.36, 0.16), cone(0xe23b3b, 0.16, 0.26, 0, 0.36, -0.22).rotateX(-0.1)]));
       fit.put('Chest', shift(fit.at('Chest'), [box(0x1b1c20, 0.4, 0.3, 0.14, 0, -0.24, -0.22), rod(0x3a3d42, [-0.2, 0.12, 0.14], [0.2, -0.3, 0.14], 0.025)]));
       for (const side of ['L', 'R'] as const) fit.put(`LowerLeg${side}`, shift(fit.at(`LowerLeg${side}`), [box(0x6b7075, 0.14, 0.14, 0.08, 0, -0.08, 0.09)]));
       const hand = fit.at('WristR');
@@ -181,7 +186,7 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     gear(fit) {
       hair(fit, [cone(0x8f9294, 0.14, 0.34, 0, 0, 0).rotateX(Math.PI).translate(0, 0.42, 0.18), box(0x8f9294, 0.24, 0.08, 0.08, 0, 0.17, 0.16)]);
       fit.put('Chest', shift(fit.at('Chest'), [
-        box(0xf5c518, 0.5, 0.42, 0.34, 0, -0.26, 0), box(0xb9bec2, 0.52, 0.06, 0.36, 0, -0.2, 0), box(0xb9bec2, 0.52, 0.06, 0.36, 0, -0.02, 0),
+        box(0xf5c518, 0.4, 0.36, 0.25, 0, -0.24, 0), box(0xb9bec2, 0.41, 0.05, 0.26, 0, -0.19, 0), box(0xb9bec2, 0.41, 0.05, 0.26, 0, -0.04, 0),
       ]));
       fit.put('Hips', shift(fit.at('Hips'), [box(0x4a3522, 0.5, 0.11, 0.34, 0, -0.06, 0), box(0x4a3522, 0.13, 0.2, 0.1, 0.2, -0.22, 0.16)]));
       const hand = fit.at('WristR');
@@ -222,6 +227,7 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
   nacreth: {
     model: 'womanA', height: 1.76, width: 0.96,
     tint: { Skin: 0xc49a74, Red: 0xe6e4dc, Brown: 0x101012, LimeGreen: 0x3a434d, Gold: 0xaeb6bc },
+    trousers: 0x3a434d,
     idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Interact',
     gear(fit) {
       hair(fit, [ball(0x121016, 0.22, 0, 0.4, -0.05, 1), box(0x121016, 0.4, 0.2, 0.24, 0, 0.17, -0.09)]);
@@ -260,15 +266,3 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     },
   },
 };
-
-/** Builds the meshes of one `put`, ready to be attached to a bone. */
-export function pieces(solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[], see?: THREE.Material) {
-  const out: THREE.Mesh[] = [];
-  if (solid.length) {
-    const m = new THREE.Mesh(merge(solid), see ?? painted.clone());
-    m.castShadow = !see;
-    out.push(m);
-  }
-  if (glow?.length) out.push(new THREE.Mesh(merge(glow), glowing));
-  return out;
-}

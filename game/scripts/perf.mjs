@@ -145,20 +145,12 @@ const hold = setInterval(() => {
 await sleep(warm);
 Object.assign(app.stats, { ticks: 0, totalMs: 0, maxMs: 0 });
 for (const c of clients) c.wireFrom = c.ws._socket.bytesRead;
+// The 3D client times its own frames, so the samples are only cleared here.
 if (page) {
   await page.evaluate(() => {
-    const game = window.gameScene.game;
-    const probe = (window.probe = { frame: [], work: [], update: [] });
-    let began = 0, lastFrame = 0;
-    game.events.on('prestep', () => { began = performance.now(); if (lastFrame) probe.frame.push(began - lastFrame); lastFrame = began; });
-    game.events.on('postrender', () => probe.work.push(performance.now() - began));
-    const scene = window.gameScene;
-    const update = scene.sys.sceneUpdate;
-    scene.sys.sceneUpdate = function (t, d) {
-      const from = performance.now();
-      update.call(scene, t, d);
-      probe.update.push(performance.now() - from);
-    };
+    const { frame, work } = window.gameScene.timing;
+    frame.length = 0;
+    work.length = 0;
   });
 }
 const began = performance.now();
@@ -188,17 +180,17 @@ console.log(`as JSON by field    ${Object.entries(a.keys).map(([k, v]) => [k, v 
 console.log(`arrival gap         p50 ${q(a.arrive, 0.5).toFixed(1)}, p99 ${q(a.arrive, 0.99).toFixed(1)}, max ${q(a.arrive, 1).toFixed(1)} ms`);
 console.log(`stamp error         mean ${mean(a.skew.map(Math.abs)).toFixed(1)}, p99 ${q(a.skew.map(Math.abs), 0.99).toFixed(1)}, max ${q(a.skew.map(Math.abs), 1).toFixed(1)} ms`);
 if (page) {
-  const probe = await page.evaluate(() => window.probe);
-  const gpu = await page.evaluate(() => {
+  const probe = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl');
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+    const r = window.animReport();
+    return { frame: r.timing.frame, work: r.timing.work, calls: r.calls, triangles: r.triangles, gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   });
-  const line = (label, list) => console.log(`${label.padEnd(20)}mean ${mean(list).toFixed(2)}, p95 ${q(list, 0.95).toFixed(2)}, p99 ${q(list, 0.99).toFixed(2)} ms`);
-  console.log(`renderer            ${gpu}`);
+  const line = (label, list) => console.log(`${label.padEnd(20)}p50 ${q(list, 0.5).toFixed(2)}, p95 ${q(list, 0.95).toFixed(2)}, p99 ${q(list, 0.99).toFixed(2)} ms over ${list.length} frames`);
+  console.log(`renderer            ${probe.gpu}`);
+  console.log(`last frame          ${probe.calls} draw calls, ${probe.triangles} triangles`);
   line('frame interval', probe.frame);
   line('frame CPU', probe.work);
-  line('scene update', probe.update);
   if (arg('--shot')) await page.screenshot({ path: arg('--shot') });
   await browser.close();
 }

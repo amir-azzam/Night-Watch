@@ -1,13 +1,14 @@
 // Small pieces shared by several screens.
-import { AIM_MODES, type AimMode } from '../../shared/types';
+import designV4 from '../../shared/data/design-v4.json';
+import type { AimMode } from '../../shared/types';
 import { el } from '../dom';
 import { changeSettings, settings } from '../settings';
 
-export const AIM_LABEL: Record<AimMode, string> = {
-  manual: 'Manual aim',
-  auto: 'Auto attack',
-  cursor: 'Auto attack, mouse abilities',
-};
+const AIM_RULES = designV4.rulesV4.aimModes;
+/** The order C steps through. */
+export const AIM_CYCLE = AIM_RULES.cycle as AimMode[];
+const aimRule = (mode: AimMode) => AIM_RULES.list.find((m) => m.id === mode)!;
+export const AIM_LABEL = Object.fromEntries(AIM_CYCLE.map((m) => [m, aimRule(m).name])) as Record<AimMode, string>;
 
 export const AIM_ICON: Record<AimMode, string> = { manual: 'aim_manual', auto: 'aim_auto', cursor: 'aim_hybrid' };
 
@@ -31,7 +32,7 @@ export function settingsForm() {
     return el('label', { class: 'field toggle' }, el('span', { text: label }), input);
   };
   const aimPicker = () => {
-    const select = el('select', {}, ...AIM_MODES.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
+    const select = el('select', {}, ...AIM_CYCLE.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
     select.value = settings.aim;
     select.onchange = () => changeSettings({ aim: select.value as AimMode });
     return el('label', { class: 'field toggle' }, el('span', { text: 'Aim mode, also changed with C' }), select);
@@ -54,13 +55,12 @@ const HELP: [title: string, lines: string[]][] = [
   ]],
   ['Controls', [
     'Move with WASD or the arrow keys.',
-    'Press C to change aim. Manual aim sends everything at the mouse.',
-    'Auto attack fires at the nearest zombie and casts the way you face.',
-    'The third mode auto attacks and casts at the mouse.',
-    'Your weapons fire by themselves.',
+    `Press C to change aim: ${AIM_CYCLE.map((m) => AIM_LABEL[m]).join(', ')}.`,
+    ...AIM_CYCLE.map((m) => `${AIM_LABEL[m]}. ${aimRule(m).text}`),
     'Press space to dodge. You cannot be hurt during it. It recharges in 4 seconds.',
     'Press Q, E, F and R to cast. They unlock at levels 1, 2, 4 and 6.',
-    'Hold G at a crate or a chest to open it.',
+    'Stand on a crate or a chest to open it.',
+    'Press P to ask the team to pause. It pauses when more than half say yes.',
     'Press 1 to 4 to pick a card.',
     'Hold Tab for the scoreboard. Press Esc for settings.',
   ]],
@@ -75,10 +75,12 @@ const HELP: [title: string, lines: string[]][] = [
     'Quest marks are ivory. Follow the ivory arrow to find them.',
   ]],
   ['Reading the ground', [
-    'Orange areas are about to hurt and red areas hurt now.',
-    'Leave before the sweep on the edge closes.',
-    'Green heals. A green dashed ring marks a downed teammate.',
-    'Your attacks have your color. Attacks by teammates are faded.',
+    'Orange stripes are about to hurt. Leave before the fill reaches the edge.',
+    'A wavy red patch hurts now. A nearly black area with red triangles is the boss.',
+    'Gold teeth are your team dealing damage. Thin green lines with plus signs heal.',
+    'Ivory dashes are a quest circle. More heroes inside fill it faster.',
+    'A ring in twelve parts marks a downed teammate. Stand in it to revive.',
+    'Circles from teammates are faded, with four ticks in their color.',
   ]],
 ];
 

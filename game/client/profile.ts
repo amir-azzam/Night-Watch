@@ -47,12 +47,12 @@ export function setProfile(view: ProfileView, error = '') {
   for (const listener of listeners) listener();
 }
 
-export interface LockedHero { task: string; gold: number; canBuy: boolean }
+export interface LockedHero { gold: number; canBuy: boolean }
 
 /** Heroes this profile still has to unlock. None until the server has answered. */
 export function lockedHeroes(view: ProfileView | null = profile.view): Partial<Record<HeroId, LockedHero>> {
   if (!view) return {};
   return Object.fromEntries(SHOP.heroes.locked
     .filter((h) => !view.unlocked.includes(h.id))
-    .map((h) => [h.id, { task: h.task, gold: h.gold, canBuy: view.gold >= h.gold }]));
+    .map((h) => [h.id, { gold: h.gold, canBuy: view.gold >= h.gold }]));
 }

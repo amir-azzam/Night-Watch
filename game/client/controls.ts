@@ -3,7 +3,7 @@
 import { DODGE_BIT, slotBit } from '../shared/data/abilityBar';
 import { MAPS } from '../shared/data/map';
 import { PICKUP_KINDS, PROJ_KINDS, PROJ_STRIDE, type Fx, type PlayerSnap, type Snapshot } from '../shared/protocol';
-import { AIM_MODES, type AimMode } from '../shared/types';
+import type { AimMode } from '../shared/types';
 import { SHOT_SOUND, castSound, type Sfx } from './audio/cues';
 import { HERO_ANIM } from './anim/profiles';
 import type { Interpolator } from './interp';
@@ -12,6 +12,7 @@ import { mapQuestPoints, questPoints } from './draw/quest';
 import type { Net } from './net';
 import { Predictor } from './predict';
 import { changeSettings, settings } from './settings';
+import { AIM_CYCLE } from './ui/parts';
 
 export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal' }
 
@@ -40,7 +41,6 @@ type Point = { x: number; y: number };
 const CAST_KEYS: Record<string, number> = { KeyQ: 0, KeyE: 1, KeyF: 2, KeyR: 3 };
 const HELD = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  use: ['KeyG'],
 };
 
 export class Controls {
@@ -63,7 +63,7 @@ export class Controls {
       this.held.add(e.code);
       if (e.repeat) return;
       if (e.code === 'KeyC') {
-        this.aim = AIM_MODES[(AIM_MODES.indexOf(this.aim) + 1) % AIM_MODES.length];
+        this.aim = AIM_CYCLE[(AIM_CYCLE.indexOf(this.aim) + 1) % AIM_CYCLE.length];
         changeSettings({ aim: this.aim });
       }
       if (e.code === 'Space') {
@@ -161,7 +161,7 @@ export class Controls {
     this.deps.net.send({
       t: 'in', s: this.seq, mx: move.x, my: move.y,
       ax: Math.round(cursor.x), ay: Math.round(cursor.y), am: this.aim, k: this.casts,
-      u: this.down(HELD.use),
+      u: false, // nothing is held to use anything
     });
     this.casts = 0;
   }

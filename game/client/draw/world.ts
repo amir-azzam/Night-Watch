@@ -206,7 +206,7 @@ export function drawZones(g: G, zones: Snapshot['z'], toneOf: ToneOf, time: numb
 }
 
 /** Tullo's heavy loader: two tracks, a dark gray body, two steel forks and a lime lamp. */
-function loader(g: G, x: number, y: number, time: number) {
+export function loader(g: G, x: number, y: number, time: number) {
   g.fillStyle(0x000000, 0.4).fillEllipse(x, y + 52, 178, 60);
   for (const side of [-1, 1]) {
     g.fillStyle(0x17181b, 1).fillRoundedRect(x - 76, y + side * 46 - 17, 134, 34, 15);

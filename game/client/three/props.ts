@@ -10,18 +10,18 @@ export interface Built {
   height: number;
 }
 
-type Build = (w: number, d: number, seed: number) => Built;
+export type Build = (w: number, d: number, seed: number) => Built;
 
-const pick = <T>(list: T[], seed: number) => list[Math.floor(seed * 997) % list.length];
+export const pick = <T>(list: T[], seed: number) => list[Math.floor(seed * 997) % list.length];
 
 /** A repeatable 0..1 number, so a prop looks the same every time. */
 export const noise = (n: number) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
 
 /** A flat kerb the exact size of the blocker, under anything that does not fill its own box. */
-const plinth = (w: number, d: number, hex: number, h = 0.1) => box(hex, w, h, d);
+export const plinth = (w: number, d: number, hex: number, h = 0.1) => box(hex, w, h, d);
 
 /** Lays a shape built along x onto whichever side of the box is longer. */
-function along(w: number, d: number, build: (length: number, width: number) => Built): Built {
+export function along(w: number, d: number, build: (length: number, width: number) => Built): Built {
   if (w >= d) return build(w, d);
   const built = build(d, w);
   for (const g of [...built.solid, ...(built.glow ?? [])]) g.rotateY(Math.PI / 2);

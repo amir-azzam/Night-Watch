@@ -1,10 +1,11 @@
 // The Hive Mother: the waste tank of ward 3, full of used gel, dragging itself on ropes of it.
-// A placeholder built from primitives. Nests and supply pods are here too, being the other
+// Below half health the drum splits into three plates, and a long arm makes the claw sweep.
+// Built from primitives. Nests and supply pods are here too, being the other
 // things the horde brings that are not zombies.
 import * as THREE from 'three';
 import { BOSS } from '../../shared/data/boss';
 import { ENEMIES } from '../../shared/data/enemies';
-import { EF, type BossSnap } from '../../shared/protocol';
+import { EF, type BossSnap, type TelegraphSnap } from '../../shared/protocol';
 import { easeAngle } from '../anim/direction';
 import { BOSS_ANIM } from '../anim/profiles';
 import type { Lerped } from '../interp';
@@ -16,6 +17,47 @@ const GEL = 0xc9736b;
 const GEL_DARK = 0xa85a55;
 const GLOW = 0xff5a4a;
 const RADIUS = ENEMIES.hive_mother.radius * S;
+/** The long arm reaches as far as the claw sweep does. */
+const ARM = BOSS.sweepRange * S;
+/** The tear and the core light up this colour while she is stunned. */
+const OPEN = 0xff9a8a;
+const SWING = 0.3;
+const SPLIT_SECONDS = 2;
+
+/** The claw sweep now under way, or null. */
+export interface Sweep { angle: number; arc: number; warn: number; swing: number }
+
+/** A gel arm ending in a bent bed frame, built along +z from the side of the tank. */
+function longArm() {
+  const steel = 0x8b9096;
+  const end = ARM - 0.9;
+  const bed = [
+    rod(steel, [-0.55, 0.25, end], [-0.55, 0.25, ARM], 0.07), rod(steel, [0.55, 0.25, end], [0.55, 0.25, ARM], 0.07),
+    ...[0, 1, 2, 3].map((i) => rod(steel, [-0.55, 0.25, end + i * 0.3], [0.55, 0.25, end + i * 0.3], 0.05)),
+    rod(steel, [-0.55, 0.25, ARM], [-0.55, 0.9, ARM + 0.15], 0.07), rod(steel, [0.55, 0.25, ARM], [0.55, 0.9, ARM + 0.15], 0.07),
+  ];
+  return mesh([
+    rod(GEL_DARK, [0, 1.2, RADIUS * 0.6], [0, 1.55, ARM * 0.45], 0.34, 7), ball(GEL_DARK, 0.4, 0, 1.55, ARM * 0.45, 1),
+    rod(GEL_DARK, [0, 1.55, ARM * 0.45], [0, 0.3, end], 0.24, 7), ball(GEL, 0.34, 0, 0.3, end, 1), ...bed,
+  ]);
+}
+
+/** One third of the split drum, standing on its own so it can lean out. */
+function third(r: number, index: number, label: THREE.Texture | null) {
+  const from = (index / 3) * Math.PI * 2 - Math.PI / 3 + 0.14;
+  const wide = (Math.PI * 2) / 3 - 0.28;
+  const steel = new THREE.MeshLambertMaterial({ color: 0x9ba3a6, side: THREE.DoubleSide, flatShading: true });
+  const sheet = (radius: number, height: number, y: number, material: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 10, 1, true, from, wide).translate(0, y + height / 2, 0), material);
+    m.castShadow = true;
+    return m;
+  };
+  const rim = new THREE.MeshLambertMaterial({ color: 0x6d747a, side: THREE.DoubleSide });
+  const group = new THREE.Group();
+  group.add(sheet(r, 2.2, 0.4, steel), sheet(r * 1.06, 0.18, 0.4, rim), sheet(r * 1.05, 0.14, 1.5, rim), sheet(r * 1.06, 0.18, 2.55, rim));
+  if (label) group.add(sheet(r * 1.02, 0.75, 1.55, new THREE.MeshLambertMaterial({ map: label })));
+  return group;
+}
 
 function label() {
   const canvas = document.createElement('canvas');
@@ -46,11 +88,19 @@ class Tank {
   private shell: THREE.MeshLambertMaterial;
   private gelMaterial: THREE.MeshLambertMaterial;
   private ropes: THREE.Group[] = [];
+  private closed: THREE.Object3D[];
+  private plates: THREE.Group[];
+  private core: THREE.Mesh;
+  private coreMaterial = new THREE.MeshBasicMaterial({ color: GLOW, toneMapped: false });
+  private tear: THREE.Mesh;
+  private arm: THREE.Mesh;
+  private split = 0;
   private clock = 0;
 
   constructor() {
     const r = RADIUS * 0.78;
-    this.gelMaterial = new THREE.MeshLambertMaterial({ color: GEL, emissive: 0x4a100a, transparent: true, opacity: 0.92, flatShading: true });
+    // Opaque, so a hero standing behind her still shows through as an outline.
+    this.gelMaterial = new THREE.MeshLambertMaterial({ color: GEL, emissive: 0x4a100a, flatShading: true });
     this.gel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r * 0.9, 1.7, 20).translate(0, 0.85, 0), this.gelMaterial);
     this.gel.position.y = 0.62;
     this.surface = new THREE.Group();
@@ -89,20 +139,22 @@ class Tank {
     mouth.position.y = 0.02;
     this.surface.add(mouth);
     // A tear down the front with the gel pushing through it.
-    const tear = mesh([
+    this.tear = mesh([
       ...[0, 1, 2, 3, 4].map((i) => ball(GEL, 0.2 - Math.abs(i - 2) * 0.035, (i % 2 ? 0.06 : -0.05), 0.55 + i * 0.4, r * 1.01, 1)),
       box(GLOW, 0.07, 1.9, 0.06, 0, 0.5, r * 1.08),
     ]);
+    // Its geometry is turned about the front of the drum, so it can widen in place.
+    this.tear.geometry.translate(0, 0, -r);
+    this.tear.position.z = r;
     const lid = mesh([cylinder(0x7b828a, r * 0.95, r * 1.02, 0.2, 0, 0, 0, 24), cylinder(0x5d646b, 0.22, 0.22, 0.14, 0, 0.2, 0, 8)]);
     lid.position.set(-r * 1.15, 2.75, -r * 0.75);
     lid.rotation.set(-0.7, 0, 0.75);
 
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.035, r * 1.035, 0.75, 16, 1, true, 0.18, 1.1), new THREE.MeshLambertMaterial({ map: label() }));
+    const stencil = label();
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.035, r * 1.035, 0.75, 16, 1, true, 0.18, 1.1), new THREE.MeshLambertMaterial({ map: stencil }));
     plate.position.y = 1.55;
-    const feed = new THREE.PointLight(GLOW, 6, 9, 1.6);
-    feed.position.set(0, 2.1, 0);
 
-    // Gel ropes it walks on.
+    // Gel ropes it walks on. Two more come out when the drum splits.
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.2;
       const rope = new THREE.Group();
@@ -117,13 +169,38 @@ class Tank {
     }
     const metal = mesh(frame);
     this.gel.castShadow = true;
-    this.body.add(this.gel, this.surface, metal, shell, lid, plate, tear, feed);
+    this.closed = [metal, shell, plate];
+    this.plates = [0, 1, 2].map((i) => third(r, i, i === 0 ? stencil : null));
+    this.core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.34, r * 0.42, 2.3, 10).translate(0, 1.75, 0), this.coreMaterial);
+    this.arm = longArm();
+    this.arm.visible = false;
+    this.root.add(this.arm);
+    for (const part of [...this.plates, this.core]) part.visible = false;
+    this.body.add(this.gel, this.surface, metal, shell, lid, plate, this.tear, this.core, ...this.plates);
     this.root.add(this.body);
     this.root.add(mesh([cylinder(GEL_DARK, r * 1.35, r * 1.5, 0.08, 0, 0, 0, 20)]));
   }
 
   /** `state` numbers are seconds since each thing began. */
-  pose(dt: number, state: { moving: boolean; mark: number; charge: number; stagger: number; summon: number; hit: number; death: number }) {
+  /** The claw sweep. `facing` is the tank's own turn, which the arm does not follow. */
+  private reach(sweep: Sweep | null, facing: number) {
+    this.arm.visible = !!sweep;
+    if (!sweep) return;
+    const from = sweep.angle + sweep.arc / 2;
+    let at = from, out = 0.3 + 0.7 * Math.min(1, sweep.warn * 1.3), lift = 0.5 * sweep.warn;
+    if (sweep.swing >= 0) {
+      const k = Math.min(1, sweep.swing / SWING);
+      at = from - sweep.arc * k;
+      lift = 0.5 * (1 - k);
+      // Then it is drawn back in.
+      out = 1 - 0.7 * Math.max(0, Math.min(1, (sweep.swing - SWING) / 0.5));
+    }
+    this.arm.rotation.y = Math.atan2(Math.cos(at), Math.sin(at)) - facing;
+    this.arm.position.y = lift;
+    this.arm.scale.set(1, 1, out);
+  }
+
+  pose(dt: number, state: { moving: boolean; mark: number; charge: number; stagger: number; summon: number; hit: number; death: number; broken: boolean; enraged: boolean; stunned: boolean; sweep: Sweep | null }) {
     const dead = state.death >= 0;
     this.clock += dt * (dead ? 0.3 : state.moving ? 2.2 : 1);
     const t = this.clock;
@@ -156,6 +233,30 @@ class Tank {
       rope.scale.set(reach, 1, reach);
     });
     this.gelMaterial.emissive.setHex(state.hit < 0.09 ? 0xaa6a60 : state.mark > 0 ? 0x8a2a08 : 0x4a100a);
+
+    // The split: the drum comes apart into three plates that lean out on the gel.
+    this.split = state.broken ? Math.min(1, this.split + dt / SPLIT_SECONDS) : 0;
+    const apart = this.split * this.split * (3 - 2 * this.split);
+    for (const part of this.closed) part.visible = !state.broken;
+    this.core.visible = state.broken;
+    this.plates.forEach((plate, i) => {
+      plate.visible = state.broken;
+      const a = (i / 3) * Math.PI * 2;
+      const out = 0.42 * apart + (dead ? Math.min(1, state.death / 2) * 0.9 : 0);
+      plate.position.set(Math.sin(a) * out, 0, Math.cos(a) * out);
+      const lean = 0.16 * apart + (dead ? Math.min(1, state.death / 2) * 1.1 : 0);
+      plate.rotation.set(Math.cos(a) * lean, 0, -Math.sin(a) * lean);
+    });
+    // Stunned, the tear opens wide and the core shows: the moment to hit her.
+    const open = state.stunned ? 3 : 1;
+    this.tear.scale.x += (open - this.tear.scale.x) * Math.min(1, dt * 10);
+    const pulse = state.enraged ? 0.5 + 0.5 * Math.sin(this.clock * Math.PI * 4) : 0;
+    this.coreMaterial.color.setHex(state.stunned ? OPEN : GLOW).lerp(new THREE.Color(0xffffff), pulse * 0.4);
+    if (state.enraged && !dead) {
+      this.surface.position.y += 0.25 + pulse * 0.2;
+      this.gelMaterial.emissive.setHex(pulse > 0.5 ? 0xaa3a20 : 0x6a1a0a);
+    }
+    this.reach(dead ? null : state.sweep, this.root.rotation.y);
     if (dead) {
       // It topples, the gel runs out across the floor and the glow goes.
       const k = Math.min(1, state.death / 2);
@@ -207,10 +308,13 @@ export class Fixtures {
   private hitT = 1e9;
   private clock = 0;
   readonly counts = { staggers: 0 };
+  private sweep: Sweep | null = null;
+  /** Where her glow lights the ground from, and how strongly. */
+  core: { x: number; y: number; power: number } | null = null;
 
   constructor(private scene: THREE.Scene) {}
 
-  update(list: Lerped[], boss: BossSnap | null, heroes: Hero[], nestType: number, podType: number, bossType: number, dt: number) {
+  update(list: Lerped[], boss: BossSnap | null, warnings: TelegraphSnap[], heroes: Hero[], nestType: number, podType: number, bossType: number, dt: number) {
     this.clock += dt;
     const present = new Set<number>();
     let tankSeen: Lerped | null = null;
@@ -238,7 +342,20 @@ export class Fixtures {
       this.remove(m.group);
       this.mounds.delete(id);
     }
+    this.followSweep(warnings, dt);
+    this.core = null;
     this.poseBoss(tankSeen, boss, heroes, dt);
+  }
+
+  /** The claw sweep is the only warning shaped as a cone. When it is gone, the arm swings. */
+  private followSweep(warnings: TelegraphSnap[], dt: number) {
+    const cone = warnings.find((t) => !t.o && t.arc > 0);
+    if (cone) this.sweep = { angle: cone.a, arc: cone.arc, warn: cone.p, swing: -1 };
+    else if (this.sweep) {
+      this.sweep.swing = Math.max(0, this.sweep.swing) + dt;
+      // A warning that was called off early has no swing.
+      if (this.sweep.warn < 0.6 || this.sweep.swing > SWING + 0.5) this.sweep = null;
+    }
   }
 
   private remove(group: THREE.Object3D) {
@@ -251,7 +368,7 @@ export class Fixtures {
       // Dead: play the collapse once where it stood.
       if (this.tank && this.boss && this.boss.hp <= 0.05 * 100) {
         this.dying = this.dying < 0 ? 0 : this.dying + dt;
-        this.tank.pose(dt, { moving: false, mark: 0, charge: 0, stagger: 1e9, summon: 1e9, hit: 1e9, death: this.dying });
+        this.tank.pose(dt, { moving: false, mark: 0, charge: 0, stagger: 1e9, summon: 1e9, hit: 1e9, death: this.dying, broken: true, enraged: false, stunned: false, sweep: null });
         if (this.dying > 5) this.dropTank();
       } else if (this.tank) this.dropTank();
       return;
@@ -300,7 +417,12 @@ export class Fixtures {
     this.tank.root.position.x = e.x * S;
     this.tank.root.position.z = e.y * S;
     this.tank.root.rotation.y = Math.atan2(Math.cos(b.facing), Math.sin(b.facing));
-    this.tank.pose(dt, { moving: b.moving > 20, mark: this.markT, charge: this.charging, stagger: this.staggerT, summon: this.summonT, hit: this.hitT, death: -1 });
+    const broken = boss.hp <= boss.mhp * BOSS.phase2At;
+    this.tank.pose(dt, {
+      moving: b.moving > 20, mark: this.markT, charge: this.charging, stagger: this.staggerT, summon: this.summonT, hit: this.hitT, death: -1,
+      broken, enraged: boss.enraged, stunned: boss.stunned, sweep: this.sweep,
+    });
+    this.core = { x: e.x, y: e.y, power: boss.stunned ? 16 : broken ? 10 : 6 };
   }
 
   private dropTank() {
