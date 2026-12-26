@@ -178,6 +178,10 @@ export class GameScene extends Phaser.Scene {
     return this.aim;
   }
 
+  set aimMode(mode: AimMode) {
+    this.aim = mode;
+  }
+
   addFx(list: Fx[]) {
     this.pendingFx.push(...list);
     // A hidden tab stops drawing but keeps receiving, so keep only the newest.

@@ -45,12 +45,14 @@ const net = new Net(receive, () => {
 
 /** Keeps the room in the address bar, so a reload or a copied link comes back to it. */
 function enter(code: string, chosen: string) {
+  const held = savedSeat();
+  const seat = held?.room === code ? held.token : undefined;
   room = code;
   name = chosen;
   query.set('room', code);
   history.replaceState(null, '', `${location.pathname}?${query}`);
-  keepSeat({ room, name });
-  net.send({ t: 'join', room, name, pid });
+  keepSeat({ room, name, token: seat });
+  net.send({ t: 'join', room, name, pid, seat });
 }
 
 const menu: MenuActions = {
@@ -134,6 +136,9 @@ function receive(msg: ServerMsg) {
   switch (msg.t) {
     case 'joined':
       you = msg.you;
+      keepSeat({ room, name, token: msg.seat });
+      // A rejoined seat keeps the aim it had, even if another tab has changed the saved one since.
+      if (msg.aim) scene.aimMode = msg.aim;
       break;
     case 'err':
       keepSeat(null);

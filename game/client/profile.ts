@@ -20,7 +20,8 @@ export function profileId(): string {
   return made;
 }
 
-export interface Seat { room: string; name: string }
+/** `token` comes back with 'joined', and takes this tab's own seat when two tabs share a profile. */
+export interface Seat { room: string; name: string; token?: string }
 
 export function savedSeat(): Seat | null {
   try {
