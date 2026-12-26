@@ -415,6 +415,77 @@ void main() {
   gl_FragColor = vec4(c.rgb / max(c.a / alpha, 0.001), c.a);
 }`;
 
+const WARN_RIM_VERTEX = /* glsl */ `
+attribute vec4 place;  // x, y, angle, type
+attribute vec4 size;   // radius, length, half arc, progress
+attribute vec4 look;   // alpha, flags, pulse, inside or gap
+varying vec2 vAt;
+varying vec4 vPlace, vSize, vLook;
+void main() {
+  int type = int(place.w + 0.5);
+  int flags = int(look.y + 0.5);
+  if ((type != 6 && type != 7) || look.z >= 0.0 || (flags & 1) != 0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float r = size.x, len = size.y;
+  float pad = 32.0;
+  vec2 corner = position.xy;
+  vec2 at = len > 0.0
+    ? vec2((corner.x * 0.5 + 0.5) * (len + pad * 2.0) - pad, corner.y * (r + pad))
+    : corner * (r + pad);
+  float c = cos(place.z), s = sin(place.z);
+  vec2 world = place.xy + mat2(c, s, -s, c) * at;
+  vAt = len > 0.0 ? at : world - place.xy;
+  vPlace = place; vSize = size; vLook = look;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world.x * ${S}, 0.06, world.y * ${S}, 1.0);
+}`;
+
+const WARN_RIM_FRAGMENT = /* glsl */ `
+uniform vec3 colors[${CIRCLE_TYPES.length}];
+uniform float time;
+varying vec2 vAt;
+varying vec4 vPlace, vSize, vLook;
+
+float band(float x, float a, float b, float aa) {
+  return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));
+}
+
+void main() {
+  float aa = max(0.6, length(fwidth(vAt)) * 0.8);
+  int type = int(vPlace.w + 0.5);
+  float r = vSize.x, len = vSize.y, half_ = vSize.z, progress = vSize.w;
+  float alpha = vLook.x;
+  bool strip = len > 0.0;
+  vec2 p = vAt;
+  if (strip && vLook.w > 0.0 && abs(p.x - vLook.w) < 160.0) discard;
+  float d;
+  if (strip) {
+    vec2 q = abs(p - vec2(len * 0.5, 0.0)) - vec2(len * 0.5, r);
+    d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  } else {
+    float rad = length(p);
+    d = rad - r;
+    if (half_ > 0.0) {
+      float ang = atan(p.y, p.x);
+      float turn = atan(sin(ang - vPlace.z), cos(ang - vPlace.z));
+      float side = (abs(turn) - half_) * rad;
+      if (side > d) d = side;
+    }
+  }
+  float width = type == 7 ? 6.0 : 4.5;
+  float core = band(d, -width, 0.5, aa);
+  float shadow = band(d, -width - 2.5, 2.5, aa) * (1.0 - core);
+  float flash = progress > 0.8 ? 0.35 * step(0.5, fract(time * 3.0)) : 0.0;
+  vec3 edge = mix(colors[type], vec3(1.0), flash);
+  float aCore = core * 0.80 * alpha;
+  float aShadow = shadow * 0.44 * alpha;
+  float a = aCore + aShadow;
+  if (a < 0.01) discard;
+  vec3 rgb = (edge * aCore + vec3(0.04, 0.01, 0.01) * aShadow) / a;
+  gl_FragColor = vec4(rgb, a);
+}`;
+
 /** An open shape that fades upward, for columns, walls and domes. */
 function raisedMaterial() {
   return new THREE.ShaderMaterial({
@@ -481,6 +552,7 @@ export class Circles {
     colors2: { value: CIRCLE_TYPES.map((t) => new THREE.Color(COLORS[t][1])) },
     time: { value: 0 },
   };
+  private warnRim: THREE.Mesh;
   private columns: Raised;
   private domes: Raised;
   private spikes: Raised;
@@ -499,11 +571,20 @@ export class Circles {
     const mesh = new THREE.Mesh(this.geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = 1;
+    // Crisp outer perimeter ring for enemy & boss warnings, drawn over crowds so danger edges stay readable.
+    const rimMaterial = new THREE.ShaderMaterial({
+      uniforms: { colors: this.uniforms.colors, time: this.uniforms.time },
+      vertexShader: WARN_RIM_VERTEX, fragmentShader: WARN_RIM_FRAGMENT,
+      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    });
+    this.warnRim = new THREE.Mesh(this.geometry, rimMaterial);
+    this.warnRim.frustumCulled = false;
+    this.warnRim.renderOrder = 6;
     const open = raisedMaterial();
-    this.columns = new Raised(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0), open, 40);
+    this.columns = new Raised(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0), open, 80);
     this.domes = new Raised(new THREE.SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), open, 12);
     this.spikes = new Raised(new THREE.ConeGeometry(1, 1, 5, 1, true).translate(0, 0.5, 0), open, 200);
-    scene.add(mesh, this.columns.mesh, this.domes.mesh, this.spikes.mesh);
+    scene.add(mesh, this.warnRim, this.columns.mesh, this.domes.mesh, this.spikes.mesh);
   }
 
   begin(seconds: number) {
@@ -543,8 +624,9 @@ export class Circles {
     const faint = c.seat !== undefined ? 0.45 : 1;
     if (c.type === 'shield' && !c.bare) this.domes.add(c.x, c.y, c.r, c.r * 0.35, color, 0.16 * faint);
     else if (c.type === 'quest' && !c.bare) this.columns.add(c.x, c.y, c.r, 60, color, 0.2);
-    else if (c.type === 'chest') this.columns.add(c.x, c.y, c.r, 380, COLORS.chest[1], 0.2);
+    else if (c.type === 'chest') this.columns.add(c.x, c.y, c.r, 260, COLORS.chest[1], 0.13);
     else if (c.type === 'revive') this.columns.add(c.x, c.y, c.r, 240, color, 0.14);
+    else if (c.type === 'warnEnemy' && !c.arc) this.columns.add(c.x, c.y, c.r, 45, color, 0.35);
     else if (c.type === 'warnBoss' && !c.arc) this.columns.add(c.x, c.y, c.r, 60, color, 0.35);
     else if (c.type === 'slow' && c.frozen) {
       for (let i = 0; i < 12; i++) {
@@ -562,12 +644,16 @@ export class Circles {
   commit() {
     this.list.sort((a, b) => a.order - b.order);
     const n = Math.min(CAP, this.list.length);
+    let hasWarn = false;
     for (let i = 0; i < n; i++) {
       const { values } = this.list[this.list.length - n + i];
+      const t = values[3];
+      if ((t === 6 || t === 7) && values[10] < 0 && (values[9] & 1) === 0) hasWarn = true;
       for (let k = 0; k < 4; k++) (this.attributes[k].array as Float32Array).set(values.slice(k * 4, k * 4 + 4), i * 4);
     }
     for (const a of this.attributes) a.needsUpdate = true;
     this.geometry.instanceCount = n;
+    this.warnRim.visible = hasWarn;
     this.columns.commit();
     this.domes.commit();
     this.spikes.commit();

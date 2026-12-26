@@ -1,6 +1,7 @@
 import { Finish as F, Leaf, type Model, noise, sides } from '../model';
 import { ammo, barrierBlock, boom, chainFence, fence, fuel, gateArch, gatePost, genset, jeep, jersey, lampMast, radio, sandbags, tent, tower, wire } from '../army';
 import { boulder, bush, litter, rough, tree, tuft } from '../nature';
+import { coils, sacks, scrap } from '../kit';
 import { containers } from '../structures';
 import { edges, footings, meadow, scraps } from '../dressing';
 import type { Grounds, Site } from '../site';
@@ -53,10 +54,33 @@ function dress(g: Grounds) {
     for (const i of sides) {
       m.at(i * 2.95, 0, 0.42, i * 0.2, () => jersey(m, 1.3, 0.46, 0.58, 0.1));
       m.at(i * 2.45, 0, -0.75, i * 1.3, () => jersey(m, 1.2, 0.46, 0.58, 0.9));
+      // Low sandbag skirts and wire coils tucked along the gate barrier shoulders (outside walkable z > 0.1).
+      m.at(i * 3.6, 0, 0.3, i * 0.18, () => sacks(m, 1.15, 0.42, 2, i * 17 + 4, 0xa28c68));
+      m.at(i * 4.7, 0, 0.2, i * 0.08, () => coils(m, 1.6, 0.16, 0.15, 0.9, 0x8f887d));
     }
   });
   m.at(17.9, 0, -1.5, 0, () => tower(m, 1.9, 2.5, 0.8));
   m.at(29.6, 0, -1.2, 0, () => ammo(m, 1.1, 0.7, 0.5));
+  // Low non-colliding gate yard clutter (strictly <= 0.20 m tall inside walkable bounds).
+  for (const [gx, gz, yaw, kind] of [
+    [19.2, 1.6, 0.35, 'planks'], [20.6, 4.4, -0.5, 'chips'], [27.9, 2.1, 1.1, 'sacks'],
+    [28.8, 5.2, 0.25, 'pallet'], [18.4, 6.4, 0.8, 'rope'], [26.8, 7.6, -0.35, 'chips'],
+    [21.4, 8.2, 0.6, 'tins'], [16.9, 3.8, -0.2, 'logs'], [29.4, 3.6, 0.7, 'tins'],
+  ] as [number, number, number, 'planks' | 'chips' | 'sacks' | 'pallet' | 'rope' | 'tins' | 'logs'][]) {
+    if (g.clear(gx, gz, 0.55)) scrap(at(gx, gz), kind, gx, gz, yaw, gx * 3.1 + gz);
+  }
+  for (const [sx, sz, yaw] of [[18.6, 0.65, 0.12], [28.4, 0.75, -0.18], [16.6, 1.9, 0.4]]) {
+    if (g.clear(sx, sz, 0.45)) at(sx, sz).at(sx, 0, sz, yaw, () => sacks(at(sx, sz), 0.95, 0.34, 1, sx * 7 + sz, 0x9c8764));
+  }
+  for (const [wx, wz, yaw] of [[16.4, 0.55, 0.1], [30.2, 0.6, -0.08], [17.8, 5.1, 0.55]]) {
+    if (g.clear(wx, wz, 0.4)) at(wx, wz).at(wx, 0, wz, yaw, () => coils(at(wx, wz), 1.05, 0.085, 0.085, 0.85, 0x8b8478));
+  }
+  for (let i = 0; i < 24; i++) {
+    const gx = 16.5 + noise(i * 6.7 + 1) * 14.5, gz = 0.6 + noise(i * 4.3 + 2) * 8.6;
+    if (!g.clear(gx, gz, 0.2)) continue;
+    if (i % 2 === 0) boulder(at(gx, gz), gx, gz, 0.04 + noise(i * 3) * 0.06, i * 5, 0x8b8476);
+    else tuft(at(gx, gz), gx, gz, 0.28 + noise(i * 5) * 0.24, i * 7, gold[i % 4], i % 3 ? Leaf.Turf : Leaf.Weed);
+  }
 
   footings(g, { tints: gold, size: 0.5 }, leaves, 1.3);
   meadow(g, 5200, { tints: gold, size: 0.56, tall: Leaf.Grass }, (x, z) => {
@@ -98,10 +122,17 @@ export const camp: Site = {
       if (rough(x * 0.7 + 3, z * 0.7) < 0.43 && offRoad(x, z) > 0.7) p.patch(0, x, z, 0.5 + noise(i) * 0.8, 0.4 + noise(i * 5) * 0.5);
     }
     for (let i = 0; i < 60; i++) p.patch(2, noise(i * 9.1) * 48, noise(i * 4.3) * 48, 0.5 + noise(i) * 0.9, 0.35 + noise(i * 3) * 0.5);
+    // Gravel patches and extra branching tire ruts in the gate yard so the entrance feels lived-in.
+    for (const [gx, gz, rx, rz] of [[19.5, 2.4, 1.8, 1.1], [27.8, 2.8, 1.9, 1.2], [20.4, 6.6, 1.6, 1.0], [27.2, 6.2, 1.7, 1.1], [23.6, 1.2, 2.2, 1.0]]) {
+      p.patch(2, gx, gz, rx, rz);
+      p.litter(gx, gz, Math.max(rx, rz) * 0.7);
+    }
     const path = Array.from({ length: 30 }, (_, i): [number, number] => [lane(i * 2 - 5), i * 2 - 5]);
     p.lane(3, path, 2.5);
     p.ruts(path, 0.95, 1);
     p.ruts(path.map(([x, z]) => [x + 0.35 + Math.sin(z) * 0.2, z]), 1, 0.7);
+    p.ruts([[23.5, -1], [22.4, 2.2], [20.6, 5.2], [19.5, 8.6]], 0.92, 0.65);
+    p.ruts([[24.1, -0.5], [25.8, 2.6], [27.6, 5.4], [28.4, 8.8]], 0.92, 0.6);
     const cross = Array.from({ length: 28 }, (_, i): [number, number] => [i * 2 - 4, 23.9 + 0.5 * Math.sin((i * 2 - 4) * 0.4)]);
     p.lane(3, cross, 2.1);
     p.ruts(cross, 0.95, 0.9);

@@ -26,6 +26,19 @@ function lettering() {
     ctx.fillStyle = base;
     ctx.fillRect(0, i * 128, 1024, 128);
     ctx.fillStyle = ink;
+    if (i === 1) {
+      // Gate Six: tall narrow military stencil matching the concept art.
+      ctx.font = 'bold 114px sans-serif';
+      ctx.save();
+      ctx.translate(512, i * 128 + 68);
+      ctx.scale(Math.min(280 / ctx.measureText(text).width, 4.35), 1);
+      ctx.fillText(text, 0, 0);
+      ctx.fillStyle = base;
+      ctx.fillRect(-44, -22, 88, 4.5);
+      ctx.fillRect(-44, 15, 88, 4.5);
+      ctx.restore();
+      return;
+    }
     ctx.font = 'bold 108px sans-serif';
     ctx.save();
     ctx.translate(512, i * 128 + 68);

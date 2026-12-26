@@ -186,9 +186,44 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .debug { left: 12px; bottom: 32px; font: 12px ui-monospace, monospace; }
 .notice { top: 30%; left: 50%; transform: translateX(-50%); font-size: 20px; line-height: 28px; text-align: center; white-space: nowrap; }
 .board { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: min(640px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 440px; z-index: 2; }
-.arrows > div { position: absolute; width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 18px solid var(--heal); margin: -10px 0 0 -9px; filter: drop-shadow(0 0 2px #000); }
-.arrows > .arrow.loot { border-left-color: #efe6cf; }
-.arrows > .arrow.goal { border-left: 30px solid #fff4d6; border-top-width: 14px; border-bottom-width: 14px; margin: -14px 0 0 -15px; }
+.arrows > .arrow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  --arrow-color: #3ddc84;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .85));
+}
+.arrows > .arrow.mate { --arrow-color: #3ddc84; }
+.arrows > .arrow.loot { --arrow-color: #e0b04a; }
+.arrows > .arrow.goal { --arrow-color: #fff4d6; }
+.arrows > .arrow .arrow-label {
+  display: inline-block;
+  min-width: 54px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--arrow-color);
+  background: rgba(14, 16, 19, .9);
+  color: var(--arrow-color);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-align: center;
+  white-space: nowrap;
+}
+.arrows > .arrow .arrow-tip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -6px 0 0 -5px;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 10px solid var(--arrow-color);
+}
 
 /* Level up, countdown, end, settings */
 .overlay { position: fixed; inset: 0; background: rgba(11, 12, 14, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; z-index: 5; }

@@ -413,7 +413,8 @@ export class Ground {
           skin *= 1. + .42 * exp(-dot(away, away) * .42);
           diffuseColor.rgb = skin;
           vec3 lamp = texture2D(spill, fieldUV(wp)).rgb;
-          totalEmissiveRadiance += lamp * lamp * (skin * 5.5 + .012 + .022 * coat) * open;
+          vec3 lp = lamp / (1. + lamp * .45);
+          totalEmissiveRadiance += lp * lp * (skin * 4.6 + .01 + .018 * coat) * open;
           {
             float gloss = water * .5 + coat * coat * .3 + shore * .03;
             if (gloss > .005) {
@@ -425,8 +426,9 @@ export class Ground {
               seen = mix(seen, image.rgb, clamp(image.a, 0., 1.));
               totalEmissiveRadiance += seen * gloss * (.55 + .45 * open);
               vec3 streak = texture2D(glint, at).rgb;
+              vec3 st = streak / (1. + streak * .4);
               /* The film of water is thicker in places, so a lamp's image breaks into flakes. */
-              totalEmissiveRadiance += streak * streak * (coat * 3.1 + water * 2.2) * (.25 + 1.5 * smoothstep(.3, .75, fine.g));
+              totalEmissiveRadiance += st * st * (coat * 2.3 + water * 1.85) * (.25 + 1.5 * smoothstep(.3, .75, fine.g));
             }
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, .06, 1.);')

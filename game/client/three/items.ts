@@ -10,9 +10,9 @@ import { S } from './stage';
 interface PickupLook { make(): THREE.BufferGeometry; size: number; lift: number; spin: number; beam?: number }
 
 const PICKUPS: Record<PickupKind, PickupLook> = {
-  xp1: { make: () => tint(new THREE.OctahedronGeometry(0.11), 0x4fb8ff), size: 1, lift: 0.18, spin: 2 },
-  xp2: { make: () => tint(new THREE.OctahedronGeometry(0.15), 0xb184ff), size: 1, lift: 0.22, spin: 2 },
-  xp3: { make: () => tint(new THREE.OctahedronGeometry(0.2), 0xffc84a), size: 1, lift: 0.28, spin: 2 },
+  xp1: { make: () => tint(new THREE.OctahedronGeometry(0.085), 0x3e88b8), size: 1, lift: 0.16, spin: 2 },
+  xp2: { make: () => tint(new THREE.OctahedronGeometry(0.13), 0x8b6bc2), size: 1, lift: 0.2, spin: 2 },
+  xp3: { make: () => tint(new THREE.OctahedronGeometry(0.17), 0xd8a848), size: 1, lift: 0.25, spin: 2 },
   heal: { make: () => merge([box(0x42e88b, 0.34, 0.11, 0.12, 0, -0.055), box(0x42e88b, 0.11, 0.34, 0.12, 0, -0.17)]), size: 1, lift: 0.36, spin: 1.5 },
   vacuum: { make: () => tint(new THREE.TorusGeometry(0.17, 0.065, 6, 10, Math.PI * 1.35).rotateZ(-0.55), 0xe2504a), size: 1, lift: 0.34, spin: 1.5 },
   gold: { make: () => tint(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 12).rotateX(Math.PI / 2), 0xffc23a), size: 1, lift: 0.24, spin: 3 },
@@ -88,14 +88,15 @@ export class Pickups {
   private up = new THREE.Vector3(0, 1, 0);
 
   constructor(scene: THREE.Scene) {
-    const lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x222222 });
+    const xpMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x0b0f14 });
+    const lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x1a1a1a });
     for (const kind of PICKUP_KINDS) {
-      const cap = kind.startsWith('xp') ? 900 : 80;
-      this.batches.set(kind, new Batch(scene, PICKUPS[kind].make(), lit, cap));
+      const xp = kind.startsWith('xp');
+      this.batches.set(kind, new Batch(scene, PICKUPS[kind].make(), xp ? xpMat : lit, xp ? 900 : 80));
     }
     // A column of light, so a card or an item can be found across the screen.
     const beam = new THREE.CylinderGeometry(0.16, 0.26, 3.4, 10, 1, true).translate(0, 1.7, 0);
-    this.beams = new Batch(scene, beam, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 40);
+    this.beams = new Batch(scene, beam, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 40);
   }
 
   update(list: Snapshot['pk'], heroes: { id: number; x: number; y: number; ls: number }[], ground: Painter, dt: number) {
@@ -320,8 +321,8 @@ export class Objects {
     this.cans = new Props(scene, can);
     this.cars = new Props(scene, powderCar);
     this.mines = new Props(scene, mine);
-    const light = new THREE.CylinderGeometry(0.3, 0.45, 4, 12, 1, true).translate(0, 2, 0);
-    const glow = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const light = new THREE.CylinderGeometry(0.28, 0.42, 3.6, 12, 1, true).translate(0, 1.8, 0);
+    const glow = new THREE.MeshBasicMaterial({ color: 0xe8be68, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     this.beams = new Props(scene, () => new THREE.Mesh(light, glow));
   }
 

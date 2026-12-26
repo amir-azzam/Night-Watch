@@ -308,13 +308,26 @@ export class Renderer3D implements Renderer {
         break;
       case 'chain': {
         // Jagged lightning at chest height, from one target to the next.
-        const color = this.toneOf(fx.o).color;
+        const core = 0x8fd8ff;
         for (let i = 2; i + 1 < fx.pts.length; i += 2) {
           const [x0, y0, x1, y1] = [fx.pts[i - 2], fx.pts[i - 1], fx.pts[i], fx.pts[i + 1]];
-          const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 60, my = (y0 + y1) / 2 + (Math.random() - 0.5) * 60;
-          effects.bolt(x0, y0, mx, my, 1.1, color, 0.09);
-          effects.bolt(mx, my, x1, y1, 1.1, color, 0.09);
-          effects.spark(x1, y1, 1.1, color, 4, 3);
+          const dx = x1 - x0, dy = y1 - y0;
+          const dist = Math.hypot(dx, dy) || 1;
+          const nx = -dy / dist, ny = dx / dist;
+          const segs = dist > 180 ? 5 : 4;
+          const jitter = Math.min(44, Math.max(18, dist * 0.16));
+          let px = x0, py = y0, pu = 1.05;
+          for (let s = 1; s <= segs; s++) {
+            const t = s / segs;
+            const end = s === segs;
+            const spread = end ? 0 : (Math.random() - 0.5) * 2 * jitter;
+            const qx = x0 + dx * t + nx * spread;
+            const qy = y0 + dy * t + ny * spread;
+            const qu = end ? 1.05 : 1.05 + (Math.random() - 0.5) * 0.24;
+            effects.bolt(px, py, qx, qy, pu, core, 0.032, 0.11, qu);
+            px = qx; py = qy; pu = qu;
+          }
+          effects.spark(x1, y1, 1.05, core, 4, 2.8);
         }
         break;
       }
@@ -324,14 +337,14 @@ export class Renderer3D implements Renderer {
         effects.bolt(fx.x, fx.y, x, y, 1, color, 0.2, 0.3);
         effects.bolt(fx.x, fx.y, x, y, 1, 0xffffff, 0.07, 0.22);
         effects.spark(x, y, 1, color, 8, 4, fx.a);
-        effects.flash(fx.x, fx.y, 1.2, color, 6, 0.2);
+        effects.flash(fx.x, fx.y, 1.2, color, 3.8, 0.18);
         break;
       }
       case 'boom': {
         const color = fx.o ? this.toneOf(fx.o).color : GEL_GLOW;
         effects.spark(fx.x, fx.y, 0.5, color, Math.min(28, Math.round(fx.r / 8)), 2 + fx.r * S);
         effects.chunk(fx.x, fx.y, 0.2, fx.o ? 0x6a5a4a : GEL, Math.min(12, Math.round(fx.r / 25)), 2.5);
-        effects.flash(fx.x, fx.y, 1.4, fx.o ? FIRE : GEL_GLOW, 9, 0.28, 4 + fx.r * S * 2);
+        effects.flash(fx.x, fx.y, 1.4, fx.o ? FIRE : GEL_GLOW, 5.2, 0.24, 4 + fx.r * S * 1.8);
         break;
       }
       case 'cone':
@@ -381,9 +394,9 @@ export class Renderer3D implements Renderer {
     }
     if (latest.chest) {
       circles.add({ type: 'chest', x: latest.chest.x, y: latest.chest.y, r: 100, progress: latest.chest.hold });
-      this.effects.glow(latest.chest.x, latest.chest.y, 1.6, 0xe0b04a, 4, 5);
+      this.effects.glow(latest.chest.x, latest.chest.y, 1.6, 0xe0b04a, 2.2, 4.5);
     }
-    if (latest.q?.phase === 'waiting') this.effects.glow(latest.q.x, latest.q.y, 1.6, 0xfff4d6, 5, 6);
+    if (latest.q?.phase === 'waiting') this.effects.glow(latest.q.x, latest.q.y, 1.6, 0xfff4d6, 2.6, 5);
     if (latest.boss) {
       const [x, y, r] = latest.boss.arena;
       circles.add({ type: 'arena', x, y, r: r + 40 });
@@ -410,7 +423,7 @@ export class Renderer3D implements Renderer {
     const x = p.x + Math.cos(angle) * 85, y = p.y + Math.sin(angle) * 85;
     this.effects.bolt(x, y, x + Math.cos(angle) * 45, y + Math.sin(angle) * 45, 1.05, MUZZLE, 0.16, 0.08);
     this.effects.spark(x, y, 1.05, MUZZLE, 4, 3.5, angle);
-    this.effects.flash(x, y, 1.3, MUZZLE, 3, 0.09, 4);
+    this.effects.flash(x, y, 1.3, MUZZLE, 2.1, 0.08, 3.8);
   }
 
   /** Flames and their light over burning ground. */
@@ -444,7 +457,7 @@ export class Renderer3D implements Renderer {
     const growth = DIFFICULTY.story.hp * hpGrowth(latest.time / 60);
     for (const hit of this.horde.damage) {
       const lost = hit.lost * ENEMIES[hit.type].hp * growth;
-      this.overlay.hurt(hit.x, hit.y, this.horde.heightOf(hit.type), lost, Math.round(hit.x * 7 + hit.y * 13), hit.type === 'brute');
+      this.overlay.hurt(hit.x, hit.y, this.horde.heightOf(hit.type), lost, hit.id, hit.type === 'brute');
     }
     const boss = latest.boss && enemies.find((e) => e.kind === BOSS_TYPE);
     if (latest.boss && boss) {

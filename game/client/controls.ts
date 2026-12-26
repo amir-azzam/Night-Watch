@@ -14,7 +14,7 @@ import { Predictor } from './predict';
 import { chooseAim, onAimChosen, settings } from './settings';
 import { AIM_CYCLE } from './ui/parts';
 
-export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal' }
+export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal'; label: string }
 
 export interface GameDeps {
   net: Net;
@@ -244,16 +244,41 @@ export function arrows(
 ): Arrow[] {
   const out: Arrow[] = [];
   let boxes: Box[] | null = null; // measured only when something is off screen
-  const point = (x: number, y: number, kind: Arrow['kind']) => {
+  const clamp = (x: number, y: number) => ({
+    x: Math.max(54, Math.min(width - 54, x)),
+    y: Math.max(30, Math.min(height - 34, y)),
+  });
+  const point = (x: number, y: number, kind: Arrow['kind'], label: string) => {
     const [dx, dy] = offset(x, y);
     if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
     boxes ??= hudBoxes();
-    out.push({ ...placeMarker(width, height, dx, dy, boxes), angle: Math.atan2(dy, dx), kind });
+    const pos = placeMarker(width, height, dx, dy, boxes);
+    out.push({ ...clamp(pos.x, pos.y), angle: Math.atan2(dy, dx), kind, label });
   };
-  for (const p of snap.ps) if (p.ls === 1 && p.id !== you) point(p.x, p.y, 'mate');
-  for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card' || PICKUP_KINDS[kind] === 'item') point(x, y, 'loot');
-  if (snap.q) for (const [x, y] of questPoints(snap.q, you)) point(x, y, 'goal');
-  if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, you)) point(x, y, 'goal');
-  if (snap.chest) point(snap.chest.x, snap.chest.y, 'loot');
+  for (const p of snap.ps) if (p.ls === 1 && p.id !== you) point(p.x, p.y, 'mate', 'Revive');
+  for (const [, kind, x, y] of snap.pk) {
+    const name = PICKUP_KINDS[kind];
+    if (name === 'card') point(x, y, 'loot', 'Card');
+    else if (name === 'item') point(x, y, 'loot', 'Crate');
+  }
+  if (snap.chest) point(snap.chest.x, snap.chest.y, 'loot', 'Chest');
+  // Active quest objectives are capped to the nearest 2 off-screen points so they never clutter the screen.
+  const goals: { x: number; y: number; dx: number; dy: number; dist: number }[] = [];
+  const addGoal = (x: number, y: number) => {
+    const [dx, dy] = offset(x, y);
+    if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
+    goals.push({ x, y, dx, dy, dist: dx * dx + dy * dy });
+  };
+  if (snap.q) {
+    if (snap.q.phase !== 'active') point(snap.q.x, snap.q.y, 'loot', 'Crate');
+    else for (const [x, y] of questPoints(snap.q, you)) addGoal(x, y);
+  }
+  if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, you)) addGoal(x, y);
+  goals.sort((a, b) => a.dist - b.dist);
+  for (const g of goals.slice(0, 2)) {
+    boxes ??= hudBoxes();
+    const pos = placeMarker(width, height, g.dx, g.dy, boxes);
+    out.push({ ...clamp(pos.x, pos.y), angle: Math.atan2(g.dy, g.dx), kind: 'goal', label: 'Quest' });
+  }
   return out;
 }
