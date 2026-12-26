@@ -4,6 +4,7 @@ import type { TelegraphSnap } from '../../shared/protocol';
 import { frameFight } from './world/framing';
 import { LOOKS, skyLight } from './world/looks';
 import { Post } from './world/post';
+import { SHADE_LAYER } from './world/still';
 import type { MapId } from '../../shared/data/map';
 
 /** World units per sim unit, so a hero stands a little under two units tall. */
@@ -54,6 +55,7 @@ export class Stage {
     box.right = box.top = 16;
     box.near = 1;
     box.far = 60;
+    box.layers.enable(SHADE_LAYER);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target, this.hemi);

@@ -68,7 +68,12 @@ class Buffers {
 
   geometry() {
     const g = new T.BufferGeometry(), normals = new Int8Array(this.count * 4);
-    this.normals.forEach((v, i) => { normals[Math.floor(i / 3) * 4 + i % 3] = Math.round(Math.max(-1, Math.min(1, v)) * 127); });
+    for (let i = 0; i < this.count; i++) {
+      const n = this.normals.slice(i * 3, i * 3 + 3);
+      // A face without area has no direction, and a zero normal is a black hole on some GPUs.
+      if (!(Math.hypot(...n) > 0.1)) n.splice(0, 3, 0, 1, 0);
+      n.forEach((v, k) => { normals[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, v)) * 127); });
+    }
     g.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3));
     g.setAttribute('normal', new T.BufferAttribute(normals, 4, true));
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));

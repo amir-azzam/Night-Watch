@@ -2,6 +2,7 @@ import { Finish as F, Leaf, type Model, noise, sides } from './model';
 import { litter, rough, tuft } from './nature';
 import { type Scrap, scrap } from './kit';
 import type { Grounds } from './site';
+import type { Plot } from './ground';
 
 // Ways to scatter small things that every map uses. All of it can be walked through or over.
 
@@ -50,6 +51,46 @@ export function edges({ at }: Grounds, out: number, draw: (m: Model, edge: numbe
     const x = 24 + c * p - s * r, z = 24 - s * p - c * r, m = at(x, z);
     m.at(x, 0, z, a, () => draw(m, edge, i, x, z));
   }
+}
+
+const inside = (plots: Plot[], x: number, z: number) => Math.min(...plots.map(([px, pz, w, d, r]) => {
+  const a = Math.abs(x - px - w / 2) - w / 2 + r, b = Math.abs(z - pz - d / 2) - d / 2 + r;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r;
+}));
+
+/**
+ * Kerb stones along the outline of the paved plots. `along` is called every half metre or so with a
+ * point on the road side of the kerb and the way the kerb runs there.
+ */
+export function kerbs({ at }: Grounds, plots: Plot[], c: number, along: (x: number, z: number, yaw: number, i: number) => void, high = 0.06) {
+  const step = 0.5;
+  let i = 0;
+  for (let z = -4; z < 52; z += step) for (let x = -4; x < 52; x += step) {
+    const v = [inside(plots, x, z), inside(plots, x + step, z), inside(plots, x + step, z + step), inside(plots, x, z + step)];
+    const corners = [[x, z], [x + step, z], [x + step, z + step], [x, z + step]], cuts: number[][] = [];
+    for (let k = 0; k < 4; k++) {
+      const a = v[k], b = v[(k + 1) % 4], p = corners[k], q = corners[(k + 1) % 4], t = a / (a - b);
+      if (a < 0 !== b < 0) cuts.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+    if (cuts.length !== 2) continue;
+    const [[ax, az], [bx, bz]] = cuts, long = Math.hypot(bx - ax, bz - az), X = (ax + bx) / 2, Z = (az + bz) / 2;
+    if (long < 0.04) continue;
+    const yaw = -Math.atan2(bz - az, bx - ax), nx = -(bz - az) / long, nz = (bx - ax) / long;
+    const out = inside(plots, X + nx * 0.1, Z + nz * 0.1) > 0 ? 1 : -1;
+    const tone = 0.82 + noise(i * 1.7) * 0.3, lift = high * (0.75 + noise(i * 2.9) * 0.4);
+    at(X, Z).box([16, 8, 0].reduce((sum, bit) => sum | Math.min(255, Math.round((c >> bit & 255) * tone)) << bit, 0), long + 0.03, lift, 0.15, X - nx * out * 0.05, 0, Z - nz * out * 0.05, F.Concrete, 0, yaw);
+    along(X + nx * out * 0.09, Z + nz * out * 0.09, yaw + (out < 0 ? Math.PI : 0), i++);
+  }
+}
+
+/** An iron grate over a drain, level with the road. */
+export function grate(m: Model, x: number, z: number, yaw: number, w = 0.5, d = 0.3) {
+  m.at(x, 0, z, yaw, () => {
+    m.box(0x4a443c, w + 0.1, 0.012, d + 0.1, 0, 0, 0, F.Concrete);
+    m.box(0x0d0d0e, w, 0.006, d, 0, 0.01, 0, F.Plain);
+    for (let i = 0; i < 9; i++) m.box(0x5c4a3d, w * 0.045, 0.012, d, (i - 4) * w * 0.115, 0.012, 0, F.Iron);
+    for (const i of [-1, 0, 1]) m.box(0x5c4a3d, w, 0.012, 0.03, 0, 0.013, i * d * 0.48, F.Iron);
+  });
 }
 
 /** A round pole with cross arms and glass knobs, and wires on to the next one along x. */

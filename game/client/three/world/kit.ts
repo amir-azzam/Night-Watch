@@ -218,7 +218,7 @@ const shade = (c: number, k: number) => [16, 8, 0].reduce((v, s) => v | Math.min
  * Something that was dropped and lies flat, so it is safe to walk over. `kind` picks what it is.
  * Nothing here stands higher than a boot.
  */
-export type Scrap = 'flags' | 'planks' | 'pallet' | 'rails' | 'tools' | 'rope' | 'sheets' | 'pipes' | 'lid' | 'tyre' | 'papers' | 'bricks' | 'chips';
+export type Scrap = 'flags' | 'planks' | 'pallet' | 'rails' | 'tools' | 'rope' | 'sheets' | 'pipes' | 'lid' | 'tyre' | 'papers' | 'bricks' | 'chips' | 'canvas' | 'ladder' | 'wheel' | 'coal' | 'sacks' | 'tins' | 'logs';
 export function scrap(m: Model, kind: Scrap, x: number, z: number, yaw: number, s: number, c?: number) {
   const k = (i: number) => noise(i * 3.7 + s);
   m.at(x, 0, z, yaw, () => {
@@ -294,7 +294,11 @@ export function scrap(m: Model, kind: Scrap, x: number, z: number, yaw: number, 
         for (let i = 0; i < 7; i++) {
           const a = i * 2.4, r = 0.14 + k(i) * 0.5, w = 0.1, d = 0.14, X = Math.cos(a) * r, Z = Math.sin(a) * r, b = k(i + 3) * 3;
           const p = (u: number, v: number, y: number): Point => [X + Math.cos(b) * u * w + Math.sin(b) * v * d, y, Z - Math.sin(b) * u * w + Math.cos(b) * v * d];
-          m.quad(shade(c ?? 0xb9b2a0, 0.8 + k(i + 1) * 0.3), p(-1, 1, 0.008), p(1, 1, 0.012 + k(i) * 0.02), p(1, -1, 0.01), p(-1, -1, 0.006), F.Plain);
+          m.quad(shade(c ?? 0x8f897b, 0.7 + k(i + 1) * 0.36), p(-1, 1, 0.008), p(1, 1, 0.012 + k(i) * 0.02), p(1, -1, 0.01), p(-1, -1, 0.006), F.Plain);
+          // Columns of print and a dark picture.
+          for (const [u0, u1, v0, v1, ink] of [[-0.8, 0.8, -0.86, -0.7, 0x3f3b36], [-0.8, -0.06, -0.55, 0.85, 0x6e695f], [0.06, 0.8, -0.55, 0.1, 0x57534c], [0.06, 0.8, 0.2, 0.85, 0x6e695f]]) {
+            m.quad(ink, p(u0, v1, 0.026), p(u1, v1, 0.03), p(u1, v0, 0.026), p(u0, v0, 0.022), F.Plain);
+          }
         }
         break;
       case 'bricks':
@@ -303,6 +307,57 @@ export function scrap(m: Model, kind: Scrap, x: number, z: number, yaw: number, 
           m.box(shade(c ?? 0x94533d, 0.75 + k(i + 2) * 0.45), 0.2 * (0.5 + k(i + 1) * 0.5), 0.062, 0.095, Math.cos(a) * r, 0, Math.sin(a) * r, F.Concrete, 0, k(i + 4) * 6);
         }
         for (let i = 0; i < 12; i++) m.rock(c ?? 0x7d6a5c, 0.03 + k(i) * 0.03, 0.025, 0.03, (k(i + 11) - 0.5) * 1.4, 0.008, (k(i + 13) - 0.5) * 1.3);
+        break;
+      case 'canvas': {
+        // A tarpaulin that blew off its load and settled over something flat.
+        const w = 1.5 + k(1) * 0.6, d = 1.1 + k(2) * 0.4;
+        m.sheet(shade(c ?? 0x5d6048, 0.85 + k(3) * 0.3), 14, 10, w, d, (u, v) => {
+          const a = u * 2 - 1, b = v * 2 - 1, rim = Math.max(Math.abs(a), Math.abs(b));
+          const fold = Math.abs(Math.sin(u * 9 + v * 4 + s * 7)) * 0.045 + Math.abs(Math.sin(v * 11 - u * 3 + s)) * 0.035;
+          return [a * w / 2 * (1 + 0.06 * Math.sin(v * 9 + s)), rim > 0.98 ? 0.004 : 0.02 + fold * (1.2 - rim) + 0.05 * (1 - rim * rim), b * d / 2 * (1 + 0.07 * Math.sin(u * 7 + s * 3))];
+        }, F.Cloth);
+        m.box(plank, w * 0.5, 0.03, 0.12, w * 0.4, 0, d * 0.42, F.Wood, 0, 0.5);
+        break;
+      }
+      case 'ladder':
+        for (const i of sides) m.box(shade(c ?? plank, 0.9), 2.1, 0.045, 0.05, 0, 0.004, i * 0.19, F.Wood);
+        for (let i = 0; i < 7; i++) m.pipe(shade(c ?? plank, 0.8), [i * 0.3 - 0.9, 0.03, -0.18], [i * 0.3 - 0.9, 0.03, 0.18], 0.016, F.Wood, 6);
+        break;
+      case 'wheel':
+        // A wagon wheel laid on its side.
+        m.post(0x5e473b, 0.44, 0.07, 0, 0, 0, F.Rust, 26);
+        m.post(0x8f8a82, 0.4, 0.03, 0, 0.07, 0, F.Iron, 26, 0.96);
+        m.post(0x4d3c33, 0.3, 0.012, 0, 0.094, 0, F.Rust, 22);
+        m.post(0x6a5144, 0.11, 0.05, 0, 0.09, 0, F.Rust, 14, 0.8);
+        for (let i = 0; i < 6; i++) m.box(0x3a2f2a, 0.09, 0.005, 0.09, Math.cos(i * 1.047) * 0.2, 0.104, Math.sin(i * 1.047) * 0.2, F.Plain, 0, -i * 1.047);
+        break;
+      case 'coal':
+        for (let i = 0; i < 46; i++) {
+          const a = i * 2.4, r = Math.sqrt(k(i)) * 0.7, t = 0.035 + k(i + 3) * 0.05;
+          m.rock(shade(c ?? 0x34302f, 0.8 + k(i + 5) * 0.7), t * 1.3, t, t * 1.1, Math.cos(a) * r, t * 0.3 + (0.7 - r) * 0.05, Math.sin(a) * r * 0.8);
+        }
+        break;
+      case 'sacks':
+        for (let i = 0; i < 3; i++) m.at(i * 0.36 - 0.36, 0, k(i) * 0.3 - 0.15, k(i + 2) * 2, () => {
+          m.hull(shade(c ?? 0x9c8764, 0.8 + k(i + 1) * 0.3), [[0, 0.44, 0.24], [0.05, 0.52, 0.32], [0.1, 0.48, 0.28], [0.125, 0.34, 0.18]], F.Cloth);
+        });
+        for (let i = 0; i < 14; i++) m.rock(0xb3a27c, 0.02, 0.012, 0.02, (k(i + 11) - 0.5) * 1.2, 0.004, 0.2 + k(i + 13) * 0.3, F.Plain);
+        break;
+      case 'tins':
+        for (let i = 0; i < 7; i++) {
+          const a = i * 2.4, r = 0.1 + k(i) * 0.4, X = Math.cos(a) * r, Z = Math.sin(a) * r, t = shade([0x8d8a82, 0x7a5a46, 0x5f6f5e][i % 3], 0.8 + k(i + 2) * 0.4);
+          if (i % 2) m.post(t, 0.045, 0.1, X, 0, Z, F.Zinc, 10);
+          else m.pipe(t, [X, 0.045, Z], [X + Math.cos(a) * 0.1, 0.045, Z + Math.sin(a) * 0.1], 0.045, F.Rust, 10);
+        }
+        break;
+      case 'logs':
+        for (let i = 0; i < 3; i++) {
+          const l = 0.9 + k(i) * 0.7, t = 0.05 + k(i + 2) * 0.03;
+          m.at(0, 0, i * 0.17 - 0.17, (k(i + 5) - 0.5) * 0.5, () => {
+            m.pipe(shade(c ?? 0x7b6048, 0.85 + k(i) * 0.3), [-l / 2, t, 0], [l / 2, t, 0], t, F.Bark, 9, 0.85);
+            m.pipe(0xa98c68, [l / 2, t, 0], [l / 2 + 0.004, t, 0], t * 0.8, F.Planks, 9);
+          });
+        }
         break;
       case 'chips':
         for (let i = 0; i < 22; i++) {

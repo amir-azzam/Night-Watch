@@ -5,7 +5,7 @@ import { boxcar, shunter, tankCar } from '../rail';
 import { containers, dim, engineShed, fuelTank, goodsShed, reel, signalTower } from '../structures';
 import type { Grounds, Site } from '../site';
 
-const yellow = 0xb88428, straw = [0xd9d0b0, 0xcbb98f, 0xa9ae88, 0xb9a783], fall = [0xb8742c, 0x9a5a26, 0xc79238, 0x7d5a30];
+const yellow = 0xc79432, straw = [0xd9d0b0, 0xcbb98f, 0xa9ae88, 0xb9a783], fall = [0xb8742c, 0x9a5a26, 0xc79238, 0x7d5a30];
 const PIT = { x: 13.5, z: 35, r: 3.3 };
 
 /** Heaps of goods. Each stack in the yard gets another load, so none is a plain pile of boards. */
@@ -170,12 +170,21 @@ const portal: Builder = (m, w, d, s) => {
  */
 export function turntable(m: Model) {
   const r = PIT.r, floor = -1.5, n = 48;
-  m.post(0x7d7266, r, 0.02, 0, floor - 0.02, 0, F.Concrete, 48);
+  m.sheet(0x93887a, 16, 16, r * 2, r * 2, (u, v) => [(u - 0.5) * r * 2.05, floor, (v - 0.5) * r * 2.05], F.Masonry);
+  // Rain that never drained.
+  for (const [x, z, a, b] of [[-1.3, -1.5, 0.8, 0.5], [1.5, 1.2, 0.9, 0.5], [0.4, -2.2, 0.6, 0.3], [-1.9, 1.3, 0.5, 0.6], [2.2, -0.9, 0.4, 0.5]]) {
+    const at = (t: number): [number, number, number] => [x + Math.cos(t) * a * (0.8 + noise(t * 3 + x) * 0.4), floor + 0.012, z + Math.sin(t) * b * (0.8 + noise(t * 5 + z) * 0.4)];
+    for (let i = 0; i < 12; i++) m.quad(0x6d6a70, [x, floor + 0.012, z], at((i + 1) * 0.5236), at(i * 0.5236), at(i * 0.5236), F.Glass);
+  }
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2, arc = Math.PI * 2 * r / n;
     m.at(0, 0, 0, a, () => {
       m.box(dim(0x9a8d7d, 0.9 + noise(i) * 0.16), arc * 1.03, 1.52, 0.16, 0, floor, r - 0.02, F.Concrete);
-      m.box(dim(0xb3a693, 0.92 + noise(i * 3) * 0.14), arc * 0.985, 0.05, 0.36, 0, -0.018, r + 0.11, F.Concrete);
+      m.box(dim(0xa89b89, 0.92 + noise(i * 3) * 0.14), arc * 0.985, 0.05, 0.36, 0, -0.018, r + 0.11, F.Masonry);
+      // The lip is painted in warning colours, and the walk round it is laid with boards.
+      m.box(i % 2 ? 0xa87a28 : 0x3a3733, arc * 1.0, 0.052, 0.1, 0, -0.018, r - 0.02);
+      m.box(dim(0x8a745c, 0.8 + noise(i * 7) * 0.4), arc * 1.06, 0.03, 0.5, 0, 0, r + 0.56, F.Planks);
+      if (i % 4 === 1) m.box(0x5f554b, 0.05, 0.04, 0.62, 0, 0.012, r + 0.56, F.Rust);
       m.box(0x6b4a3a, arc * 1.02, 0.05, 0.05, 0, floor + 0.05, r - 0.62, F.Rust);
       // A ledge runs round the wall, with a yellow rail whose top is level with the ground.
       m.box(0x6f675d, arc * 1.02, 0.035, 0.34, 0, -0.62, r - 0.28, F.Iron);
@@ -222,11 +231,11 @@ export function turntable(m: Model) {
   });
   for (let i = 0; i < 7; i++) weeds(m, Math.cos(i * 0.9) * r * 0.86, Math.sin(i * 0.9) * r * 0.86, 0.01, 0.01, 0, i, straw);
   // The grid people walk on: thin bars, dark enough to carry feet and open enough to see through.
-  const step = 0.33, bars = Math.floor(r / step);
+  const step = 0.47, bars = Math.floor(r / step);
   for (let i = -bars; i <= bars; i++) {
     const t = i * step, long = 2 * Math.sqrt(r * r - t * t) - 0.04;
-    m.box(0x5a534b, 0.014, 0.018, long, t, -0.02, 0, F.Plain);
-    m.box(0x5a534b, long, 0.018, 0.014, 0, -0.022, t, F.Plain);
+    m.box(0x4a443d, 0.012, 0.014, long, t, -0.02, 0, F.Plain);
+    m.box(0x4a443d, long, 0.014, 0.012, 0, -0.022, t, F.Plain);
   }
 }
 
@@ -328,7 +337,7 @@ function dress(g: Grounds) {
     }
     litter(at(cx, cz), cx + w / 2, cz + d + 0.2, Math.max(0.7, w * 0.55), Math.round(6 + w * 3), p.x + p.y, fall);
   }
-  for (let i = 0; i < 340; i++) {
+  for (let i = 0; i < 460; i++) {
     const x = noise(i * 8.751) * 48, z = noise(i * 2.393) * 48;
     if (!clear(x, z, 0.2) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 0.3) continue;
     const m = at(x, z), k = noise(i * 24), slab = z > 27 && z < 46 && x > 5 && x < 46;
@@ -339,12 +348,21 @@ function dress(g: Grounds) {
     if (i % 5 === 0 && !slab) for (let j = 0; j < 4; j++) boulder(m, x + noise(i + j) * 0.7, z + noise(i * 3 + j) * 0.6, 0.05 + noise(j + i) * 0.07, i + j, 0x8a7d6e, F.Rock);
   }
   // What a yard leaves lying about, mostly along the edges of the ways through it.
-  const kinds: Scrap[] = ['flags', 'planks', 'chips', 'rails', 'tools', 'flags', 'bricks', 'pallet', 'chips', 'pipes', 'sheets', 'rope', 'lid', 'flags', 'papers', 'tyre'];
+  const kinds: Scrap[] = ['wheel', 'planks', 'coal', 'rails', 'tools', 'canvas', 'bricks', 'pallet', 'chips', 'pipes', 'ladder', 'rope', 'lid', 'sacks', 'flags', 'coal', 'sheets', 'wheel', 'papers', 'tins', 'planks', 'tyre'];
+  const taken: [number, number][] = [];
   let n = 0;
-  for (let i = 0; i < 190; i++) {
+  for (let i = 0; i < 380; i++) {
     const x = 1 + noise(i * 5.17 + 3) * 46, z = 1 + noise(i * 3.71 + 8) * 46;
-    if (!clear(x, z, 0.75) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 1 || Math.abs(x - 42.6) < 2.6 && Math.abs(z - 28.3) < 1.4) continue;
+    if (!clear(x, z, 0.75) || taken.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7) || Math.hypot(x - PIT.x, z - PIT.z) < PIT.r + 1 || Math.abs(x - 42.6) < 2.6 && Math.abs(z - 28.3) < 1.4) continue;
+    taken.push([x, z]);
     scrap(at(x, z), kinds[n++ % kinds.length], x, z, noise(i) * 6.28, i);
+  }
+  // Rails out of the engine shed, through the slab, to a pair of worn stop blocks.
+  for (const [x, z0, z1] of [[34.95, 37.75, 46.6], [23, 11.2, 14.6]]) at(x, (z0 + z1) / 2).at(x, 0, z1, Math.PI / 2, () => railway(() => at(x, (z0 + z1) / 2), 0, z1 - z0, 0, 0.68, x));
+  // Boards laid end to end where the crew walked.
+  for (const [x0, z0, x1, z1] of [[24, 21.4, 24.2, 27.8], [31, 25.4, 32, 30.6], [16.6, 26, 15.2, 31]]) for (let i = 0; i < 12; i++) {
+    const t = (i + 0.5) / 12, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, k = noise(i * 7 + x0);
+    if (k > 0.14 && Math.abs(z - 24) > 1 && Math.abs(z - 29.8) > 0.9) at(x, z).box(dim(0x8c7258, 0.75 + k * 0.4), 0.8, 0.03, 0.2, x + (k - 0.5) * 0.12, 0, z, F.Wood, 0, (k - 0.5) * 0.24);
   }
   const hose = at(30, 31.4);
   hose.hose(0x33312f, [[31.9, 0.03, 32], [31, 0.03, 32.5], [29.6, 0.03, 31.9], [28.7, 0.03, 31], [28, 0.03, 30.6]], 0.03, F.Plain, 6);

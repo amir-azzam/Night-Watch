@@ -96,7 +96,7 @@ function entrance(m: Model, z: number, h: number) {
     if (Math.abs(i) < 2) for (const j of sides) m.pipe(steel, [x + j * 0.05, 0.6, z + 0.07], [x + j * 0.05, 1.0, z + 0.07], 0.012, F.Iron, 5);
   }
   m.box(0x6f7a75, 0.035, 1.72, 0.05, -4.5 * 0.735, 0.05, z + 0.05, F.Paint);
-  for (let i = -2; i <= 2; i++) m.light(i * 1.4, 0.5, z + 0.4, 0xffe6bd, 1.5);
+  for (let i = -2; i <= 2; i++) m.light(i * 1.4, 0.5, z + 0.4, 0xffe6bd, 0.8);
   m.box(dim(wall, 1.06), 6.9, 1.02, 0.2, 0, h - 0.72, z - 0.04, F.Concrete);
   m.box(0x8b877d, 7.0, 0.09, 0.28, 0, h + 0.28, z - 0.04, F.Concrete);
   sign(m, 0, 4.0, 0.62, 0.62, h - 0.52, z + 0.066);
@@ -111,14 +111,16 @@ export function canopy(m: Model, w: number, deep: number, z: number, y: number) 
   for (let k = 0; k <= 3; k++) m.box(c, w + 0.05, 0.06, 0.05, 0, y + 0.33 - drop * k / 3, z + k * deep / 3, F.Paint);
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
     const x = -w / 2 + (i + 0.5) * w / n, z0 = z + k * deep / 3, y0 = y + 0.375 - drop * k / 3, half = w / n / 2 - 0.02;
-    m.quad(0x5d7f82, [x - half, y0 - drop / 3, z0 + deep / 3], [x + half, y0 - drop / 3, z0 + deep / 3], [x + half, y0, z0], [x - half, y0, z0], F.Cracked);
+    m.quad(0x8fa9a6, [x - half, y0 - drop / 3, z0 + deep / 3], [x + half, y0 - drop / 3, z0 + deep / 3], [x + half, y0, z0], [x - half, y0, z0], F.Cracked);
   }
   m.box(c, w + 0.12, 0.2, 0.09, 0, y, z + deep, F.Paint);
   for (const i of sides) m.box(c, 0.09, 0.2, deep, i * (w / 2 + 0.02), y + 0.05, z + deep / 2, F.Paint);
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * w * 0.21;
     m.box(0xfff3d8, 0.66, 0.035, 0.09, x, y - 0.03, z + deep * 0.72, F.Bulb);
-    m.light(x, y - 0.06, z + deep * 0.76, 0xffe9c4, 1.5);
+    m.light(x, y - 0.06, z + deep * 0.76, 0xffe9c4, 0.95);
+    // The tubes seen through the glass.
+    m.box(0x8d8468, 0.6, 0.008, 0.07, x, y + 0.385 - drop * 0.5, z + deep * 0.5, F.Bulb, drop / deep);
   }
   for (const i of sides) m.beam(c, [i * w * 0.48, y - 0.8, z + 0.02], [i * w * 0.48, y + 0.1, z + deep * 0.7], 0.06, 0.06, F.Paint);
 }

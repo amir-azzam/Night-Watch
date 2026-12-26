@@ -1,5 +1,5 @@
 // Pictures of the maps from the real game camera. Run after `npm run build` in game/.
-//   node tools/blender/maps/capture.mjs [--out dir] [--map railyard,camp] [--spot name] [--pairs] [--thumbs]
+//   node tools/blender/maps/capture.mjs [--out dir] [--map railyard,camp] [--spot name | --at x,y] [--pairs] [--thumbs]
 // `--pairs` puts each picture beside its concept art with ImageMagick and writes JPEG files.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -18,13 +18,13 @@ const arg = (name) => {
 };
 const out = (arg('--out') ?? '/tmp/maps').replace(/\/?$/, '/');
 const maps = arg('--map')?.split(',');
-const spot = arg('--spot');
+const spot = arg('--spot'), at = arg('--at')?.split(',').map(Number);
 const pairs = process.argv.includes('--pairs'), thumbs = process.argv.includes('--thumbs');
 mkdirSync(out, { recursive: true });
 
 // Where a hero stands in each picture, in sim units, and the painting that shows the same place.
 const views = {
-  city: [['crossing', 2368, 2420, 'concept'], ['shops', 3560, 2300], ['plaza', 2300, 1300], ['depot', 3250, 3300]],
+  city: [['crossing', 2368, 2420, 'concept'], ['shops', 3560, 2600], ['plaza', 2300, 1300], ['depot', 3250, 3300]],
   camp: [['gate', 2400, 215, 'concept'], ['tents', 1200, 1260], ['mud', 2250, 2500], ['south', 3500, 4030]],
   farm: [['barn', 760, 3700, 'concept'], ['bridge', 3300, 2480], ['house', 1300, 2560], ['tractor', 4200, 3130]],
   hospital: [['entrance', 2350, 1120, 'concept'], ['waste', 3600, 2320, 'waste_yard'], ['trailers', 3860, 4000], ['tents', 940, 1440]],
@@ -52,7 +52,7 @@ try {
   await page.evaluate(() => {
     const { stage, map } = window.gameScene;
     stage.renderer.setAnimationLoop(null);
-    for (const o of stage.scene.children) if (o !== map.root && !o.isLight) o.visible = false;
+    for (const o of stage.scene.children) if (o !== map.root && o !== map.still.caster && !o.isLight) o.visible = false;
   });
   for (const id of maps ?? Object.keys(views)) {
     const began = Date.now();
@@ -63,7 +63,7 @@ try {
       await map.ready;
     }, id);
     console.log(id, 'ready in', Date.now() - began, 'ms');
-    for (const [name, x, y, art] of views[id]) {
+    for (const [name, x, y, art] of at ? [['at', ...at]] : views[id]) {
       if (spot && spot !== name) continue;
       const shot = await page.evaluate(([x, y]) => {
         const { stage, map } = window.gameScene, gl = stage.renderer.getContext();

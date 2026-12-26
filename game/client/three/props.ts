@@ -1,6 +1,6 @@
 import { along, black, type Builder, Finish as F, iron, type Model, noise, rust, sides, steel, timber } from './world/model';
 import { pane, pitched, sconce, shed, storefront, tent } from './world/buildings';
-import { bus, car, jeep, van } from './world/vehicles';
+import { bus, car, van } from './world/vehicles';
 import { boulder, tree, tuft } from './world/nature';
 import { sign } from './world/materials';
 
@@ -205,9 +205,9 @@ export const props: Record<string, Builder> = {
   container, fence:fence(true), farmFence:fence(false), wire, tower, fuel:drum, floodlight:flood, radio, generator,
   gate:(m,w,d,s)=>{ fence(true)(m,w,d,s); sign(m,1,.48,.517,0,.739,.076); },
   ammo:(m,w,d)=>{crate(m,w,d,0,0,0);crate(m,w*.827,d*.873,0,.491,0,.371);},
-  command:tent(false), barracks:tent(false), infirmary:tent(true), jeep:jeep(), truck:jeep(true),
+  command:tent(false), barracks:tent(false), infirmary:tent(true), 
   pine:tree('pine'), snag:tree('snag'), oak:tree('oak'), hay, rocks:(m,w,d,s)=>{for(let i=0;i<w*d*3;i++) boulder(m,(noise(i+s)-.5)*w,(noise(i*3+s)-.5)*d,.3,i+s);}, barn:shed('barn'), house:shed('house'),
-  well, mill, scarecrow, silo, tractor:jeep(false,true),
+  well, mill, scarecrow, silo, 
   cart:(m,w,d)=>{crate(m,w,d*.79,0,.248,0,.292);for(const j of sides) m.pipe(iron,[0,.247,j*d*.383],[0,.247,j*d*.49],.247);},
   planter:(m,w,d,s)=>{
     m.box(0x8a8b7e,w,.474,d,0,0,0,F.Concrete);

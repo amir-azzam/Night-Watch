@@ -9,6 +9,7 @@ import { bakeMirror, bakeShade, Ground } from './world/ground';
 import { sunThroughLeaves, share, World, COMMON } from './world/textures';
 import { LOOKS } from './world/looks';
 import { air } from './world/air';
+import { StillShade } from './world/still';
 import { sites } from './world/sites';
 
 interface Occluder { rect: Rect; reach: number; opacity: number; hard: [number, number]; soft: [number, number] }
@@ -42,6 +43,14 @@ const ART: Partial<Record<MapId, Record<string, Art>>> = {
   railyard: { ...own('railyard', ['gel_veins', 'cinder_heap']), oil_stain: { files: [CAMP_OIL] } },
 };
 
+/** Side of the squares that the map is split into, in metres. Only those on screen are drawn. */
+const CELL = 6;
+/** Tests the box of a mesh against the view. The sphere that three.js uses keeps far more off-screen parts. */
+const boxed = (mesh: THREE.Mesh) => {
+  mesh.intersectsFrustum = (view) => view.intersectsBox(mesh.geometry.boundingBox!);
+  return mesh;
+};
+
 const nameOf = (image: string) => image.replace(/^.*\/|\.png$/g, '');
 
 /** The model of a prop. Everything it draws near the ground has to fit the prop's solid. */
@@ -63,13 +72,15 @@ export class MapScene {
   private lamps: Lamp[] = [];
   private localLights = [new THREE.PointLight(), new THREE.PointLight()];
   private ground?: Ground;
+  private still = new StillShade();
 
-  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) { scene.add(this.root, ...this.localLights); }
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) { scene.add(this.root, this.still.caster, ...this.localLights); }
 
   show(id: MapId) {
     if (id === this.id) return false;
     this.id = id;
     this.ground?.dispose();
+    this.still.clear();
     this.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
       if (o.material !== this.paints.ghost) o.geometry.dispose();
@@ -161,7 +172,7 @@ export class MapScene {
     const site = sites[map.id], look = LOOKS[map.id];
     const cells = new Map<string, Cell>();
     const cellAt = (x: number, z: number) => {
-      const key = Math.floor(x / 9) + ',' + Math.floor(z / 9);
+      const key = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
       let cell = cells.get(key);
       if (!cell) cells.set(key, (cell = { model: new Model(), props: [] }));
       return cell;
@@ -190,26 +201,25 @@ export class MapScene {
       },
     });
 
-    const lights: Lamp[] = [], solids: THREE.Mesh[] = [];
+    const lights: Lamp[] = [], solids: THREE.Mesh[] = [], casters: Parameters<StillShade['bake']>[1] = [];
     for (const cell of cells.values()) {
-      const mesh = new THREE.Mesh(cell.model.geometry(), this.paints.opaque);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.customDepthMaterial = this.paints.depth;
+      const mesh = boxed(new THREE.Mesh(cell.model.geometry(), this.paints.opaque));
+      mesh.receiveShadow = true;
+      casters.push({ geometry: mesh.geometry, depth: this.paints.depth });
       this.root.add(mesh);
       solids.push(mesh);
       lights.push(...cell.model.lights);
       const [crowns, plants] = [cell.model.crowns(), cell.model.plants()].map((g, i) => {
         if (!g) return undefined;
-        const cards = new THREE.Mesh(g, this.paints.cards);
-        cards.castShadow = i === 0;
+        const cards = boxed(new THREE.Mesh(g, this.paints.cards));
         cards.receiveShadow = true;
-        cards.customDepthMaterial = this.paints.cardDepth;
+        if (i === 0) casters.push({ geometry: g, depth: this.paints.cardDepth });
         this.root.add(cards);
         return cards;
       });
       if (plants) plants.renderOrder = 1;
       if (!cell.props.length) continue;
-      const veil = new THREE.Mesh(mesh.geometry, this.paints.ghost);
+      const veil = boxed(new THREE.Mesh(mesh.geometry, this.paints.ghost));
       veil.visible = false;
       veil.renderOrder = -8;
       this.root.add(veil);
@@ -234,7 +244,8 @@ export class MapScene {
     this.root.add(ground.mesh, air(map.id));
     this.ready = Promise.all([w.shared, w.ground(map.id), ...this.decals(map)]).then(() => {
       if (this.ground !== ground) return;
-      const keep = new Set<THREE.Object3D>([this.root]);
+      this.still.bake(this.renderer, casters, w.sun.value);
+      const keep = new Set<THREE.Object3D>([this.root, this.still.caster]);
       ground.mesh.visible = glow.visible = false;
       ground.reflect(bakeMirror(this.renderer, this.scene, keep, PITCH));
       ground.mesh.visible = glow.visible = true;

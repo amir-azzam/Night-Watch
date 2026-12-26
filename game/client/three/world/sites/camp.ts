@@ -63,7 +63,7 @@ function dress(g: Grounds) {
     const away = offRoad(x, z);
     return away < 0 ? 0.14 : 0.3 + Math.min(0.17, away * 0.07);
   }, 1);
-  scraps(g, ['planks', 'chips', 'lid', 'rope', 'chips', 'pallet', 'papers', 'flags', 'tools', 'chips', 'tyre'], 150, (x, z) => offRoad(x, z) > 0.2);
+  scraps(g, ['planks', 'tins', 'canvas', 'rope', 'chips', 'sacks', 'pallet', 'logs', 'lid', 'tools', 'chips', 'ladder', 'papers', 'flags', 'tyre', 'tins'], 260, (x, z) => offRoad(x, z) > 0.2);
   for (let i = 0; i < 90; i++) {
     const x = noise(i * 7.3) * 47, z = noise(i * 4.9) * 47;
     if (!g.clear(x, z, 0.8) || offRoad(x, z) < 0.4) continue;

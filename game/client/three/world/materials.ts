@@ -50,7 +50,7 @@ const TABLES = `
   const float REACH[16] = float[16](1.7, 1.25, 2.3, .95, 1.7, 1.15, 1.3, 1.9, .82, .8, 1.5, 2.1, 1.5, 1.35, 1., 2.6);
   const float BUMP[16] = float[16](.35, .9, .5, .7, .75, 1.1, .5, 1., .8, 1.2, .5, .9, 1., 1.3, .9, .5);
   /* How much of each cell's own contrast and hue is kept. */
-  const float KEEP[16] = float[16](.9, .9, 1., 1., .5, .62, .85, 1., .75, 1., .55, .7, 1., 1., 1., 1.);
+  const float KEEP[16] = float[16](.9, .85, .6, 1., .5, .62, .85, 1., .75, 1., .55, .7, 1., 1., 1., 1.);
   const float METAL[16] = float[16](.25, 0., 0., 0., 0., .55, .6, 0., 0., 0., .3, .45, 0., 0., 0., 0.);
 `;
 
@@ -140,7 +140,7 @@ function solid(world: World, signs: T.Texture, ghost: boolean) {
           /* Rain draws dark streaks down walls. */
           if (lift < .5) {
             float streak = texture2D(masks, vec2((vPos.x + vPos.z) * .47 + seed, vPos.y * .035)).g;
-            diffuseColor.rgb *= 1. - .42 * smoothstep(.52, .74, streak) * (1. - .4 * vTile.y);
+            diffuseColor.rgb *= 1. - .34 * smoothstep(.52, .74, streak) * (1. - .4 * vTile.y);
           }
           bump = 1.;
         } else if (kind == 17. || kind == 21.) {
@@ -251,9 +251,10 @@ function cards(world: World) {
         /* A crown between the camera and a hero thins out in a fine grid. */
         if (vFade > .01 && fract(dot(floor(gl_FragCoord.xy), vec2(.5, .25))) < vFade * .9) discard;
         vec4 broad = texture2D(masks, vPos.xz * .09);
-        diffuseColor.rgb *= mix(vec3(dot(frond.rgb, vec3(.3, .55, .15))), frond.rgb, .72) * (.62 + .8 * broad.g);
+        bool low = cell == 4. || cell == 7. || cell == 2. || cell == 5.;
+        diffuseColor.rgb *= mix(vec3(dot(frond.rgb, vec3(.3, .55, .15))), frond.rgb, low ? .56 : .72) * (.62 + .8 * broad.g);
         float foot = cell == 1. || cell == 6. ? 1. : smoothstep(0., .5, vTile.y);
-        diffuseColor.rgb *= .36 + .64 * foot;
+        diffuseColor.rgb *= low ? .66 + .34 * foot : .36 + .64 * foot;
         /* Light that comes through the leaf from behind. */
         totalEmissiveRadiance += diffuseColor.rgb * mix(hazeTone, vec3(1.), .3) * .16 * foot * leafLight(vPos);`)
       // Leaves let light through, so both faces are lit from the same side.

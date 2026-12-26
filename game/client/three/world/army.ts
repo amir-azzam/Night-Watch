@@ -182,7 +182,7 @@ export const tent = (medical: boolean, cloth = canvas, wall = 0.92): Builder => 
       const a = Math.atan2(ridge - wall, half * 1.05), x = i * half * 0.52, y = wall + (ridge - wall) * 0.49, wide = 0.94;
       const tilt = (u: number, v: number, up: number): Point => [x + u * Math.cos(a), y - i * u * Math.sin(a) + up, 0.12 - v];
       const patch = (c: number, hw: number, hh: number, up: number) => m.quad(c, tilt(-hw, -hh, up), tilt(hw, -hh, up), tilt(hw, hh, up), tilt(-hw, hh, up), F.Cloth);
-      patch(0xe4dfcf, wide / 2, wide / 2, 0.035);
+      if (cloth === canvas || wall !== 0.92) patch(0xe4dfcf, wide / 2, wide / 2, 0.035);
       patch(0x2f6b46, wide * 0.36, wide * 0.13, 0.05);
       patch(0x2f6b46, wide * 0.13, wide * 0.36, 0.052);
     }

@@ -5,7 +5,7 @@ import { boulder, bush, litter, rough, tree, tuft } from '../nature';
 import { dim } from '../structures';
 import type { Grounds, Site } from '../site';
 
-const sage = [0x9aa594, 0x8b9a8a, 0xa8a78f, 0x838f82], embers = [0x8a4a30, 0x9a5c36, 0x6e4434, 0xa8743f];
+const sage = [0xa4bdb4, 0x97b0a8, 0xb6c0a8, 0x8fa8a0], embers = [0x8a4a30, 0x9a5c36, 0x6e4434, 0xa8743f];
 const RIVER = [31.9, 35.8];
 
 type Spot = [x: number, z: number];
@@ -82,7 +82,7 @@ function dress(g: Grounds) {
     for (const j of [0, 1]) at(x, z).leaf(Leaf.Grass, x + k * 0.2, -0.01, Z, 0.17 + k * 0.1, 0.22 + k * 0.24, (k - 0.7) * 2 + j * 1.3, -0.1 + j * 0.16, k > 0.8 ? 0xe0cfa2 : 0xc0b08a);
   }
   footings(g, { tints: sage, size: 0.55 }, embers, 1.3, /rocks|hay/);
-  meadow(g, 15000, { tints: sage, size: 0.34, tall: Leaf.Grass }, (x, z) => {
+  meadow(g, 19000, { tints: sage, size: 0.31, tall: Leaf.Grass }, (x, z) => {
     if (inField(x, z) || inRiver(x)) return 0;
     const off = offTrack(x, z);
     return off < 0.95 && off > 0.2 ? 0 : off < 0.2 ? 0.4 : 0.8;
@@ -96,7 +96,7 @@ function dress(g: Grounds) {
     for (let k = 0; k < 3; k++) bush(m, x + (noise(i * 5 + k) - 0.5) * 0.9, z + (noise(i * 7 + k) - 0.5) * 0.6, 0.42 + noise(i + k * 3) * 0.24, i + k, [0xffb486, 0xf2a478, 0xd8b088][k], k === 2 ? Leaf.Shrub : Leaf.Oak);
     litter(m, x, z, 0.8, 9, i, embers);
   }
-  scraps(g, ['planks', 'chips', 'flags', 'lid', 'chips', 'rope', 'planks', 'tools'], 70, (x, z) => !inRiver(x) && offTrack(x, z) > 1);
+  scraps(g, ['logs', 'chips', 'planks', 'flags', 'canvas', 'lid', 'chips', 'rope', 'sacks', 'ladder', 'tools', 'tins'], 130, (x, z) => !inRiver(x) && offTrack(x, z) > 1);
   // A plough left at the end of its last furrow.
   const m = at(8.6, 17.6);
   m.beam(iron, [8, 0.05, 17.5], [9.3, 0.13, 17.7], 0.05, 0.05, F.Rust);

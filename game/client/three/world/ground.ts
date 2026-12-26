@@ -6,6 +6,8 @@ import { COMMON, share, sunThroughLeaves, type World } from './textures';
 /** The four soils of a map are the cells of `ground-<map>.webp`. */
 export type Soil = 0 | 1 | 2 | 3;
 type Spot = [x: number, z: number];
+/** A paved area in metres, with the radius of its corners. */
+export type Plot = [x: number, z: number, w: number, d: number, r: number];
 
 export interface GroundPlan {
   /** The soil that stands for each ground image of the sim, and the one under and around them. */
@@ -18,6 +20,8 @@ export interface GroundPlan {
   gain?: (number | [number, number, number])[];
   /** How far soil edges wander, in metres, and how cracked each soil is. */
   ragged: number;
+  /** How far each soil is eased toward its own mean tone. */
+  ease?: [number, number, number, number];
   cracks?: [number, number, number, number];
   /** The side of cast slabs in soil 2, in metres. */
   slabs?: number;
@@ -51,6 +55,14 @@ export class GroundPainter {
   area(soil: Soil, x: number, z: number, w: number, d: number) {
     this.soil.fillStyle = ink(soil);
     this.soil.fillRect(x, z, w, d);
+  }
+
+  /** A paved area with round corners. */
+  slab(soil: Soil, [x, z, w, d, r]: Plot) {
+    this.soil.fillStyle = ink(soil);
+    this.soil.beginPath();
+    this.soil.roundRect(x, z, w, d, r);
+    this.soil.fill();
   }
 
   lane(soil: Soil, points: Spot[], width: number) {
@@ -165,7 +177,7 @@ function lampLight(lights: Lamp[], wet: boolean) {
 
 const everywhere = 'gl_Position = vec4((position.xz - 24.) / 32., 1. - position.y / 5., 1.);';
 
-function into(renderer: T.WebGLRenderer, target: T.WebGLRenderTarget, draw: () => void) {
+export function into(renderer: T.WebGLRenderer, target: T.WebGLRenderTarget, draw: () => void) {
   const old = renderer.getRenderTarget(), color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
   const shadows = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
@@ -294,14 +306,14 @@ export class Ground {
         soilMap: { value: this.canvases[0] }, wear: { value: this.canvases[1] }, glint: { value: this.canvases[3] },
         shade: { value: baked.shade.texture }, mirror: this.mirror,
         reach: { value: new T.Vector4(...plan.reach) }, laid: { value: new T.Vector4(...(plan.laid ?? [0, 0, 0, 0])) },
-        cracks: { value: new T.Vector4(...(plan.cracks ?? [0, 0, 0, 0])) }, gain: { value: (plan.gain ?? [1, 1, 1, 1]).map((v) => (typeof v === 'number' ? new T.Vector3(v, v, v) : new T.Vector3(...v))) }, ragged: { value: plan.ragged }, rain: { value: plan.damp },
+        cracks: { value: new T.Vector4(...(plan.cracks ?? [0, 0, 0, 0])) }, ease: { value: new T.Vector4(...(plan.ease ?? [0.34, 0.34, 0.34, 0.34])) }, gain: { value: (plan.gain ?? [1, 1, 1, 1]).map((v) => (typeof v === 'number' ? new T.Vector3(v, v, v) : new T.Vector3(...v))) }, ragged: { value: plan.ragged }, rain: { value: plan.damp },
         skyTone: { value: new T.Color(plan.sky) }, hole: { value: new T.Vector3(hole?.x, hole?.z, hole?.r) },
       });
       s.vertexShader = 'varying vec2 wp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp = position.xz;');
       s.fragmentShader = COMMON + `
         varying vec2 wp;
         uniform sampler2D soilMap, wear, glint, shade, mirror;
-        uniform vec4 reach, laid, cracks;
+        uniform vec4 reach, laid, cracks, ease;
         uniform vec3 gain[4];
         uniform vec3 skyTone, hole;
         uniform float ragged, rain;
@@ -346,10 +358,12 @@ export class Ground {
           float rough = bent.z;
           vec4 worn = texture2D(wear, fieldUV(wp + wander * .22));
           /* Scans have harder light in them than the paintings, so their contrast is eased. */
-          skin = mix(skin, vec3(dot(skin, vec3(.3, .55, .15))) * .3 + calm * .7, .34);
+          skin = mix(skin, vec3(dot(skin, vec3(.3, .55, .15))) * .3 + calm * .7, dot(ease, part));
           bent.xy *= .62;
           skin *= .62 + .76 * broad.g;
-          float split = texture2D(masks, wp / 7.3).r * dot(part, cracks);
+          /* Two sizes of crack: long ones across the road and a finer net between them. */
+          vec2 bend = wp + (mid.gr - .5) * .5;
+          float split = min(1., smoothstep(.12, .6, texture2D(masks, bend / 11.7 + .13).r) + .6 * texture2D(masks, wp / 7.3).r) * dot(part, cracks);
           ${plan.slabs ? `
             vec2 slab = abs(fract(wp / ${plan.slabs.toFixed(2)} + .5) - .5) * ${plan.slabs.toFixed(2)};
             split = max(split, (1. - smoothstep(.004, .024, min(slab.x + (mid.g - .5) * .1, slab.y + (broad.g - .5) * .14) + (fine.g - .5) * .035)) * part.z * .8);
@@ -360,7 +374,7 @@ export class Ground {
             float field = smoothstep(.3, .8, part.y);
             skin *= 1. - field * (.5 * smoothstep(.1, -.9, cos(row)) - .18 * smoothstep(.3, 1., cos(row)));
             bent.y += field * sin(row) * .7;` : ''}
-          skin *= 1. - .72 * split;
+          skin *= (1. - .8 * split) * (1. + .22 * smoothstep(.3, .7, mid.g) * dot(part, cracks));
           bent.xy *= 1. + split;
           /* Wheels press the soil down and leave it darker, with a pale crumbled lip. */
           float rut = worn.r * smoothstep(.2, .55, worn.r + (fine.g - .5) * .3);
@@ -383,11 +397,21 @@ export class Ground {
           skin *= 1. - .42 * max(shore, coat * .7);
           skin = mix(skin, skin * vec3(.42, .43, .46), water);
           bent.xy *= 1. - .92 * water;
+          ${plan.damp > 0 ? `
+            /* Drops still fall: a ring opens in one square of the puddle, then in another. */
+            for (int i = 0; i < 2; i++) {
+              vec2 q = wp * (i == 0 ? 2.3 : 3.7) + float(i) * 3.3, cell = floor(q);
+              vec2 dice = fract(sin(vec2(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)))) * 43758.5);
+              float life = clock * (.5 + dice.x * .5) + dice.y, t = fract(life);
+              vec2 drop = q - cell - .25 - .5 * fract(dice.yx * 7.7 + floor(life) * vec2(.37, .71));
+              float far = length(drop);
+              bent.xy += drop / max(far, .01) * sin((far - t * .5) * 44.) * smoothstep(.1, 0., abs(far - t * .46)) * (1. - t) * water * .24;
+            }` : ''}
           rough = mix(mix(rough, .42, coat), .09, water);
           float open = texture2D(shade, fieldUV(wp)).r;
           diffuseColor.rgb = skin;
           vec3 lamp = texture2D(spill, fieldUV(wp)).rgb;
-          totalEmissiveRadiance += lamp * lamp * (skin * 5.5 + .012) * open;
+          totalEmissiveRadiance += lamp * lamp * (skin * 5.5 + .012 + .022 * coat) * open;
           {
             float gloss = water * .5 + coat * .16 + shore * .03;
             if (gloss > .005) {
@@ -399,7 +423,7 @@ export class Ground {
               seen = mix(seen, image.rgb, clamp(image.a, 0., 1.));
               totalEmissiveRadiance += seen * gloss * (.55 + .45 * open);
               vec3 streak = texture2D(glint, at).rgb;
-              totalEmissiveRadiance += streak * streak * (coat * 1.1 + water * 1.5) * (.5 + fine.g);
+              totalEmissiveRadiance += streak * streak * (coat * 1.9 + water * 1.6) * (.4 + 1.2 * fine.g);
             }
           }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rough, .06, 1.);')
@@ -408,7 +432,9 @@ export class Ground {
         .replace('#include <aomap_fragment>', `
           reflectedLight.indirectDiffuse *= open;
           reflectedLight.directDiffuse *= .45 + .55 * open;
-          reflectedLight.indirectSpecular *= open;`);
+          reflectedLight.indirectSpecular *= open;
+          /* The low sun is behind cloud in wet maps, so it leaves no white disc in the water. */
+          reflectedLight.directSpecular *= 1. - .93 * water;`);
     };
     return material;
   }

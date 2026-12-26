@@ -58,9 +58,9 @@ export function cliff(m: Model, x0: number, x1: number, z0: number, z1: number, 
 }
 
 /** Leaves and twigs blown into a corner. */
-export function litter(m: Model, x: number, z: number, r: number, n: number, s: number, tones: number[]) {
+export function litter(m: Model, x: number, z: number, r: number, n: number, s: number, tones: number[], big = 1) {
   for (let i = 0; i < n; i++) {
-    const a = noise(i * 3.7 + s) * 6.283, t = Math.sqrt(noise(i * 5.3 + s)) * r, w = 0.032 + noise(i + s) * 0.03;
+    const a = noise(i * 3.7 + s) * 6.283, t = Math.sqrt(noise(i * 5.3 + s)) * r, w = (0.032 + noise(i + s) * 0.03) * big;
     const X = x + Math.cos(a) * t, Z = z + Math.sin(a) * t, b = noise(i * 9 + s) * 6.283, dx = Math.cos(b) * w, dz = Math.sin(b) * w;
     m.quad(tones[i % tones.length], [X - dx, 0.014, Z - dz], [X + dz * 0.6, 0.026, Z - dx * 0.6], [X + dx, 0.014, Z + dz], [X - dz * 0.6, 0.03, Z + dx * 0.6], F.Plain);
   }
