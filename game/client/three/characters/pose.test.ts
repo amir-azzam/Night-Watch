@@ -3,7 +3,7 @@ import { ENEMY_TYPES, type HeroId } from '../../../shared/types';
 import { Horde } from '../horde';
 import { costume } from '../heroMesh';
 import { pose } from './pose';
-import { makeRig } from './rig';
+import { hullOf, joints, makeRig } from './rig';
 import { patterns } from './wardrobe';
 import { expect, it } from 'vitest';
 import { HeroMotion } from './motion';
@@ -61,6 +61,31 @@ it('keeps the evolved sword tip off the ground all the way through a dodge',()=>
     expect(rig.bones.handR.localToWorld(new T.Vector3(0,0,132)).y).toBeGreaterThan(0);
   }
   expect(m.state).toBe('idle');
+});
+
+const everyone=(Object.keys(patterns) as HeroId[]).flatMap(id=>[[id,'base',false],[id,'evolved',true]] as const);
+it.each(everyone)('keeps %s (%s) and what they carry above the ground in every action',(id,_,ev)=>{
+  const body=costume(id,ev), {position,skinIndex}=body.attributes, v=new T.Vector3();
+  const actions={idle:1,run:40,fire:30,cast:30,roll:22,down:60,revive:45,win:60};
+  for(const [action,frames] of Object.entries(actions)) {
+    const p:PlayerSnap={...start,h:id}, m=new HeroMotion(p), rig=makeRig();
+    rig.hull=hullOf(body);
+    if(action==='revive') m.update({...p,ls:1},.7,0,false);
+    if(action==='fire') m.fire(0);
+    if(action==='cast') m.spell(0);
+    let lowest=Infinity;
+    for(let frame=0;frame<frames;frame++) {
+      if(action==='run'||action==='roll') p.x+=6;
+      m.update({...p,ls:action==='down'?1:0,dsh:action==='roll'&&frame===0},1/60,0,action==='win');
+      pose(rig,id,m);
+      rig.pivot.updateMatrixWorld(true);
+      const world=joints.map(j=>rig.bones[j].matrixWorld);
+      for(let i=0;i<position.count;i+=3) lowest=Math.min(lowest,v.fromBufferAttribute(position,i).applyMatrix4(world[skinIndex.getX(i)]).y);
+    }
+    // In centimetres. A sole that turns over may dip a little.
+    expect(lowest,action).toBeGreaterThan(-3);
+  }
+  body.dispose();
 });
 
 it('lowers a downed hero, lets them get up, and resolves the end of the match',()=>{

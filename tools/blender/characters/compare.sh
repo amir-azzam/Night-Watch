@@ -21,6 +21,6 @@ for scene in start crowd infected tank split; do
   magick "$ref" "$source_dir/$scene.jpg" -resize 960x540 +append -quality 90 "$dest/$scene.jpg"
 done
 if [[ -f "$source_dir"/roll.jpg ]]; then
-  magick montage "$source_dir"/{run,fire,cast,roll,hit,down,revive,death,win}.jpg -tile 3x3 -geometry '560x315+2+2' -background '#171819' -quality 91 "$dest/movement.jpg"
+  magick montage "$source_dir"/{run,slash,smash,shoot,bow,cast,roll,hit,down,revive,death,win}.jpg -tile 3x4 -geometry '560x315+2+2' -background '#171819' -quality 91 "$dest/movement.jpg"
   magick docs/screens/v4/boss-sweep-swing.png "$source_dir/sweep.jpg" -resize 960x540 +append -quality 91 "$dest/sweep.jpg"
 fi

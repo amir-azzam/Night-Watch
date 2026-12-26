@@ -1,4 +1,6 @@
-// From game/ after npm run build, run node ../tools/blender/characters/check.mjs /tmp/crew [perf|quick]
+// From game/ after npm run build, run node ../tools/blender/characters/check.mjs /tmp/crew [parts]
+// Parts are any of start,crowd,heroes,horde,boss,motion,maps, separated by commas. capture.sh runs
+// them side by side. Run perf on its own, since anything else on the GPU changes the numbers.
 // Live game, plus controlled poses using the same scene, lights and renderer.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,10 +17,12 @@ const { refreshStats } = require('./server/sim/players.ts');
 const { makeBrain } = require('./scripts/bot-brain.ts');
 const wire = require('./shared/wire.ts');
 const out = process.argv[2] ?? '/tmp/crew';
-const mode = process.argv[3];
+const parts = new Set((process.argv[3] ?? 'start,crowd,heroes,horde,boss,motion,maps').split(','));
+const perf = parts.has('perf');
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.PORT ?? 3401);
 const app = await startApp({ port, profilesPath: null });
+const site = 'http://localhost:' + app.port;
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome',
   args: ['--enable-gpu', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: {width:1280,height:720} });
@@ -32,14 +36,14 @@ const shot = name => page.screenshot({ path: resolve(out, name + '.jpg'), qualit
 const crew = ['pella','sivra','brontel','ombru','kestil','dorrum','veskir','nacreth','tullo','torven'];
 let room;
 async function bot(index) {
-  const socket = new WebSocket('ws://localhost:' + port + '/ws');
+  const socket = new WebSocket('ws://localhost:' + app.port + '/ws');
   bots.push(socket);
   const decode = wire.snapshotDecoder(), brain = makeBrain(index);
   const send = msg => socket.send(JSON.stringify(msg));
   let id, seq = 0;
   const timer = setInterval(() => {
     const p = room.world?.players.find(o => o.id === id);
-    if (p && mode === 'perf') send({t:'in',s:++seq,...brain(room.world,p)});
+    if (p && perf) send({t:'in',s:++seq,...brain(room.world,p)});
   }, 1000/30);
   socket.on('close', () => clearInterval(timer));
   await new Promise(resolve => {
@@ -54,7 +58,7 @@ async function bot(index) {
 }
 let timer;
 try {
-  await page.goto('http://localhost:' + port + '/?room=CREW&debug=1');
+  await page.goto(site + '/?room=CREW&debug=1');
   await page.getByPlaceholder('Your name').fill('Scout');
   await page.getByRole('button',{name:'Join room'}).click();
   await page.getByRole('heading',{name:'Pick a hero'}).waitFor();
@@ -68,8 +72,8 @@ try {
   world.players.forEach((p,i) => Object.assign(p,{x:2400+(i ? 185*i : 0),y:2400,invulnUntil:1e12}));
   await page.waitForFunction(() => window.animReport?.().heroes.length === 4 && window.animReport().ready);
   await wait(1000);
-  if(mode !== 'perf') await shot('start');
-  if(mode !== 'quick') {
+  if(parts.has('start')) await shot('start');
+  if(perf || parts.has('crowd')) {
     world.time = 720;
     world.team.level = 22;
     world.spawning = true;
@@ -101,8 +105,8 @@ try {
         spawnEnemy(world,type === 'brute' && brutes>=4?'shambler':type,p.x+Math.cos(a)*r,p.y+Math.sin(a)*r*0.6);
       }
     },30);
-    await wait(mode==='perf'?10000:4400);
-    await shot('crowd');
+    await wait(perf?10000:4400);
+    await shot(perf?'perf':'crowd');
     const stats = await page.evaluate(async ms => {
       const g = window.gameScene, gl = g.stage.renderer.getContext();
       const gpu = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
@@ -118,12 +122,12 @@ try {
       const q = (a,p) => [...a].sort((a,b)=>a-b)[Math.floor(p*a.length)];
       return {gpu,frames:frame.length,median:q(frame,.5),p99:q(frame,.99),cpu:q(work,.5),cpu99:q(work,.99),
         enemies:q(enemies,.5),calls:q(calls,.5),triangles:q(tris,.5),peakTriangles:Math.max(...tris),players:g.heroes.size};
-    },mode==='perf'?30000:1500);
+    },perf?30000:1500);
     console.log(stats);
-    writeFileSync(resolve(out,'stats.json'),JSON.stringify(stats,null,2));
+    writeFileSync(resolve(out,perf?'perf.json':'stats.json'),JSON.stringify(stats,null,2));
     clearInterval(timer);
   }
-  if(mode!=='perf') {
+  if(['heroes','horde','boss','motion','maps'].some(p=>parts.has(p))) {
     await page.evaluate(() => {
       const g = window.gameScene;
       g.stage.renderer.setAnimationLoop(null);
@@ -141,7 +145,7 @@ try {
       });
       writeFileSync(resolve(out,name+'.jpg'),Buffer.from(data.split(',')[1],'base64'));
     }
-    for (const [i,id] of crew.entries()) {
+    if(parts.has('heroes')) for (const [i,id] of crew.entries()) {
       await capture(id, ({id,i}) => {
         const g = window.gameScene, s = g.stage, snap = g.deps.interp.latest;
         const ps = snap.ps.slice(0,3).map((p,k) => ({...p,h:id,x:2400+(k-1)*155,y:2400,
@@ -152,7 +156,7 @@ try {
         for(const p of ps) for(let k=0;k<35;k++) g.heroes.get(p.id).view.update(p,1/60,p.aim,false);
       },{id,i});
     }
-    await capture('infected', kinds => {
+    if(parts.has('horde')) await capture('infected', kinds => {
       const g = window.gameScene, s = g.stage;
       for(const {view} of g.heroes.values()) view.root.visible=false;
       const list = [0,1,2,3,4,5].map((kind,i)=>({id:11+i,kind:kinds.indexOf(['shambler','runner','spitter','bloater','brute','nest'][kind]),x:2010+i*150,y:2400,extra:100,flags:0}));
@@ -161,7 +165,7 @@ try {
       g.fixtures.update(list,null,[],heroes,5,7,6,.016);
       s.camera.position.set(24,4.3,34); s.camera.lookAt(24,1.3,24);
     }, ENEMY_TYPES);
-    for(const split of [false,true]) await capture(split?'split':'tank', split => {
+    if(parts.has('boss')) for(const split of [false,true]) await capture(split?'split':'tank', split => {
       const g = window.gameScene, s = g.stage;
       g.horde.clear(); s.setLook('hospital');
       const boss = {hp:split?39:99,mhp:100,enraged:split,stunned:false,mark:0};
@@ -170,7 +174,7 @@ try {
       for(let i=0;i<130;i++) g.fixtures.update(list,boss,i<120?[cone]:[],[{x:2600,y:2800,ls:0}],5,7,6,1/60);
       s.camera.position.set(24,10.3,37); s.camera.lookAt(25.5,1.45,25.6);
     },split);
-    await capture('sweep', () => {
+    if(parts.has('boss')) await capture('sweep', () => {
       const g=window.gameScene,s=g.stage;
       const snap=g.deps.interp.latest;
       const ps=snap.ps.map((p,k)=>({...p,h:['pella','tullo','torven','sivra'][k],x:2150+165*k,y:2640,aim:-1.4,ls:0,inv:false}));
@@ -180,11 +184,14 @@ try {
       g.circles.begin(0); g.drawPlayers(ps,snap,0,.016); g.circles.commit();
       for(let i=0;i<25;i++) g.fixtures.update([tank],boss,i<16?[{a:1.02,arc:2.094,p:.87,o:0}]:[],ps,5,7,6,1/60);
     });
-    for (const action of ['run','fire','cast','roll','hit','down','revive','death','win']) await capture(action, action => {
+    // Each picture is one hero in one action at four moments, left to right.
+    const actions = {run:['run','tullo'],slash:['fire','kestil'],smash:['fire','dorrum'],shoot:['fire','torven'],bow:['fire','veskir'],
+      cast:['cast','sivra'],roll:['roll','kestil'],hit:['hit','brontel'],down:['down','ombru'],revive:['revive','pella'],death:['death','nacreth'],win:['win','brontel']};
+    if(parts.has('motion')) for (const [name,[action,hero]] of Object.entries(actions)) await capture(name, ([action,hero]) => {
       const g=window.gameScene,s=g.stage,snap=g.deps.interp.latest;
       g.reset();s.setLook('camp'); s.follow(2400,2400,1);
       s.camera.position.set(24,4.4,31.2); s.camera.lookAt(24,1,24);
-      const ps=snap.ps.map((p,k)=>({...p,h:'kestil',x:2115+190*k,y:2400,aim:.55,ls:0,dsh:false,inv:false,ev:false,hp:100}));
+      const ps=snap.ps.map((p,k)=>({...p,h:hero,x:2115+190*k,y:2400,aim:.55,ls:0,dsh:false,inv:false,ev:false,hp:100}));
       g.drawPlayers(ps,snap,0,.016);
       for (const [i,p] of ps.entries()){
         const h=g.heroes.get(p.id).view;
@@ -208,8 +215,8 @@ try {
           h.update(p,1/60,.55,action==='win');
         }
       }
-    },action);
-    if(mode!=='quick') for(const [i,map] of ['city','camp','farm','hospital','railyard'].entries()) {
+    },[action,hero]);
+    if(parts.has('maps')) for(const [i,map] of ['city','camp','farm','hospital','railyard'].entries()) {
       await capture(map, ({i,map,crew})=>{
         const g=window.gameScene,s=g.stage, snap=g.deps.interp.latest;
         g.reset(); g.map.show(map); s.setLook(map); s.follow(2400,2400,1);

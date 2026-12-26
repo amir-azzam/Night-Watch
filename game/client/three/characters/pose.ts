@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { HeroId } from '../../../shared/types';
 import { type HeroMotion, smooth } from './motion';
-import type { Point, Rig } from './rig';
+import { joints, type Joint, type Point, type Rig } from './rig';
 import { patterns } from './wardrobe';
 
 const V = T.Vector3;
@@ -23,6 +23,30 @@ export function limb(a:T.Bone,b:T.Bone,from:T.Vector3,to:T.Vector3,pole:T.Vector
   b.quaternion.setFromUnitVectors(down,to.clone().sub(mid).normalize());
   a.scale.y = b.scale.y = Math.max(1,half/length);
 }
+
+const trunk = joints.filter(name => !/^(arm|sleeve|hand)|string|tail/.test(name));
+const probe = new V();
+/** How far the lowest point of these joints is above the ground. */
+function lowest(rig:Rig, names:readonly Joint[]) {
+  let low = Infinity;
+  for (const name of names) {
+    const bone = rig.bones[name];
+    for (const p of rig.hull[joints.indexOf(name)]) {
+      probe.copy(p).multiply(bone.scale).applyQuaternion(bone.quaternion).add(bone.position).applyQuaternion(rig.pivot.quaternion);
+      low = Math.min(low,probe.y+rig.pivot.position.y);
+    }
+  }
+  return low;
+}
+
+// How things lie on the ground, as the directions of their x, y and z axes. A pole and a bow point
+// along the body, a gun and a blade lie on their side, and the shield lies on its back.
+const lying = {
+  pole: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new V(0,1,0),new V(0,0,1),new V(1,0,0))),
+  gun: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new V(0,1,0),new V(-1,0,0),new V(0,0,1))),
+  shield: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new V(1,0,0),new V(0,0,-1),new V(0,1,0))),
+};
+const poles = new Set<HeroId>(['pella','tullo','dorrum']);
 
 function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
   const {spine,handL,handR,string} = rig.bones;
@@ -85,22 +109,26 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number) {
   for(const side of ['R','L'] as const) {
     const s=side==='L'?1:-1;
     const target=side==='L'?left:right;
-    target.lerp(new V(s*19,31,21),tuck).lerp(new V(s*30,-3,s*7),fall);
+    target.lerp(new V(s*19,31,21),tuck);
     const hand=side==='L'?handL:handR;
     const start=point(spine,s*20,42,0);
     hand.position.copy(target).applyQuaternion(spine.quaternion).add(spine.position);
     hand.rotation.set(...(side==='L'?leftAngle:[pitch,yaw,roll] as Point),'YXZ');
     hand.quaternion.premultiply(spine.quaternion);
+    const upright = side==='R' ? poles.has(id) : id==='brontel'||id==='veskir';
     // Turn long weapons parallel to the roll axis before the shoulders invert.
-    if (tuck>0) {
-      const upright=id==='pella'||id==='tullo'||id==='dorrum'||(side==='L'&&(id==='brontel'||id==='veskir'));
-      const along = upright? new T.Euler(0,0,-s*Math.PI/2) : new T.Euler(0,s*Math.PI/2,0);
-      hand.quaternion.slerp(new T.Quaternion().setFromEuler(along),smooth(tuck*2.5));
+    if (tuck>0) hand.quaternion.slerp(new T.Quaternion().setFromEuler(upright?new T.Euler(0,0,-s*Math.PI/2):new T.Euler(0,s*Math.PI/2,0)),smooth(tuck*2.5));
+    const still = rig.pivot.quaternion.clone().invert();
+    if (fall>0) {
+      // On the ground a hand and what it holds lie flat beside the body, whichever way that has turned.
+      const flat = side==='L' && id==='brontel' ? lying.shield : upright ? lying.pole : lying.gun;
+      const spot = new V(s*(side==='L'&&id==='brontel'?58:42),8,s*7-6).sub(rig.pivot.position).applyQuaternion(still);
+      hand.position.lerp(spot,fall);
+      hand.quaternion.slerp(still.clone().multiply(flat),smooth(fall*1.3));
     }
-    // Let long weapons lie alongside the body on the ground.
-    hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(
-      id==='pella'||id==='tullo'||id==='dorrum' ? 0 : -Math.PI/2,0,s*.24
-    )),fall);
+    // Whatever the arm was doing, the weapon stays above ground.
+    const under = lowest(rig,[`hand${side}`]);
+    if (under<0) hand.position.add(new V(0,-under,0).applyQuaternion(still));
     limb(rig.bones[`arm${side}`],rig.bones[`sleeve${side}`],start,hand.position,
       new V(.67*s,-.8,-.72).applyQuaternion(spine.quaternion),32);
   }
@@ -147,7 +175,10 @@ export function pose(rig:Rig,id:HeroId,m:HeroMotion) {
     foot.rotation.set(.9*lift*run+.9*tuck,legYaw+s*.13,s*.36*fall,'YXZ');
     limb(b[`thigh${side}`],b[`shin${side}`],from,foot.position,new V(.12*s,0,1).applyAxisAngle(up,legYaw),42.5);
   }
-  arms(id,rig,m,tuck,fall);
-  pivot.rotation.set(tau*smooth(m.roll)-1.37*fall-.16*smooth(m.fallen*2),0,.22*fall);
+  pivot.rotation.set(tau*smooth(m.roll)-1.44*fall-.1*smooth(m.fallen*2),0,.16*fall);
   pivot.position.set(0,93-46*tuck-77*fall,0).sub(new V(0,93,0).applyQuaternion(pivot.quaternion));
+  // Roll and fall on the hero's own outline: a backpack lifts the body, and nothing sinks.
+  const weight=Math.max(tuck,fall), low=weight>0?lowest(rig,trunk):0;
+  if(Number.isFinite(low)) pivot.position.y-=low<0?low:low*weight;
+  arms(id,rig,m,tuck,fall);
 }

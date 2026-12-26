@@ -10,7 +10,7 @@ import { easeAngle } from '../anim/direction';
 import { BOSS_ANIM } from '../anim/profiles';
 import type { Lerped } from '../interp';
 import { box, mesh, rod } from './shapes';
-import { claw, colony, enamel, hatch, pipes, plate, rupture, tendril, viscera } from './characters/waste';
+import { claw, colony, enamel, hatch, jelly, pipes, plate, rupture, spill, tendril, viscera, webs } from './characters/waste';
 import { S } from './stage';
 
 // The gel is the same two colours on every infected thing. Never green: green is healing.
@@ -36,18 +36,19 @@ class Tank {
   private ropes: THREE.Group[] = [];
   private plates: THREE.Group[];
   private core: THREE.Mesh;
-  private tear = rupture();
+  private tear = rupture(this.liquid.material);
+  private webs = webs(RADIUS*.78);
   private arm = claw(ARM);
   private needle = mesh([rod(0x942a1d,[0,0,0],[0,.156,0],.016)]);
   private lid = hatch(RADIUS*.78);
-  private pool = new THREE.Mesh(new THREE.SphereGeometry(1,24,10),new THREE.MeshPhongMaterial({color:0x5a2b2e}));
+  private pool = spill();
   private split = 0;
   private clock = 0;
 
   constructor() {
     const r=RADIUS*.78;
     const material=this.liquid.material;
-    this.gel=new THREE.Mesh(new THREE.CylinderGeometry(r*.91,r*.86,2.36,32).translate(0,1.18,0),material);
+    this.gel=new THREE.Mesh(jelly(r,2.36),material);
     this.gel.position.y=.35;
     this.core=new THREE.Mesh(new THREE.SphereGeometry(.78,20,14).translate(0,.72,0),material);
     this.core.position.y=1.07;
@@ -60,10 +61,12 @@ class Tank {
     }
     this.plates=[0,1,2].map(i=>plate(r,i,this.stencil));
     this.needle.position.set(-.69,2.23,1.34);
-    this.tear.position.set(.02,0,r);
+    // The tear is in the front plate and goes with it.
+    this.tear.position.set(0,0,r+.02);
+    this.plates[0].add(this.tear);
     this.lid.position.set(-r*.88,2.76,-r*.84);
     this.lid.rotation.set(-.72,.24,.65);
-    this.body.add(this.gel,this.surface,this.lid,this.needle,pipes(r),this.tear,this.core,...this.plates);
+    this.body.add(this.gel,this.surface,this.lid,this.needle,pipes(r),this.webs,this.core,...this.plates);
     this.root.add(this.body,this.arm,this.pool);
     for(let i=0;i<8;i++){
       const rope=new THREE.Group();
@@ -160,8 +163,11 @@ class Tank {
       plate.rotation.set(Math.cos(a) * lean, 0, -Math.sin(a) * lean);
     });
     // Stunned, the tear opens wide and the core shows: the moment to hit her.
-    const open = state.stunned ? 3 : 1;
+    const open = state.stunned ? 2.3 : 1;
     this.tear.scale.x += (open - this.tear.scale.x) * Math.min(1, dt * 10);
+    this.tear.scale.z = .75 + .25 * this.tear.scale.x + .08 * Math.sin(t * 2.6);
+    this.webs.visible = apart > .04 && !dead;
+    this.webs.scale.set(.76 + .24 * apart, 1, .76 + .24 * apart);
     const pulse = state.enraged ? 0.5 + 0.5 * Math.sin(this.clock * Math.PI * 4) : 0;
     this.core.scale.set(1,1.15+.62*apart+.16*pulse,1);
     this.liquid.heat.value=state.stunned?.95:.12+.47*apart+.73*pulse;
@@ -180,7 +186,6 @@ class Tank {
       this.core.scale.y=2*(1-k);
       this.liquid.material.emissive.multiplyScalar(1-k);
       this.pool.scale.set(1.84+1.15*k,.08,1.84+.92*k);
-      this.tear.scale.y=1-.84*k;
       this.surface.position.y = .35 + 2.36 * this.gel.scale.y;
       for (const rope of this.ropes) rope.scale.set(1 + k * 0.5, 1 - k * 0.8, 1 + k * 0.5);
       this.root.position.y = -Math.max(0, state.death - 2.5) * 0.7;

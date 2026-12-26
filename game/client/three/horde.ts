@@ -16,8 +16,16 @@ const CAP = 420;
 const CORPSE_CAP = 40;
 const RISE_SECONDS = .7;
 const WALKERS = Object.keys(KINDS) as Walker[];
-const TINTS = [[1,1,1],[.66,.76,.85],[.8,.7,.62],[1.09,.94,.77],[.6,.56,.57]] as const;
+const TINTS = [[1,1,1],[.8,.88,.98],[.95,.86,.76],[1.1,1.02,.9],[.76,.72,.72]] as const;
 type Poses = ReturnType<typeof bake>;
+
+/** The painted clothes, skin and faces. Tests run without a page and see plain cloth. */
+function painted() {
+  const map = typeof document === 'undefined' ? new THREE.Texture() : new THREE.TextureLoader().load('models/infected.webp');
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
 
 function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Texture | null } }) {
   material.onBeforeCompile = (shader) => {
@@ -27,13 +35,16 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         uniform highp sampler2D bones;
         varying vec3 clothP;
         attribute vec3 zcolor;
-        attribute vec3 rig;    // bone, takes the tint, glows
+        attribute vec3 rig;    // bone, wears the painted cloth, glows
         attribute vec3 frames; // from, to, blend
         attribute vec3 tint;
         attribute vec4 flash;
         varying vec3 vZed;
         varying float vGlow;
+        varying float rawGlow;
         varying float vDead;
+        varying vec4 vWear;
+        varying vec4 vFlash;
         mat3x4 boneAt(float row) {
           int x = int(rig.x) * 3, y = int(row);
           return mat3x4(texelFetch(bones, ivec2(x, y), 0), texelFetch(bones, ivec2(x + 1, y), 0), texelFetch(bones, ivec2(x + 2, y), 0));
@@ -45,22 +56,43 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
       .replace('#include <begin_vertex>', `vec3 transformed = vec4(position, 1.0) * pose;
         clothP = position;
         vDead = max(0.,-flash.a);
-        vZed = mix(zcolor * mix(vec3(1.0), tint, rig.y), flash.rgb, max(0.,flash.a));
+        vZed = zcolor;
+        vWear = vec4(tint, rig.y);
+        vFlash = vec4(flash.rgb, max(0.,flash.a));
+        rawGlow = rig.z;
         vGlow = rig.z * (1. - vDead); `);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vZed; varying vec3 clothP; varying float vGlow; varying float vDead;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vZed; varying vec3 clothP; varying float vGlow; varying float rawGlow; varying float vDead; varying vec4 vWear; varying vec4 vFlash;
+        const vec3 luma = vec3(.35,.5,.15);`)
       .replace('#include <map_fragment>', `
-        vec2 patchUV = clothP.xy + clothP.z * vec2(.56,.43);
-        float dirt = fract(sin(dot(floor(patchUV*.52),vec2(13.37,27.33))) * 8713.);
-        float weave = sin(patchUV.y*1.7+sin(patchUV.x*.51)*2.) * .085;
-        float stain = smoothstep(.45,.96,sin(patchUV.x*.24)*cos(patchUV.y*.21)+dirt*.32);
-        diffuseColor.rgb = mix(vZed*(.69+.45*dirt+weave), vec3(.088,.022,.023),stain*.58);
-        diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*.26+vec3(.038,.008,.01),vDead);`)
+        vec3 ink = texture2D(map, vMapUv).rgb;
+        // Threads of darker gel run under the surface of every lump.
+        float cell = sin(clothP.x*.9+sin(clothP.y*.7)*1.6)*cos(clothP.y*.8+sin(clothP.z*.9)*1.4);
+        vec3 lump = vZed * mix(vec3(.9), vec3(.92,.66,.66) * (.5 + .5*smoothstep(-.7,.6,cell)), step(.01,rawGlow));
+        diffuseColor.rgb = mix(lump, pow(ink,vec3(.92)) * .94 * vWear.rgb, vWear.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vFlash.rgb, vFlash.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*.3+vec3(.03,.008,.01),vDead);`)
+      .replace('#include <normal_fragment_maps>', `
+        vec2 du=dFdx(vMapUv), dv=dFdy(vMapUv);
+        float relief=dot(ink,luma);
+        vec2 slope=vec2(dot(texture2D(map,vMapUv+du).rgb,luma),dot(texture2D(map,vMapUv+dv).rgb,luma))-relief;
+        vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition);
+        vec3 r1=cross(py,normal), r2=cross(normal,px);
+        float det=dot(px,r1);
+        normal=normalize(abs(det)*normal-sign(det)*(slope.x*r1+slope.y*r2)*.02*vWear.a);`)
       .replace('#include <emissivemap_fragment>', `
-        float wet = pow(saturate(dot(normal, normalize(vec3(-.35,.64,1.)))),16.);
-        totalEmissiveRadiance += vGlow * (vec3(.92,.075,.055) + wet*.94);`)
+        vec3 eye = normalize(vViewPosition);
+        float facing = saturate(dot(normal, eye));
+        // Gel lets light through where it is thick, and catches one hard highlight because it is wet.
+        float wet = pow(saturate(dot(reflect(-eye,normal), normalize(vec3(-.3,.86,.42)))),24.);
+        float gelled = step(.01,vGlow)*(1.-vWear.a*.75);
+        totalEmissiveRadiance += vGlow * vec3(1.,.09,.06) * (.1+.9*facing*facing*facing+.35*smoothstep(.2,.9,cell));
+        totalEmissiveRadiance += gelled * (1.-vDead) * (wet*vec3(1.,.8,.74)*.7 + pow(1.-facing,3.)*vec3(.16,.012,.012));`)
       .replace('#include <opaque_fragment>', `
-        outgoingLight += vec3(.024,.026,.033)*(1.-vDead)*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);
+        // Enough sky on the shoulders to lift each one off the one behind.
+        outgoingLight += diffuseColor.rgb*.14;
+        outgoingLight += vec3(.07,.076,.09)*(1.-vDead)*pow(1.-facing,3.)*(.3+.7*saturate(normal.y));
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => 'zombie';
@@ -140,7 +172,7 @@ export class Horde {
   private build(poses: Poses) {
     this.poses = poses;
     this.uniforms.bones.value = poses.texture;
-    const material = new THREE.MeshLambertMaterial();
+    const material = new THREE.MeshLambertMaterial({ map: painted() });
     animated(material, this.uniforms);
     for (const type of WALKERS) {
       for (const variant of KINDS[type].bodies) {
@@ -353,7 +385,7 @@ export class Horde {
       body.tint.setXYZ(i, tint[0], tint[1], tint[2]);
       // Zombies are under fire most of the time, so the flash is faint.
       if(z.clip==='die') body.flash.setXYZW(i,0,0,0,-Math.min(1,z.clipT*2.8));
-      else if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 1, 1, 0.22);
+      else if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 0.82, 0.74, 0.1);
       else if (z.swell) body.flash.setXYZW(i, 0.77, 0.12, 0.1, 0.36);
       else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.45, 0.7, 0.22);
       else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.2, 0.4, 0.7, 0.15);

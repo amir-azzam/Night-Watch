@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { ball, box, cylinder, mesh, rod, tint } from '../shapes';
+import { ball, box, cylinder, merge, mesh, rod, tint } from '../shapes';
 import { tube, type Point } from './rig';
 
-const dark=0x5a2b2e, flesh=0xa85a55, gel=0xc9736b, grey=0x777774, polished=0xb5b5aa;
+const dark=0x5a2b2e, flesh=0x93443f, gel=0xc9736b, hot=0xff5a4a, grey=0x777774, polished=0xb5b5aa;
 const tau=Math.PI*2;
 
 // Bake the worn enamel, welds and the ward stencil once, in barrel coordinates.
@@ -79,63 +79,145 @@ export function plate(r:number,index:number,map:T.Texture){
 
 const steelEdge=0x92918b;
 const hardware=new T.MeshPhongMaterial({vertexColors:true,specular:0x686061,shininess:26,side:T.DoubleSide});
-const tissue=new T.MeshPhongMaterial({vertexColors:true,specular:0xa28886,shininess:36});
+// Everything soft on her is one material: raw cords, the bed rails they hold on to and wet gel.
+const FLESH=0, METAL=1, GEL=2;
+const tissue=new T.MeshPhongMaterial({vertexColors:true,specular:0x6d4c4a,shininess:42});
 tissue.onBeforeCompile=shader=>{
-  shader.vertexShader=shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 fleshP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nfleshP=position;');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 fleshP;')
+  shader.vertexShader=shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float kind; varying vec3 fleshP; varying vec2 grainUV; varying float vKind;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nfleshP=position; grainUV=uv; vKind=kind;');
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying vec3 fleshP; varying vec2 grainUV; varying float vKind;
+      float speck(vec2 p) { return fract(sin(dot(p,vec2(41.3,289.1)))*43758.55); }
+      float cloud(vec2 p) { vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+vec2(1,1)),f.x),f.y); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 p=fleshP*12.;
-      float line = sin(p.x*1.3+p.y*2.1+sin(p.z*1.45)+cos(p.z+p.x));
-      float cord = smoothstep(.83,.99,abs(line));
-      diffuseColor.rgb *= .71+.22*sin(p.y*1.4-p.z*1.5)+.17*line;
-      diffuseColor.rgb += vec3(.18,.021,.012)*cord;`);
+      // Long fibres run down each cord and split where it bends. Pale sinew shows between them.
+      float drift = cloud(fleshP.xz*3.+fleshP.y*2.);
+      float twist = grainUV.y*11.+grainUV.x*9.+drift*2.2;
+      float fibre = .68*abs(sin(twist*3.14))+.32*cloud(vec2(grainUV.x*22., twist*2.));
+      // Fibres thinner than a pixel would only flicker, so they fade to their average.
+      float fine = 1.-smoothstep(.16,.42,fwidth(twist));
+      fibre = mix(.5,fibre,fine);
+      float groove = smoothstep(.16,.62,fibre);
+      float sinew = smoothstep(.74,.9,cloud(vec2(grainUV.x*4.-drift*1.5, grainUV.y*9.+3.)));
+      float isFlesh = 1.-step(.5,vKind), isMetal = step(.5,vKind)*(1.-step(1.5,vKind)), isGel = step(1.5,vKind);
+      vec3 raw = diffuseColor.rgb*(.2+.95*groove)*(.55+.8*drift);
+      raw = mix(raw, vec3(.42,.2,.17)*(.7+.5*groove), sinew*.42);
+      vec3 rail = mix(diffuseColor.rgb*(.55+.6*drift), vec3(.16,.07,.035), smoothstep(.5,.8,cloud(fleshP.xy*9.+fleshP.z*7.))*.75);
+      vec3 g = fleshP*9.;
+      float cell = sin(g.x*1.9+sin(g.z*1.7)+cos(g.y*1.3))+cos(g.z*2.1+sin(g.x*1.3)+g.y*1.7);
+      float seam = 1.-smoothstep(.0,.24,abs(cell));
+      vec3 jelly = diffuseColor.rgb*vec3(.8,.42,.42)*(.34+.4*smoothstep(-1.,1.2,cell)+.25*seam);
+      diffuseColor.rgb = raw*isFlesh + rail*isMetal + jelly*isGel;`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // The fibres stand proud of the cord, so the wet light breaks up on them.
+      float bump = isFlesh*fibre*.03*fine + isGel*seam*.012;
+      vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+      vec3 r1 = cross(py,normal), r2 = cross(normal,px);
+      float det = dot(px,r1);
+      vec3 slope = sign(det)*(dFdx(bump)*r1+dFdy(bump)*r2);
+      normal = normalize(abs(det)*normal+clamp(slope,-abs(det),abs(det)));`)
+    .replace('#include <emissivemap_fragment>', `
+      vec3 toEye = normalize(vViewPosition);
+      float facing = saturate(dot(normal,toEye));
+      float wet = pow(saturate(dot(reflect(-toEye,normal),normalize(vec3(-.3,.86,.42)))),30.);
+      totalEmissiveRadiance += isGel*vec3(.62,.05,.035)*(.05+.5*facing*facing*facing+1.1*seam*facing);
+      totalEmissiveRadiance += isFlesh*vec3(.12,.008,.006)*pow(facing,2.)*(1.-groove*.6);
+      totalEmissiveRadiance += (1.-isMetal)*wet*vec3(.5,.34,.31)*(.25+.75*groove);
+      totalEmissiveRadiance += isMetal*vec3(.2,.22,.25)*smoothstep(.1,.9,reflect(-toEye,normal).y)*(.3+drift);`);
 };
-function strand(color:number,points:Point[],r:number,n=9){
+function dyed(g:T.BufferGeometry,color:number,kind=FLESH){
+  const piece=g.index?g.toNonIndexed():g, n=piece.attributes.position.count, dye=new T.Color(color);
+  const colors=new Float32Array(n*3);
+  for(let i=0;i<n;i++) dye.toArray(colors,i*3);
+  piece.setAttribute('color',new T.BufferAttribute(colors,3));
+  piece.setAttribute('kind',new T.BufferAttribute(new Float32Array(n).fill(kind),1));
+  return piece;
+}
+const rail=(a:Point,b:Point,r:number,n=7)=>dyed(tube(a,b,r,r,n),grey,METAL);
+const bulb=(color:number,x:number,y:number,z:number,w:number,h=w,d=w,kind=GEL,n=9)=>
+  dyed(new T.SphereGeometry(1,n,Math.round(n*.7)).scale(w,h,d).translate(x,y,z),color,kind);
+/** A cord that thins out along its length, with knots in it. */
+function strand(color:number,points:Point[],r:number,n=9,kind=FLESH,tip=.4,sides=7){
   const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-  const g=new T.TubeGeometry(curve,n,r,6);
-  const p=g.attributes.position;
+  const g=new T.TubeGeometry(curve,n,r,sides), p=g.attributes.position;
+  const axis=new T.Vector3(), v=new T.Vector3();
   for(let i=0;i<p.count;i++){
-    const k=Math.floor(i/7)/n;
-    const axis=curve.getPointAt(k);
-    const v=new T.Vector3().fromBufferAttribute(p,i).sub(axis);
-    v.multiplyScalar((1.02-.29*k+.14*Math.cos(k*14+i%7))*(1-.86*Math.pow(k,10))).add(axis);
+    const ring=Math.floor(i/(sides+1)), k=ring/n;
+    curve.getPointAt(k,axis);
+    v.fromBufferAttribute(p,i).sub(axis).multiplyScalar((1-(1-tip)*k+.13*Math.cos(k*n*1.35+i%(sides+1)))*(k>.93?.35:1)).add(axis);
     p.setXYZ(i,v.x,v.y,v.z);
   }
   g.computeVertexNormals();
-  return tint(g,color);
+  return dyed(g,color,kind);
 }
+/** A bent rail: a tube that keeps its thickness. */
+const bent=(points:Point[],r:number,n=8)=>
+  dyed(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),n,r,6),grey,METAL);
+/** A cluster of blisters, sunk into whatever they sit on. */
+function blisters(x:number,y:number,z:number,r:number){
+  return [0,1,2,3,4].map(i=>{
+    const a=i*2.4, d=i?r*.95:0, size=r*(i?.62-.07*i:.8);
+    return bulb(i===3?hot:gel,x+Math.cos(a)*d,y+.25*r*Math.sin(i*4),z+Math.sin(a)*d,size,size*.8,size,GEL,8);
+  });
+}
+/** A thin cord wound round a limb that runs from a to b. */
+function wound(a:Point,b:Point,r:number,turns:number,color:number){
+  const from=new T.Vector3(...a), along=new T.Vector3(...b).sub(from), points:Point[]=[];
+  const u=new T.Vector3(1,0,0).addScaledVector(along,-along.x/along.lengthSq()).normalize(), v=along.clone().normalize().cross(u);
+  for(let i=0;i<=turns*7;i++){
+    const k=i/(turns*7), t=k*turns*tau, R=r*(1+.12*Math.sin(i*2.3));
+    points.push(from.clone().addScaledVector(along,k+.05*Math.sin(i*1.7)).addScaledVector(u,Math.cos(t)*R).addScaledVector(v,Math.sin(t)*R).toArray());
+  }
+  return strand(color,points,.045,turns*9,FLESH,.7,5);
+}
+const soft=(parts:T.BufferGeometry[])=>{
+  const m=new T.Mesh(merge(parts),tissue);
+  m.castShadow=true;
+  return m;
+};
 
 export function tendril(i:number){
-  const s=i%2?1:-1;
+  const s=i%2?1:-1, far=2.5+.12*Math.sin(i*3.1);
   const parts=[
-    strand(dark,[[0,1,.82],[.14*s,1.22,1.42],[.18*s,.86,1.89],[0,.16,2.23],[.27*s,.09,2.59]],.21),
-    strand(flesh,[[.07,.88,.8],[-.12*s,1.28,1.45],[0,.95,1.9],[.12,.21,2.17],[.27*s,.08,2.52]],.145),
-    strand(gel,[[0,1.22,.98],[.04,1.42,1.47],[-.12,.92,1.92],[.1,.25,2.29]],.063),
-    rod(grey,[.16,.23,2.39],[.16,1.31,1.78],.043),rod(polished,[.16,1.31,1.78],[.1,1.06,1.1],.046),
-    ball(flesh,.18,.06,.18,2.22,1),
+    strand(dark,[[0,1.02,.7],[.16*s,1.34,1.36],[.2*s,.92,1.92],[.02,.2,2.2],[.2*s,.1,far]],.27,12,FLESH,.5,8),
+    strand(flesh,[[.12*s,1.0,.8],[-.1*s,1.45,1.42],[0,1.02,1.93],[.14*s,.3,2.2],[.24*s,.1,far-.06]],.18,12,FLESH,.42),
+    strand(flesh,[[-.18*s,.84,.8],[.06,1.1,1.28],[-.12*s,.72,1.74],[-.1*s,.16,2.12]],.13,9),
+    strand(gel,[[0,1.28,.9],[.05,1.56,1.44],[-.1,1.04,1.96],[.09,.34,2.26]],.075,10,GEL),
+    // A side rail of a bed, held on by loops of flesh, carries the weight.
+    rail([.2*s,.16,2.36],[.24*s,1.44,1.76],.05),rail([.24*s,1.44,1.76],[.12*s,1.2,.96],.052),
+    rail([.24*s,1.44,1.76],[-.2*s,1.38,1.7],.04),
+    ...blisters(.16*s,.42,2.18,.13),...blisters(-.1*s,1.5,1.36,.12),
   ];
-  for(let j=0;j<3;j++) parts.push(strand(j===1?flesh:dark,[[0,.23,2.14],[.12*(j-1),.09,2.38],[(j-1)*.29,.045,2.65+.09*Math.sin(i+j)]],.057,5));
-  return mesh(parts,tissue);
+  parts.push(wound([.16*s,1.2,1.86],[.1*s,.36,2.2],.25,3,dark),wound([.08*s,1.12,1.0],[.1*s,1.24,1.5],.33,2,flesh));
+  for(let j=0;j<4;j++) parts.push(strand(j%2?flesh:dark,[[.1*s,.2,2.2],[.17*(j-1.5),.15,2.42],[(j-1.5)*.3,.03,far+.16+.1*Math.sin(i+j)]],.075,6,FLESH,.3,6));
+  return soft(parts);
 }
 
 export function claw(range:number){
-  const end=range-.97;
+  const wrist=range-1.25;
   const parts=[
-    strand(dark,[[0,1.28,.86],[.17,1.66,1.69],[.22,1.54,2.7],[-.17,.6,4.3],[0,.38,end+.23]],.33,18),
-    strand(flesh,[[.14,1.52,1],[.37,1.89,2],[.19,1.64,2.9],[-.23,.86,4.21],[.37,.33,end+.49]],.21,18),
-    strand(gel,[[-.23,1.53,1],[-.01,2,1.8],[.27,1.84,2.5],[.06,1.21,3.47],[-.09,.58,end]],.093,14),
-    strand(0x753637,[[.28,1.4,.9],[.42,1.53,2.72],[.01,1.09,3.32],[-.2,.39,end],[-.56,.25,range]],.12,14),
-    rod(grey,[.3,1.66,2.51],[.09,.33,end],.057),
+    strand(dark,[[0,1.2,.7],[.17,1.78,1.6],[.22,1.68,2.7],[-.15,.98,wrist-.5],[0,.72,wrist+.35]],.42,20,FLESH,.52,9),
+    strand(flesh,[[.2,1.5,.9],[.4,2.06,1.9],[.2,1.86,2.9],[-.24,1.2,wrist-.5],[.2,.8,wrist+.3]],.25,20,FLESH,.5,8),
+    strand(flesh,[[-.28,1.26,.8],[-.2,1.72,1.8],[-.06,1.44,2.9],[-.36,.86,wrist-.4],[-.26,.66,wrist+.3]],.21,20,FLESH,.45,8),
+    strand(gel,[[-.2,1.6,1],[.02,2.2,1.8],[.26,2.06,2.5],[.02,1.42,3.5],[-.05,.98,wrist]],.105,16,GEL,.6),
+    strand(gel,[[.34,1.3,1],[.5,1.7,2],[.33,1.4,3],[.05,.72,wrist]],.07,14,GEL),
+    // The long side of the bed is grown into the arm.
+    bent([[.42,1.72,1.7],[.46,1.86,2.4],[.2,1.42,3.4],[.1,.94,wrist+.2]],.056,10),
   ];
-  for(const s of [-1,1]){
-    parts.push(rod(grey,[s*.54,.22,end],[s*.54,.22,range-.08],.068,8),
-      rod(polished,[s*.54,.22,range-.08],[s*.47,.91,range],.071,8),
-      rod(grey,[s*.47,.91,range],[s*.38,1.04,range-.24],.054,7),
-      strand(flesh,[[0,.44,end-.3],[s*.5,.3,end],[s*.58,.18,end+.38],[s*.35,.21,end+.64]],.105));
+  // What is left of the headboard: a bent cross bar with its bars wrenched forward into hooks.
+  parts.push(bent([[-.66,.6,wrist+.18],[-.28,.86,wrist+.34],[.3,.9,wrist+.34],[.72,.58,wrist+.14]],.075,10));
+  for(let i=0;i<5;i++) {
+    const x=-.6+i*.3, splay=x*1.45, reach=range-.06-Math.abs(i-2)*.13;
+    parts.push(bent([[x,.72+.12*Math.cos(x*2),wrist+.24],[x*1.2,.98-.08*(i%2),wrist+.62],[splay,.74,reach-.24],[splay*1.04,.08,reach]],i%4?.05:.062,9));
   }
-  for(let i=0;i<5;i++)parts.push(rod(i%2?grey:polished,[-.55,.22,end+i*.218],[.55,.22,end+i*.218],.038,6));
-  return mesh(parts,tissue);
+  // Flesh wraps the bar and runs some way down the hooks.
+  for(let i=0;i<4;i++) parts.push(strand(i%2?flesh:dark,[[-.1+i*.08,.78,wrist],[-.42+i*.28,.95,wrist+.3],[-.52+i*.36,.96,wrist+.62],[-.66+i*.45,.66,wrist+.9]],.13,8,FLESH,.25));
+  for(const [x,y,z,r] of [[0,.92,wrist+.3,.2],[-.34,.8,wrist+.2,.15],[.36,.84,wrist+.26,.17],[.2,1.96,2,.17],[-.2,1.4,3.1,.15]] as const) parts.push(...blisters(x,y,z,r));
+  parts.push(wound([.14,1.78,1.8],[.1,1.42,3],.42,3,dark),wound([-.08,1.2,wrist-.9],[0,.76,wrist+.1],.36,3,flesh));
+  return soft(parts);
 }
 
 export function hatch(r:number){
@@ -151,39 +233,120 @@ export function hatch(r:number){
 }
 
 export function viscera(){
-  const material=new T.MeshPhongMaterial({color:0xc9736b,emissive:0x72181e,specular:0xffcac0,shininess:54});
+  const material=new T.MeshPhongMaterial({color:0xb4463f,emissive:0x72181e,specular:0x9a7a74,shininess:80});
   const time={value:0}, heat={value:0};
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{time,heat});
-    shader.vertexShader=shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gelP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ngelP=position;');
+    shader.vertexShader=shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float time; varying vec3 gelP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        gelP=position;
+        // Slow swells travel through the gel, so its outline is never still.
+        transformed += normal*.035*(sin(position.y*4.+time*1.7+position.x*3.)+sin(position.z*5.-time*1.3));`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 gelP; uniform float time, heat;')
       .replace('#include <emissivemap_fragment>',`
         vec3 p=gelP*5.;
         float vein=sin(p.x*1.9+sin(p.z*2.+time)+cos(p.y*2.7-time));
         float cell=cos(p.z*2.1+sin(p.x*1.3+time*.4)+p.y*2.)+vein;
-        float seam=1.-smoothstep(.0,.24,abs(cell));
+        float seam=1.-smoothstep(.0,.2,abs(cell));
         float light = .5+.5*sin(p.x+p.z+vein+time);
-        diffuseColor.rgb*=.52+.55*light+.29*seam;
-        totalEmissiveRadiance*=.24+.8*light+seam*.72+heat;
-        totalEmissiveRadiance+=vec3(.73,.10,.075)*seam*light;
+        vec3 toEye=normalize(vViewPosition);
+        float facing=saturate(dot(normal,toEye));
+        float wet=pow(saturate(dot(reflect(-toEye,normal),normalize(vec3(-.3,.86,.42)))),40.);
+        diffuseColor.rgb*=.3+.42*light+.2*seam;
+        // Bright where you look straight in, dark red where it turns away.
+        totalEmissiveRadiance*=.2+.75*light*facing+heat*(.35+.65*facing);
+        totalEmissiveRadiance+=vec3(.86,.1,.06)*seam*(.35+.65*light)*(.7+heat);
+        totalEmissiveRadiance+=vec3(1.,.72,.64)*wet*.6;
       `);
   };
   return {material,time,heat};
 }
 
-export function rupture(){
-  const strands=[];
-  for(let i=-2;i<=2;i++){
-    const x=i*.09;
-    strands.push(strand(i%2?dark:flesh,[[x,.4,0],[x-.1,.89,.08],[x*1.65,1.36,.16],[x+.13,1.94,.14],[x,2.74,0]],.104));
+/** The gel in the drum. Its sides bulge and its rim is uneven, for when the plates come off. */
+export function jelly(r:number,height:number){
+  const g=new T.CylinderGeometry(r*.9,r*.86,height,36,12).translate(0,height/2,0), p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),k=y/height;
+    const bulge=1+.05*Math.sin(3*a+y*2.3)+.045*Math.sin(5*a-y*3.7)-.06*Math.sin(k*Math.PI);
+    p.setXYZ(i,x*bulge,y-(k>.99?0:k*.05*Math.sin(4*a)),z*bulge);
   }
-  for(let i=0;i<2;i++){
-    const y=.95+i*.96, x=i?.05:-.13;
-    strands.push(ball(gel,.18,x,y,.24,1));
-    for(let j=-2;j<=2;j++) strands.push(rod(gel,[x+j*.052,y+.04,.32],[x+j*.096,y+.32-.043*Math.abs(j),.34],.034));
+  g.computeVertexNormals();
+  return g;
+}
+
+const lip=0x66645f;
+/** The tear down the front plate: rolled steel edges, and gel with hands pressed against it. */
+export function rupture(gelled:T.Material){
+  const group=new T.Group(), edge:T.BufferGeometry[]=[];
+  const wide=(k:number,s:number)=>.05+.3*Math.sin(Math.min(1,k*1.05)*Math.PI)**.8+.05*Math.sin(k*23+s*2);
+  for(const s of [-1,1]) for(let i=0;i<15;i++){
+    const at=(j:number)=>{ const k=j/15; return {x:s*wide(k,s),y:.42+k*2.3}; };
+    const a=at(i), b=at(i+1), curl=.085+.06*Math.sin(i*2.7+s), mid=(a.y+b.y)/2;
+    const g=new T.BufferGeometry();
+    const inner=[a.x,a.y,.02], next=[b.x,b.y,.02], tip=[(a.x+b.x)/2+s*curl*1.5,mid+.05*Math.sin(i*5),.1+curl], low=[a.x+s*.2,a.y,.03], high=[b.x+s*.2,b.y,.03];
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array([inner,next,tip,inner,tip,low,next,high,tip].flat()),3));
+    g.computeVertexNormals();
+    edge.push(tint(g,i%3?lip:0x3f3c39));
   }
-  return mesh(strands,tissue);
+  group.add(mesh(edge,hardware));
+  const lumps:T.BufferGeometry[]=[];
+  lumps.push(new T.SphereGeometry(1,16,14).scale(.3,1.12,.17).translate(0,1.55,0));
+  // Two hands and a face, only as bulges in the gel.
+  for(const [x,y,turn,size] of [[-.05,1.98,.25,1],[.06,1.12,-.35,1.1]] as const) {
+    const hand:T.BufferGeometry[]=[];
+    hand.push(new T.SphereGeometry(1,9,7).scale(.105,.12,.05));
+    for(let f=0;f<5;f++) {
+      const a=(f-2)*.36, long=f===0||f===4?.11:.16;
+      const finger=new T.CapsuleGeometry(.026,long,3,6).translate(0,.13+long/2,0).rotateZ(-a);
+      hand.push(finger);
+    }
+    for(const g of hand) lumps.push(g.scale(size,size,size).rotateZ(turn).translate(x,y,.185));
+  }
+  for(const [x,y,w,h] of [[0,1.6,.13,.03],[0,1.545,.03,.055],[-.055,1.555,.04,.02],[.055,1.555,.04,.02],[0,1.47,.06,.02]] as const)
+    lumps.push(new T.SphereGeometry(1,8,6).scale(w,h,.04).translate(x,y,.185));
+  for(const g of lumps) g.deleteAttribute('uv');
+  const bulge=new T.Mesh(merge(lumps.map(g=>g.index?g.toNonIndexed():g)),gelled);
+  group.add(bulge);
+  return group;
+}
+
+/** What has run out of her: a slick with an uneven edge and wet highlights. */
+export function spill(){
+  const g=new T.SphereGeometry(1,56,12), p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const a=Math.atan2(p.getZ(i),p.getX(i)), r=1+.07*Math.sin(3*a+1)+.06*Math.sin(5*a)+.045*Math.sin(11*a+2);
+    p.setX(i,p.getX(i)*r); p.setZ(i,p.getZ(i)*r);
+  }
+  g.computeVertexNormals();
+  const m=new T.MeshPhongMaterial({color:0x451418,emissive:0x1c0405,specular:0xb08a84,shininess:90});
+  m.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 slick;').replace('#include <begin_vertex>','#include <begin_vertex>\nslick=position.xz;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 slick;')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec2 w=slick*9.; float r=length(slick);
+        float swirl=sin(w.x+1.7*sin(w.y*.8)+r*9.)+cos(w.y*1.3-1.4*sin(w.x*.9));
+        normal=normalize(normal+.16*vec3(cos(w.x+1.7*sin(w.y*.8)+r*9.),sin(w.y*1.3),0.));`)
+      .replace('#include <emissivemap_fragment>',`
+        diffuseColor.rgb*=.62+.24*swirl;
+        totalEmissiveRadiance+=vec3(.42,.045,.03)*(1.-smoothstep(.0,.16,abs(swirl)))*(1.-smoothstep(.55,1.,r));
+        totalEmissiveRadiance+=vec3(.16,.09,.09)*pow(saturate(dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(-.3,.86,.42)))),22.);`);
+  };
+  return new T.Mesh(g,m);
+}
+
+/** Ropes of gel across the three gaps once the drum has come apart. */
+export function webs(r:number){
+  const parts:T.BufferGeometry[]=[];
+  for(let gap=0;gap<3;gap++){
+    const middle=Math.PI/3+gap*tau/3;
+    for(let i=0;i<6;i++){
+      const y=.55+i*.4, half=.42+.09*Math.sin(i*3+gap), sag=.12+.08*Math.sin(i*2.1);
+      const on=(a:number,d:number,h:number):Point=>[Math.sin(middle+a)*d,h,Math.cos(middle+a)*d];
+      parts.push(strand(i%3===1?flesh:gel,[on(-half,r+.2,y+.12),on(-half*.4,r+.12,y-sag),on(half*.4,r+.12,y-sag*1.1),on(half,r+.2,y+.16*Math.sin(i+gap))],.055+.02*(i%2),10,i%3===1?FLESH:GEL,.9,6));
+      if(i%2) parts.push(strand(gel,[on(0,r*.8,y+.2),on(.05,r+.1,y-.1),on(0,r+.16,y-.5)],.05,6,GEL,.2,6));
+    }
+  }
+  return soft(parts);
 }
 
 export function pipes(r:number){
@@ -209,12 +372,21 @@ export function pipes(r:number){
 }
 
 export function colony(root:boolean){
-  const parts=[cylinder(root?0x493029:dark,.6,.86,.095,0,0,0,15)];
+  const parts=[dyed(new T.CylinderGeometry(.62,.92,.09,22,1).translate(0,.045,0),root?0x493029:dark)];
   for(let i=0;i<3;i++){
-    const a=i*tau/3;
-    parts.push(tint(new T.SphereGeometry(.31,10,7).scale(1,1.3,1).translate(0,.25,.35).rotateY(a),i===1?gel:flesh));
-    for(let j=0;j<4;j++) parts.push(strand(j%2?dark:flesh,[[0,.17,.02],[.15,.34,.37],[.18,.11,.65],[.03,.043,.9+.1*Math.sin(i+j)]],.055,6).rotateY(a+j*.48));
-    parts.push(rod(grey,[0,.18,.28],[.1,.6,.47],.028).rotateY(a));
+    const a=i*tau/3+.4, tall=1+.24*Math.sin(i*2.3);
+    const put=(g:T.BufferGeometry)=>parts.push(g.rotateY(a));
+    // Each mound is a sac of gel in a net of cords.
+    put(bulb(gel,0,.24*tall,.36,.28,.37*tall,.28,GEL,12));
+    for(let j=0;j<5;j++) {
+      const b=j*tau/5+i;
+      put(strand(j%2?dark:flesh,[[Math.cos(b)*.33,.02,.36+Math.sin(b)*.33],[Math.cos(b+.3)*.3,.32*tall,.36+Math.sin(b+.3)*.3],[Math.cos(b+.7)*.12,.6*tall,.36+Math.sin(b+.7)*.12]],.052,7,FLESH,.5,6));
+    }
+    for(let j=0;j<4;j++) put(strand(j%2?dark:flesh,[[.06,.14,.5],[.12+.05*j,.12,.74],[.1*(j-1),.03,1.02+.1*Math.sin(i+j)]],.062,6,FLESH,.25,6).rotateY(j*.42-.6));
+    blisters(.13,.42*tall,.58,.075).forEach(put);
   }
-  return mesh(parts,tissue);
+  // The foot of a bed sticks out of the middle, with a drip tube.
+  parts.push(rail([-.42,.02,-.1],[-.3,.74,.02],.036),rail([.34,.02,-.22],[.42,.66,-.04],.036),rail([-.3,.7,.02],[.42,.63,-.04],.034),
+    rail([-.05,.1,-.04],[.02,.67,-.01],.022),strand(gel,[[.4,.6,-.04],[.5,.3,.2],[.3,.08,.5]],.024,8,GEL,.8,5));
+  return soft(parts);
 }

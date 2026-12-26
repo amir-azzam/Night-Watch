@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { HeroId } from '../../shared/types';
 import { outfit } from './gear';
-import { makeRig, Tailor } from './characters/rig';
+import { hullOf, makeRig, Tailor } from './characters/rig';
 import { dress, patterns } from './characters/wardrobe';
 
 const atlases = new Map<HeroId,T.Texture>();
@@ -10,7 +10,7 @@ function atlas(id:HeroId) {
   if(!map) {
     map=new T.TextureLoader().load('models/'+id+'.webp');
     map.colorSpace=T.SRGBColorSpace;
-    map.anisotropy=4;
+    map.anisotropy=8;
     atlases.set(id,map);
   }
   return map;
@@ -28,62 +28,123 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
   const {height,width}=patterns[id];
   group.scale.set(width,1,1).multiplyScalar(height/18000);
   group.add(rig.pivot);
-  const flash={value:0}, grey={value:0}, rim={value:mine?.145:.048};
+  const flash={value:0}, grey={value:0}, rim={value:mine?.14:.035}, open={value:mine?0:1};
   const body = new T.MeshLambertMaterial({vertexColors:true,map:atlas(id)});
   body.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{flash,grey,rim});
+    Object.assign(shader.uniforms,{flash,grey,rim,open});
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 surface; varying vec3 finish; varying vec3 localP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinish=surface; localP=position;');
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float flash, grey, rim; varying vec3 finish; varying vec3 localP;')
+      .replace('#include <common>', `#include <common>
+        uniform float flash, grey, rim, open; varying vec3 finish; varying vec3 localP;
+        float speck(vec3 p) { return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55); }
+        float cloud(vec3 p) {
+          vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),f.z);
+        }`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 ink = texture2D(map,vMapUv).rgb;
-        // The cloth swatch limits paper bleed at a sleeve's outer UV seam.
-        vec3 printColor = min(ink, diffuseColor.rgb * 4.2 + .037);
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(printColor,ink,step(.95,finish.x)),finish.x);
-        float scuff = fract(sin(dot(floor(localP*1.8),vec3(3.83,37.9,7.43))) * 18421.3);
-        diffuseColor.rgb *= .83+.34*scuff;
+        // Broad stains and fine grain. The drawings bring their own, so they get little of it.
+        float stain = cloud(localP*.19)*.6+cloud(localP*.53)*.4;
+        float grain = cloud(localP*vec3(1.9,1.1,1.9));
+        vec3 dyed = diffuseColor.rgb*(.62+.5*stain+.2*grain);
+        dyed = mix(dyed,vec3(.12,.066,.036),smoothstep(.62,.86,stain)*.3*finish.y);
+        // Dark cloth would sink into a dark street, so lift it without greying the light tones.
+        vec3 lifted = pow(ink,vec3(.8))*1.06;
+        diffuseColor.rgb = mix(dyed*1.25,lifted*(.9+.2*stain),finish.x);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))*.55),grey);`)
+      // Folds, straps and rivets stand out where the drawing is light and sink where it is inked.
+      .replace('#include <normal_fragment_maps>', `
+        vec2 du=dFdx(vMapUv), dv=dFdy(vMapUv);
+        const vec3 luma=vec3(.35,.5,.15);
+        float relief=dot(sqrt(texture2D(map,vMapUv).rgb),luma);
+        vec2 slope=vec2(dot(sqrt(texture2D(map,vMapUv+du).rgb),luma),dot(sqrt(texture2D(map,vMapUv+dv).rgb),luma))-relief;
+        vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition);
+        vec3 r1=cross(py,normal), r2=cross(normal,px);
+        float det=dot(px,r1);
+        vec3 tilt=sign(det)*(slope.x*r1+slope.y*r2)*.011*finish.x;
+        normal=normalize(abs(det)*normal-tilt);`)
       .replace('#include <opaque_fragment>',`
         vec3 eye = normalize(vViewPosition);
-        float edge = pow(1.-saturate(dot(normal,eye)),3.);
-        float glint = pow(saturate(dot(reflect(-eye,normal),normalize(vec3(-.38,.78,.52)))),16.);
-        float wear = smoothstep(.72,1.,scuff)*finish.y;
-        outgoingLight += diffuseColor.rgb*(.46+finish.z)+vec3(.006,.007,.009);
-        outgoingLight += (.021+glint*.21)*wear;
-        outgoingLight += vec3(.91,.96,1.) * (finish.y*glint*.82 + edge*rim*(1.-grey));
+        float edge = pow(1.-saturate(dot(normal,eye)),4.);
+        vec3 bounce = reflect(-eye,normal);
+        float glint = pow(saturate(dot(bounce,normalize(vec3(-.38,.78,.52)))),18.);
+        // Metal and wet leather mirror a pale sky and a dark street.
+        float sky = smoothstep(-.15,.75,bounce.y);
+        float polish = finish.y*(.55+.7*grain);
+        outgoingLight = mix(outgoingLight,outgoingLight*(.45+1.25*sky),polish*.7);
+        outgoingLight += diffuseColor.rgb*(.2+finish.z*1.3);
+        outgoingLight += vec3(.91,.96,1.) * (polish*glint*.7 + edge*rim*(1.-grey));
         outgoingLight += vec3(1.9,.062,.036)*edge*flash;
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>
+        #ifdef OPAQUE
+          gl_FragColor.a = open;
+        #endif`);
   };
   body.customProgramCacheKey=()=> 'crew';
   const mesh=new T.SkinnedMesh(costume(id,evolved),body);
+  rig.hull=hullOf(mesh.geometry);
   mesh.bind(rig.skeleton,new T.Matrix4());
   mesh.frustumCulled=false;
   mesh.castShadow=true;
   mesh.renderOrder=2;
   group.add(mesh);
-  // Blend against opaque scenery before the normal body writes its own depth.
-  // Otherwise the far side of every sleeve would pass GreaterDepth as well.
-  const veil=new T.MeshBasicMaterial({depthFunc:T.GreaterDepth,depthWrite:false,blending:T.CustomBlending,
-    blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,color:0xffedcf,toneMapped:false});
-  veil.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', 'gl_FragColor=vec4(outgoingLight,.255);');
+  // Your own hero shows through whoever stands in front. The alpha of the picture is not used for
+  // anything else, so it marks what is still open: the hero writes 0 there and everything else 1.
+  // First push the depth back to the hero where something hides it and set how strongly it shows,
+  // then draw the hero again, scaled by that mark. It writes depth, so an arm behind the body does
+  // not show through the body. Last, make the picture opaque again for the page.
+  const alphaOnly={blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.OneFactor,transparent:true} as const;
+  const clear=new T.MeshBasicMaterial({...alphaOnly,depthFunc:T.GreaterDepth,opacity:.9,
+    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneFactor,blendEquationAlpha:T.MinEquation});
+  const ghost=body.clone();
+  ghost.transparent=true;
+  ghost.blending=T.CustomBlending;
+  ghost.blendSrc=T.DstAlphaFactor; ghost.blendDst=T.OneMinusDstAlphaFactor;
+  ghost.blendSrcAlpha=T.ZeroFactor; ghost.blendDstAlpha=T.OneFactor;
+  ghost.onBeforeCompile=(shader,renderer)=>{
+    body.onBeforeCompile(shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('outgoingLight += vec3(1.9',`
+        outgoingLight = outgoingLight*1.25+vec3(.012,.02,.034)+vec3(.3,.62,1.)*pow(1.-saturate(dot(normal,eye)),2.2)*.85;
+        outgoingLight += vec3(1.9`);
   };
-  const through=new T.SkinnedMesh(mesh.geometry,veil);
-  through.bind(rig.skeleton,new T.Matrix4());
-  through.frustumCulled=false;
-  through.renderOrder=1;
+  ghost.customProgramCacheKey=()=>'crew-seen-through';
+  // Both draws test as if 30 cm closer, so ground over the edge of a sole does not count.
+  for(const layer of [clear,ghost]) {
+    const patch=layer.onBeforeCompile;
+    layer.onBeforeCompile=(shader,renderer)=>{
+      patch.call(layer,shader,renderer);
+      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvec4 closer=projectionMatrix*(mvPosition+vec4(0.,0.,.3,0.)); gl_Position.z=closer.z/closer.w*gl_Position.w;');
+    };
+  }
+  const through=new T.Group();
+  for(const [i,material] of [clear,ghost].entries()) {
+    const layer=new T.SkinnedMesh(mesh.geometry,material);
+    layer.bind(rig.skeleton,new T.Matrix4());
+    layer.frustumCulled=false;
+    layer.renderOrder=2+i;
+    through.add(layer);
+  }
+  const seal=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3)),
+    new T.ShaderMaterial({...alphaOnly,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.ZeroFactor,depthTest:false,depthWrite:false,
+      vertexShader:'void main(){gl_Position=vec4(position,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(1.);}'}));
+  seal.frustumCulled=false;
+  seal.renderOrder=1000;
   through.visible=mine;
-  group.add(through);
+  if(mine) group.add(through,seal);
   return {group,rig,flash,grey,body,mesh,through,
     evolve(ev:boolean) {
       mesh.geometry.dispose();
-      mesh.geometry=through.geometry=costume(id,ev);
+      mesh.geometry=costume(id,ev);
+      for(const layer of through.children) (layer as T.SkinnedMesh).geometry=mesh.geometry;
+      rig.hull=hullOf(mesh.geometry);
     },
     dispose(){
-      mesh.geometry.dispose(); rig.skeleton.dispose(); body.dispose(); veil.dispose();
+      mesh.geometry.dispose(); rig.skeleton.dispose(); body.dispose(); clear.dispose(); ghost.dispose();
+      seal.geometry.dispose(); seal.material.dispose();
     },
   };
 }
