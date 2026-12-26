@@ -291,22 +291,34 @@ function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId, qUses
 }
 
 export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number, showDebug: boolean) {
-  while (arrowLayer.children.length < arrows.length) arrowLayer.append(el('div'));
+  while (arrowLayer.children.length < arrows.length) {
+    arrowLayer.append(el('div', { class: 'arrow' }, el('span', { class: 'arrow-label' }), el('i', { class: 'arrow-tip' })));
+  }
   [...arrowLayer.children].forEach((node, i) => {
     const a = arrows[i];
     const div = node as HTMLDivElement;
     div.hidden = !a;
     if (!a) return;
     div.className = `arrow ${a.kind}`;
-    div.style.cssText = `left:${a.x}px;top:${a.y}px;transform:rotate(${a.angle}rad)`;
+    div.style.left = `${a.x}px`;
+    div.style.top = `${a.y}px`;
+    const label = div.firstElementChild as HTMLSpanElement;
+    if (label.textContent !== a.label) label.textContent = a.label;
+    const tip = div.lastElementChild as HTMLElement;
+    const tx = Math.cos(a.angle) * 33;
+    const ty = Math.sin(a.angle) * 16;
+    tip.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${a.angle.toFixed(3)}rad)`;
   });
   debug.textContent = showDebug ? `FPS ${fps.toFixed(0)}, entities ${entities}` : '';
 }
 
 /** Where the HUD is on screen right now, so markers can stay off it. */
 export function hudBoxes() {
-  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .boss-box, .stats, .task, .mate, .bottom)');
-  return [...parts].map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .boss-box, .stats, .tasks > .task, .team > .mate, .bottom, .xpline)');
+  return [...parts]
+    .map((node) => node.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0)
+    .map((box) => ({ left: box.left - 18, top: box.top - 8, right: box.right + 18, bottom: box.bottom + 8 }));
 }
 
 export function showHud(visible: boolean) {

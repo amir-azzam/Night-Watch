@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { S } from './stage';
 
 const PARTICLES = 600;
-const BOLTS = 48;
+const BOLTS = 160;
 const LIGHTS = 6;
 /** World units a second squared. */
 const GRAVITY = 9;
@@ -85,6 +85,8 @@ export class Effects {
   private turn = new THREE.Quaternion();
   private from = new THREE.Vector3();
   private to = new THREE.Vector3();
+  private dir = new THREE.Vector3();
+  private xAxis = new THREE.Vector3(1, 0, 0);
   private size = new THREE.Vector3();
   private still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -139,13 +141,15 @@ export class Effects {
   }
 
   /** A straight bright bar between two sim points, `up` world units high, that thins away. */
-  bolt(x0: number, y0: number, x1: number, y1: number, up: number, color: number, width: number, life = 0.18) {
+  bolt(x0: number, y0: number, x1: number, y1: number, up: number, color: number, width: number, life = 0.18, up1 = up) {
     const i = this.nextBolt;
     this.nextBolt = (i + 1) % BOLTS;
     this.from.set(x0 * S, up, y0 * S);
-    this.to.set(x1 * S, up, y1 * S);
-    const length = this.from.distanceTo(this.to);
-    this.turn.setFromAxisAngle(this.size.set(0, 1, 0), -Math.atan2(this.to.z - this.from.z, this.to.x - this.from.x));
+    this.to.set(x1 * S, up1, y1 * S);
+    this.dir.subVectors(this.to, this.from);
+    const length = this.dir.length();
+    if (length < 1e-4) return;
+    this.turn.setFromUnitVectors(this.xAxis, this.dir.divideScalar(length));
     this.boltAt[i].compose(this.from.add(this.to).multiplyScalar(0.5), this.turn, this.size.set(length, 1, 1));
     this.boltMesh.setColorAt(i, this.color.setHex(color));
     this.boltMesh.instanceColor!.needsUpdate = true;

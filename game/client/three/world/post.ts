@@ -116,7 +116,7 @@ export class Post {
     renderer.autoClear = false;
     let from = this.scene;
     for (const [i, to] of this.chain.entries()) {
-      this.down.uniforms.floor.value = i === 0 ? 0.95 : 0;
+      this.down.uniforms.floor.value = i === 0 ? 1.25 : 0;
       this.pass(renderer, this.down, from, to);
       from = to;
     }

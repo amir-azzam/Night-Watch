@@ -66,19 +66,46 @@ function dress(g: Grounds) {
   }
   scraps(g, ['papers', 'canvas', 'chips', 'tins', 'sheets', 'pipes', 'papers', 'pallet', 'sacks', 'rope', 'chips', 'tools', 'papers', 'lid'], 120);
 
-  // Hoses and cables of the works yard, all of them flat on the ground.
-  const lines: [number, number][][] = [
-    [[37.6, 21], [39.2, 22.4], [38.6, 24.6], [41, 26.6], [42.8, 21.8]], [[34.8, 20.4], [32.6, 19.6], [31.4, 21.6], [28.8, 23.4]], [[40.5, 12.9], [41.4, 14.6], [42.6, 15.4]], [[34.3, 12.9], [33.6, 16], [35.4, 19.4]],
-    [[10.4, 15.6], [9.2, 17.9], [11.8, 19.4], [14.2, 18]],
+  // Hoses and cables of the works yard, hugging the ground with natural sag and weathered rubber grime.
+  const lines: { pts: [number, number, number][]; r: number; c: number; f: F }[] = [
+    {
+      pts: [[37.8, 0.028, 21.1], [38.7, 0.018, 21.8], [39.3, 0.022, 22.9], [38.9, 0.016, 24.4], [39.9, 0.024, 25.8], [41.3, 0.017, 26.2], [42.2, 0.02, 24.1], [42.7, 0.028, 21.9]],
+      r: 0.023, c: 0x363432, f: F.Tar,
+    },
+    {
+      pts: [[34.6, 0.028, 20.5], [33.5, 0.017, 20.1], [32.4, 0.022, 20.4], [31.5, 0.016, 21.7], [30.1, 0.02, 22.6], [28.9, 0.018, 23.3]],
+      r: 0.022, c: 0x3b3834, f: F.Concrete,
+    },
+    {
+      pts: [[40.5, 0.024, 13.0], [40.9, 0.017, 14.0], [41.7, 0.02, 14.8], [42.6, 0.018, 15.4]],
+      r: 0.021, c: 0x333534, f: F.Tar,
+    },
+    {
+      pts: [[34.3, 0.024, 13.0], [33.9, 0.016, 14.6], [33.8, 0.022, 16.3], [34.6, 0.016, 17.9], [35.4, 0.025, 19.3]],
+      r: 0.024, c: 0x383633, f: F.Concrete,
+    },
+    {
+      pts: [[10.4, 0.022, 15.6], [9.5, 0.017, 17.2], [10.4, 0.02, 18.6], [12.1, 0.016, 19.2], [14.1, 0.022, 18.0]],
+      r: 0.021, c: 0x353432, f: F.Tar,
+    },
   ];
-  for (const points of lines) at(...points[0]).hose(0x211f1e, points.map(([x, z]) => [x, 0.025, z]), 0.028, F.Plain, 6);
+  for (const h of lines) {
+    const start = h.pts[0];
+    const mHose = at(start[0], start[2]);
+    mHose.hose(h.c, h.pts, h.r, h.f, 7);
+    const mid = h.pts[Math.floor(h.pts.length / 2)];
+    mHose.post(0x6c5948, h.r * 1.45, 0.06, mid[0], mid[1] - 0.01, mid[2], F.Rust, 8);
+  }
   // Duckboards from the tents to the road.
   for (const [x, z, n] of [[7, 14.2, 3], [11.8, 14.2, 3], [7, 18.2, 2], [11.8, 18.2, 2]]) for (let i = 0; i < n; i++) at(x, z).box(0x7f7a6a, 0.76, 0.03, 0.4, x + (noise(i + x) - 0.5) * 0.05, 0, z + i * 0.44 - 0.4, F.Boards, 0, (noise(i + z) - 0.5) * 0.08);
-  // The round slab under the waste tank, with the bolts and the pipes that tore off it.
+  // Weathered broken apron curbing around the waste tank cradle, sunk flush into the wet asphalt.
   const pad = at(36.2, 20.6);
-  for (let i = 0; i < 36; i++) {
-    const a = i / 36 * Math.PI * 2;
-    pad.box(i % 3 ? 0x6f6b63 : 0x5f5c56, 0.43, 0.05, 0.13, 36.2 + Math.cos(a) * 2.45, 0, 20.6 + Math.sin(a) * 2.45, F.Masonry, 0, Math.PI / 2 - a);
+  for (let i = 0; i < 28; i++) {
+    const k = noise(i * 4.7 + 3.1);
+    if (k < 0.54) continue;
+    const a = i / 28 * Math.PI * 2 + (k - 0.5) * 0.08;
+    const rad = 2.28 + (noise(i * 9.3) - 0.5) * 0.28;
+    pad.box(i % 3 ? 0x474643 : 0x3e3e3c, 0.3 + k * 0.14, 0.012 + k * 0.012, 0.11 + k * 0.04, 36.2 + Math.cos(a) * rad, 0, 20.6 + Math.sin(a) * rad, F.Concrete, 0, Math.PI / 2 - a + (k - 0.5) * 0.25);
   }
   for (let i = 0; i < 26; i++) {
     const a = i * 2.4, r = 1.75 + noise(i) * 1.5, x = 36.2 + Math.cos(a) * r, z = 20.6 + Math.sin(a) * r;
@@ -124,7 +151,15 @@ export const hospital: Site = {
   skip: /^puddle$/,
   paint(p, map) {
     for (const plot of lawns) p.slab(2, plot);
-    p.patch(3, 36.2, 20.6, 2.5);
+    // Weathered stained-concrete pad under the waste cradle, broken up so it blends into wet asphalt.
+    p.patch(1, 36.2, 20.6, 2.25, 2.15);
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2, k = noise(i * 5.3 + 1.7);
+      p.patch(i % 3 === 0 ? 0 : 1, 36.2 + Math.cos(a) * (1.85 + k * 0.6), 20.6 + Math.sin(a) * (1.85 + k * 0.6), 0.55 + k * 0.45, 0.45 + k * 0.4);
+    }
+    p.puddle(35.3, 22.4, 1.15, 0.75, 0.3);
+    p.puddle(37.9, 19.3, 0.95, 0.65, -0.4);
+    p.litter(36.2, 20.6, 2.9, 2.7);
     for (const d of map.decals) if (/puddle/.test(d.image)) p.puddle(d.x / 100, d.y / 100, 1.5, 0.85, d.x);
     for (const [x, z, a, b] of [[18.4, 17.6, 1.6, 0.7], [23.6, 19.6, 1.3, 0.6], [28.8, 18.4, 1.4, 0.6], [22.8, 14.4, 1.5, 0.5], [15.6, 21.6, 1, 0.5], [30.4, 24.6, 1.2, 0.7], [39.6, 24.4, 1.4, 0.8], [36, 31, 1.2, 0.6], [42.4, 33.8, 1.2, 0.6],
       [33, 42.3, 1.2, 0.36], [33.4, 24.2, 1.5, 0.7], [37.8, 27, 1.6, 0.6], [40.8, 21.4, 1.2, 0.7], [31.6, 21.2, 0.9, 0.6], [38.8, 39.4, 1.3, 0.4], [24.4, 30, 0.9, 1.2], [22, 38.6, 1.2, 0.6], [6, 32.4, 1.4, 0.6], [12.8, 32.6, 1.3, 0.6], [9, 21.2, 1.3, 0.5], [10, 42.6, 1.4, 0.6]]) p.puddle(x, z, a, b);

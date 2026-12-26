@@ -122,7 +122,7 @@ interface Zombie {
   riseT: number;
 }
 
-export interface EnemyDamage { x: number; y: number; type: EnemyTypeId; lost: number }
+export interface EnemyDamage { id: number; x: number; y: number; type: EnemyTypeId; lost: number }
 
 interface Body {
   type: Walker;
@@ -311,7 +311,7 @@ export class Horde {
       z.hitT = 0;
       this.counts.hits++;
       this.sound('hit');
-      if (e.extra < z.hp) this.damage.push({ x: e.x, y: e.y, type: z.type, lost: (z.hp - e.extra) / 100 });
+      if (e.extra < z.hp) this.damage.push({ id: z.id, x: e.x, y: e.y, type: z.type, lost: (z.hp - e.extra) / 100 });
     }
     const moved = Math.hypot(e.x - z.x, e.y - z.y);
     if (z.clip === 'walk' || z.clip === 'run') {

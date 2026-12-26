@@ -1,7 +1,7 @@
 import { barn, hay, house, mill, railFence, riverbed, scarecrow, silo, tractor, wagon, well } from '../country';
 import { edges, footings, meadow, scraps } from '../dressing';
 import { Finish as F, iron, Leaf, type Model, noise, sides } from '../model';
-import { boulder, bush, litter, tree, tuft } from '../nature';
+import { boulder, bush, litter, rough, tree, tuft } from '../nature';
 import { dim } from '../structures';
 import type { Grounds, Site } from '../site';
 
@@ -18,7 +18,23 @@ const tracks: Spot[][] = [
   [[20.6, 38.8], [26, 40.4], [32, 39.9], [36, 39.9], [42, 40.3], [54, 39.5]],
 ];
 const fields = [[0.9, 1.6, 11, 15.2], [10.4, 31.6, 16.9, 14.2], [38.6, 11.5, 8.5, 22.1]];
-const inField = (x: number, z: number) => fields.some(([a, b, w, d]) => x > a - 0.1 && x < a + w && z > b && z < b + d);
+/** Low-frequency organic jitter (0.6-1.0 m) for feathering plowed field borders against pasture. */
+const fieldJitter = (x: number, z: number) =>
+  Math.sin(x * 0.52 + z * 0.39) * 0.42 + Math.cos(z * 0.68 - x * 0.44) * 0.34 + (rough(x * 0.45 + 1.3, z * 0.45 + 2.7) - 0.5) * 0.6;
+/** Signed distance to the nearest plowed field; negative inside, positive in pasture. */
+const fieldDist = (x: number, z: number) => {
+  let best = 99;
+  for (const [a, b, w, d] of fields) {
+    const dx = Math.max(a - x, 0, x - (a + w));
+    const dz = Math.max(b - z, 0, z - (b + d));
+    const out = Math.hypot(dx, dz);
+    const inside = Math.min(x - a, a + w - x, z - b, b + d - z);
+    best = Math.min(best, out > 0 ? out : -inside);
+  }
+  return best + fieldJitter(x, z);
+};
+const inField = (x: number, z: number) => fieldDist(x, z) < 0;
+const nearField = (x: number, z: number) => fieldDist(x, z) < 1.35;
 const offTrack = (x: number, z: number) => {
   let near = 9;
   for (const line of tracks) for (let i = 1; i < line.length; i++) {
@@ -74,18 +90,54 @@ function dress(g: Grounds) {
   });
   for (const [z0, z1] of [[6.9, 9.5], [22.5, 25.1], [38.6, 41.2]]) bridge(at(33.8, (z0 + z1) / 2), z0, z1, RIVER[0] - 0.5, RIVER[1] + 0.5);
 
-  // Stubble on the ridges of the ploughed fields.
-  for (const [x0, z0, w, d] of fields) for (let z = z0 + 0.35; z < z0 + d; z += 0.7) for (let x = x0 + 0.2; x < x0 + w; x += 0.34) {
+  // Stubble on the ridges of the ploughed fields, jittered organically so rows never read as a rigid grid.
+  for (const [x0, z0, w, d] of fields) for (let z = z0 + 0.35; z < z0 + d; z += 0.7) for (let x = x0 + 0.2; x < x0 + w; x += 0.36) {
     const k = noise(x * 7.1 + z * 3.3);
-    if (k < 0.42 || !clear(x, z, 0.1)) continue;
-    const Z = z + Math.sin(x * 0.7) * 0.1;
-    for (const j of [0, 1]) at(x, z).leaf(Leaf.Grass, x + k * 0.2, -0.01, Z, 0.17 + k * 0.1, 0.22 + k * 0.24, (k - 0.7) * 2 + j * 1.3, -0.1 + j * 0.16, k > 0.8 ? 0xe0cfa2 : 0xc0b08a);
+    const clump = rough(x * 0.38 + 4.1, z * 0.38 + 1.9);
+    if (k < 0.36 + clump * 0.22) continue;
+    const jx = (noise(x * 13.7 + z * 5.9) - 0.5) * 0.5;
+    const jz = (noise(x * 4.3 + z * 11.1) - 0.5) * 0.5;
+    const X = x + jx;
+    const Z = z + Math.sin(x * 0.7) * 0.1 + jz;
+    if (fieldDist(X, Z) > -0.2 || !clear(X, Z, 0.1)) continue;
+    for (const j of [0, 1]) at(X, Z).leaf(
+      j === 1 && k > 0.76 ? Leaf.Stubble : Leaf.Grass,
+      X + (j - 0.5) * 0.08, -0.01, Z + (noise(x + j * 9 + z) - 0.5) * 0.08,
+      0.16 + k * 0.11, 0.2 + k * 0.24, (k - 0.7) * 2.4 + j * 1.4, -0.1 + j * 0.16,
+      k > 0.8 ? 0xe0cfa2 : k > 0.6 ? 0xc0b08a : 0xa99a78,
+    );
+  }
+  // Scatter dirt clods and ragged weed/grass tufts along the feathered field borders.
+  const borderTints = [0x9eb0a2, 0xb2ab8a, 0x8f9d8c, 0xa89b7a];
+  for (const [x0, z0, w, d] of fields) {
+    const edgesOf: [number, number, number, number, number][] = [
+      [x0, z0, 1, 0, w], [x0, z0 + d, 1, 0, w], [x0, z0, 0, 1, d], [x0 + w, z0, 0, 1, d],
+    ];
+    for (const [sx, sz, ux, uz, len] of edgesOf) {
+      for (let t = 0.2; t < len; t += 0.42) {
+        const bx = sx + ux * t, bz = sz + uz * t;
+        const j = fieldJitter(bx, bz);
+        const nx = uz, nz = -ux;
+        const px = bx + nx * (-j * 0.55 + (noise(t * 7.3 + sx) - 0.5) * 0.95);
+        const pz = bz + nz * (-j * 0.55 + (noise(t * 5.1 + sz) - 0.5) * 0.95);
+        if (!clear(px, pz, 0.12) || inRiver(px) || offTrack(px, pz) < 0.85) continue;
+        const m = at(px, pz), s = noise(px * 9.3 + pz * 4.7);
+        if (s < 0.42) {
+          boulder(m, px, pz, 0.035 + s * 0.09, px * 3 + pz, 0x675b4d);
+        }
+        tuft(m, px + (s - 0.5) * 0.2, pz + (noise(px + pz * 3) - 0.5) * 0.2, 0.22 + s * 0.28, px * 5 + pz, borderTints[Math.floor(s * 4) % 4], s > 0.55 ? Leaf.Weed : s > 0.25 ? Leaf.Turf : Leaf.Grass);
+      }
+    }
   }
   footings(g, { tints: sage, size: 0.55 }, embers, 1.3, /rocks|hay/);
   meadow(g, 19000, { tints: sage, size: 0.31, tall: Leaf.Grass }, (x, z) => {
-    if (inField(x, z) || inRiver(x)) return 0;
+    if (inRiver(x)) return 0;
+    const fd = fieldDist(x, z);
+    if (fd <= -0.2) return 0;
+    const edgeFade = fd < 1.1 ? (fd + 0.2) / 1.3 : 1;
     const off = offTrack(x, z);
-    return off < 0.95 && off > 0.2 ? 0 : off < 0.2 ? 0.4 : 0.8;
+    const base = off < 0.95 && off > 0.2 ? 0 : off < 0.2 ? 0.4 : 0.8;
+    return base * edgeFade;
   }, 1);
   // Boulders with rust-red brush round them, where nothing else stands.
   for (let i = 0; i < 64; i++) {
@@ -102,7 +154,7 @@ function dress(g: Grounds) {
     if (!clear(x, z, 0.4) || inRiver(x) || inField(x, z) || offTrack(x, z) < 1.1) continue;
     for (let k = 0; k < 2; k++) bush(at(x, z), x + k * 0.22, z + (noise(i + k) - 0.5) * 0.3, 0.26 + noise(i * 3 + k) * 0.2, i * 5 + k, [0xffb486, 0xe8b488, 0xf2a478][(i + k) % 3], k ? Leaf.Shrub : Leaf.Oak);
   }
-  scraps(g, ['logs', 'chips', 'planks', 'flags', 'canvas', 'lid', 'chips', 'rope', 'sacks', 'ladder', 'tools', 'tins'], 130, (x, z) => !inRiver(x) && offTrack(x, z) > 1);
+  scraps(g, ['logs', 'chips', 'planks', 'flags', 'lid', 'chips', 'rope', 'sacks', 'ladder', 'tools', 'tins'], 120, (x, z) => !inRiver(x) && !nearField(x, z) && offTrack(x, z) > 1);
   // A plough left at the end of its last furrow.
   const m = at(8.6, 17.6);
   m.beam(iron, [8, 0.05, 17.5], [9.3, 0.13, 17.7], 0.05, 0.05, F.Rust);
@@ -114,13 +166,30 @@ export const farm: Site = {
   base: 0,
   reach: [3.2, 3.4, 4, 4.4],
   gain: [[1.5, 1.42, 1.32], [1.75, 1.6, 1.5], [1.5, 1.36, 1.22], 1],
-  ragged: 0.7,
+  ragged: 0.95,
   furrows: 0.7,
   damp: 0,
   sky: 0x7f8d97,
   river: true,
   skip: /^(tracks|bank)$/,
   paint(p) {
+    // Feather the rectangular plowed-field borders against the pasture with organic 0.6-1.0 m jitter.
+    for (const [x0, z0, w, d] of fields) {
+      const border: [number, number, number, number, number, number, number][] = [
+        [x0, z0, 1, 0, 0, -1, w], [x0, z0 + d, 1, 0, 0, 1, w], [x0, z0, 0, 1, -1, 0, d], [x0 + w, z0, 0, 1, 1, 0, d],
+      ];
+      for (const [sx, sz, ux, uz, nx, nz, len] of border) {
+        for (let t = 0; t <= len; t += 0.45) {
+          const bx = sx + ux * t, bz = sz + uz * t;
+          const j = fieldJitter(bx, bz);
+          const r = 0.48 + Math.abs(j) * 0.55;
+          if (j < 0) p.patch(1, bx + nx * Math.abs(j) * 0.55, bz + nz * Math.abs(j) * 0.55, r, r * 0.88);
+          else p.patch(0, bx - nx * j * 0.55, bz - nz * j * 0.55, r, r * 0.88);
+          if (noise(bx * 3.1 + bz * 5.7) > 0.48) p.patch(2, bx + nx * (noise(t * 9) - 0.5) * 0.9, bz + nz * (noise(t * 7) - 0.5) * 0.9, 0.32 + noise(t) * 0.35, 0.25 + noise(t * 3) * 0.3);
+          if (noise(bx * 6.3 + bz * 2.1) > 0.45) p.litter(bx - nx * j * 0.3, bz - nz * j * 0.3, 0.45 + noise(t * 4) * 0.4);
+        }
+      }
+    }
     for (let i = 0; i < 90; i++) p.patch(2, noise(i * 9.1) * 48, noise(i * 4.3) * 48, 0.3 + noise(i) * 0.5, 0.2 + noise(i * 3) * 0.3);
     p.area(3, RIVER[0] + 0.1, -8, RIVER[1] - RIVER[0] - 0.2, 64);
     for (const line of tracks) {

@@ -368,9 +368,9 @@ export function gateArch(m: Model, w: number, h: number) {
   for (const y of [h, h + 0.62]) for (const j of sides) m.box(c, w - 0.4, 0.09, 0.08, 0, y, j * 0.13);
   const n = Math.round(w / 0.62);
   for (let k = 0; k < n; k++) m.beam(c, [-half + 0.3 + k * (w - 0.6) / n, h + (k % 2 ? 0.62 : 0.05), 0.13], [-half + 0.3 + (k + 1) * (w - 0.6) / n, h + (k % 2 ? 0.05 : 0.62), 0.13], 0.055, 0.04, F.Paint);
-  m.box(0x4c5139, 1.62, 1.12, 0.07, 0, h - 0.22, 0.2);
-  sign(m, 1, 1.44, 0.96, 0, h - 0.14, 0.24);
-  for (const i of sides) for (const j of sides) m.pipe(iron, [i * 0.73, h + 0.34 + j * 0.46, 0.23], [i * 0.73, h + 0.34 + j * 0.46, 0.255], 0.03, F.Iron, 7);
+  m.box(0x4c5139, 1.28, 1.12, 0.07, 0, h - 0.22, 0.2);
+  sign(m, 1, 1.14, 0.96, 0, h - 0.14, 0.24);
+  for (const i of sides) for (const j of sides) m.pipe(iron, [i * 0.56, h + 0.34 + j * 0.46, 0.23], [i * 0.56, h + 0.34 + j * 0.46, 0.255], 0.03, F.Iron, 7);
 }
 
 /** A striped boom on its post, swung up. */

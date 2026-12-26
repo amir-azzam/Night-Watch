@@ -5,6 +5,8 @@ import type { Stage } from './stage';
 interface Hit { x: number; y: number; up: number; value: number; age: number; key: number; big: boolean }
 
 const LIFE = 0.7;
+const COALESCE = 0.35;
+const SMALL_CAP = 24;
 const CAP = 60;
 const FONT = '"IBM Plex Sans", system-ui, sans-serif';
 
@@ -58,14 +60,28 @@ export class Overlay {
   /** Hits on one enemy close together add up into one number. */
   hurt(x: number, y: number, up: number, value: number, key: number, big = false) {
     if (value < 1) return;
-    const held = this.numbers.find((n) => n.key === key && n.age < 0.22);
+    const held = this.numbers.find((n) => n.key === key && n.age < COALESCE);
     if (held) {
       held.value += value;
       held.x = x;
       held.y = y;
+      if (big) held.big = true;
       return;
     }
-    if (this.numbers.length >= CAP) this.numbers.shift();
+    if (!big) {
+      let small = 0;
+      for (const n of this.numbers) if (!n.big) small++;
+      while (small >= SMALL_CAP) {
+        const idx = this.numbers.findIndex((n) => !n.big);
+        if (idx < 0) break;
+        this.numbers.splice(idx, 1);
+        small--;
+      }
+    }
+    if (this.numbers.length >= CAP) {
+      const idx = this.numbers.findIndex((n) => !n.big);
+      this.numbers.splice(idx >= 0 ? idx : 0, 1);
+    }
     this.numbers.push({ x: x + (Math.random() - 0.5) * 40, y, up, value, age: 0, key, big });
   }
 
