@@ -257,6 +257,14 @@ const generator = () => mesh([
   box(0x2a2c30, 1.32, 0.16, 0.9), box(0x4a515c, 1.24, 0.66, 0.78, 0, 0.16), cylinder(0x70757c, 0.1, 0.1, 0.4, 0.4, 0.82, -0.2),
   ...[-2, -1, 0, 1, 2].map((i) => box(0xfff4d6, 0.05, 0.4, 0.02, i * 0.18, 0.3, 0.4)),
 ]);
+/** The powder car: a flat rail trolley with six grey drums, a hand lamp and a red pennant. */
+const powderCar = () => mesh([
+  box(0x4a3a2a, 1.9, 0.14, 1.05, 0, 0.24), box(0x2a2c30, 1.95, 0.06, 0.9, 0, 0.18),
+  ...[-0.65, 0.65].flatMap((x) => [-0.48, 0.48].map((z) => cylinder(0x1c1d20, 0.19, 0.19, 0.1, 0, -0.05, 0, 10).rotateX(Math.PI / 2).translate(x, 0.19, z))),
+  ...[-0.55, 0, 0.55].flatMap((x) => [-0.25, 0.25].flatMap((z) => [cylinder(0x767c80, 0.21, 0.21, 0.5, x, 0.38, z, 10), cylinder(0x3a3d40, 0.22, 0.22, 0.05, x, 0.58, z, 10)])),
+  cylinder(0x3a3d40, 0.02, 0.02, 0.9, -0.88, 0.38, 0), box(0xc4402f, 0.34, 0.22, 0.03, -0.7, 1.04),
+  box(0x2a2c30, 0.05, 0.3, 0.05, 0.88, 0.38), ball(0xffd27a, 0.11, 0.88, 0.76, 0),
+]);
 const can = () => mesh([box(0xb8452f, 0.36, 0.46, 0.22), box(0x26282c, 0.2, 0.08, 0.08, 0.02, 0.46), box(0xfff4d6, 0.22, 0.04, 0.23, 0, 0.22)]);
 const mine = () => mesh([cylinder(0x1b1d21, 0.2, 0.24, 0.11, 0, 0, 0, 8), ball(0xff6a4a, 0.055, 0, 0.14, 0)]);
 
@@ -293,6 +301,7 @@ export class Objects {
   private flags: Props;
   private generators: Props;
   private cans: Props;
+  private cars: Props;
   private mines: Props;
   private beams: Props;
 
@@ -302,6 +311,7 @@ export class Objects {
     this.flags = new Props(scene, flag);
     this.generators = new Props(scene, generator);
     this.cans = new Props(scene, can);
+    this.cars = new Props(scene, powderCar);
     this.mines = new Props(scene, mine);
     const light = new THREE.CylinderGeometry(0.3, 0.45, 4, 12, 1, true).translate(0, 2, 0);
     const glow = new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -324,6 +334,11 @@ export class Objects {
       }
       if (mq?.phase === 'active') {
         if (mq.kind === 'carry') for (const [x, y, , , done] of mq.points) if (!done) this.generators.put(x, y);
+        if (mq.kind === 'escort' && mq.path) {
+          const [first, last] = [mq.path[0], mq.path[mq.path.length - 1]];
+          const [x, y] = mq.points[0];
+          this.cars.put(x, y).rotation.y = -Math.atan2(last[1] - first[1], last[0] - first[0]);
+        }
         for (const [x, y, carrier] of mq.cans) this.cans.put(x, y - (carrier ? 30 : 0), carrier ? 1.5 : 0);
       }
       if (chest) {
@@ -332,6 +347,6 @@ export class Objects {
       }
       for (const [kind, x, y] of z) if (ZONE_KINDS[kind] === 'mine') this.mines.put(x, y);
     }
-    for (const set of [this.crates, this.chests, this.flags, this.generators, this.cans, this.mines, this.beams]) set.commit();
+    for (const set of [this.crates, this.chests, this.flags, this.generators, this.cans, this.cars, this.mines, this.beams]) set.commit();
   }
 }

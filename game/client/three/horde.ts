@@ -492,8 +492,8 @@ export class Horde {
       // Zombies are under fire most of the time, so the flash is faint.
       if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 1, 1, 0.22);
       else if (z.swell) body.flash.setXYZW(i, 1, 0.42, 0.02, 0.6);
-      else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.6, 1, 0.45);
-      else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.18, 0.5, 1, 0.3);
+      else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.45, 0.7, 0.22);
+      else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.2, 0.4, 0.7, 0.15);
       else body.flash.setXYZW(i, 0, 0, 0, 0);
       body.frames.setXYZ(i, this.frame(z.type, z.from, z.fromT), this.frame(z.type, z.clip, z.clipT), z.blend);
       this.matrix.makeScale(wide, 1, wide).setPosition(z.x * S, 0.03, z.y * S);
