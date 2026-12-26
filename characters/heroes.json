@@ -2,13 +2,17 @@
   {
     "id": "pella",
     "name": "Pella",
-    "role": "Blast gunner",
+    "class": "Mage",
+    "weaponType": "Flare staff",
+    "range": "ranged",
+    "tagline": "Mage. Blow up crowds from far away.",
+    "role": "Flare mage",
     "difficulty": "easy",
-    "concept": "A signal tender turns distress flares into crowd clearance.",
-    "look": "Orange coveralls, puff of curls, goggles and a fat brass mortar.",
+    "concept": "A fireworks maker who turns signal flares into area blasts.",
+    "look": "Pella is a lean woman in her late twenties with brown skin and a high, round puff of black curls held back by clear safety goggles. A charcoal canvas blast apron hangs to her knees over a faded black work shirt with rolled sleeves. Thick brown leather gauntlets reach her elbows, and she wears dark work trousers and scuffed black boots. A bandolier of eight short flare tubes with pink caps crosses her chest. She carries a launch staff taller than she is: a dull steel pole topped by a bundle of three short mortar tubes, with a flare burning between them. Flare pink (#FF5FA2) is her only bright color and appears on the burning tip and the tube caps. From above she reads as one long diagonal pole with a bright pink point, next to a round black puff of hair.",
     "personality": "That one was a warning. Mostly.",
     "unlock": "Free",
-    "synergy": "Scatter mines across the escape route before the crew retreats.",
+    "synergy": "Ask Nacreth to freeze a crowd, then drop Red sky on it.",
     "art": "art/pella.png",
     "stats": {
       "maxHp": 1000,
@@ -21,9 +25,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Whistle Pots",
+      "name": "Flare volley",
       "range": 700,
-      "behavior": "Lob shells at separate foes, repeating targets only when necessary. Overlapping blasts after the first deal 30% damage per volley.",
+      "behavior": "Fires flares at separate enemies. Each one bursts in an area. A second burst on the same enemy deals 30% damage.",
       "shape": "blast radius",
       "levels": [
         {
@@ -63,50 +67,20 @@
         }
       ],
       "evolution": {
-        "name": "Festival Freight",
+        "name": "Magnesium rain",
         "pairedPassive": "Projectile Count",
         "level": 6,
         "cooldown": 1.5,
         "count": 8,
         "damage": 38,
         "area": 135,
-        "effect": "Each impact drops a delayed 18 damage spark in the same area after 0.6 s. Apply the overlap rule separately."
+        "effect": "Every burst goes off a second time after 0.6 seconds for 18 damage."
       }
-    },
-    "innate": {
-      "name": "Loose Powder",
-      "unlockLevel": 1,
-      "cooldown": 4,
-      "damage": 45,
-      "perLevel": 4,
-      "radius": 130,
-      "duration": 0,
-      "effect": "Hitting four distinct enemies in a volley triggers a blast at the first impact."
-    },
-    "active": {
-      "name": "Backstep Bangers",
-      "unlockLevel": 3,
-      "cooldown": 8,
-      "damage": 60,
-      "perLevel": 6,
-      "radius": 105,
-      "duration": 5,
-      "effect": "Drop six mines at equal intervals along the last 360 units traveled. Each explodes once on contact or expiry."
-    },
-    "ultimate": {
-      "name": "Red Sky Order",
-      "unlockLevel": 6,
-      "cooldown": 50,
-      "damage": 150,
-      "perLevel": 16,
-      "radius": 330,
-      "duration": 2,
-      "effect": "Bombard the aimed point within 700 three times at 1 s intervals."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Loose powder",
+        "name": "Double burst",
         "unlockLevel": 1,
         "cooldown": 4,
         "damage": 55,
@@ -115,11 +89,11 @@
         "radius": 130,
         "range": 650,
         "duration": 0,
-        "effect": "Blast the target twice if four enemies are caught."
+        "effect": "Blast an area. Catching 4 or more enemies sets off a second blast."
       },
       {
         "key": "E",
-        "name": "Backstep bangers",
+        "name": "Mine trail",
         "unlockLevel": 2,
         "cooldown": 8,
         "damage": 60,
@@ -128,11 +102,11 @@
         "length": 360,
         "width": 210,
         "duration": 5,
-        "effect": "Scatter six mines along your trail. Detonate on contact or expiry."
+        "effect": "Drop 6 mines along your path. Each explodes on touch or after 5 seconds."
       },
       {
         "key": "F",
-        "name": "Signal kick",
+        "name": "Blast jump",
         "unlockLevel": 4,
         "cooldown": 13,
         "damage": 85,
@@ -141,11 +115,11 @@
         "length": 280,
         "width": 140,
         "duration": 0.25,
-        "effect": "Blast backward through enemies, knocking them 150 toward your aim."
+        "effect": "Blast yourself 280 units back, throwing enemies you pass 150 toward your aim."
       },
       {
         "key": "R",
-        "name": "Red sky order",
+        "name": "Red sky",
         "unlockLevel": 6,
         "cooldown": 50,
         "damage": 150,
@@ -154,20 +128,24 @@
         "radius": 330,
         "range": 700,
         "duration": 2,
-        "effect": "Bombard the target three times, one second apart."
+        "effect": "Call 3 flare strikes on one area, 1 second apart."
       }
     ]
   },
   {
     "id": "sivra",
     "name": "Sivra",
+    "class": "Support",
+    "weaponType": "Vial launcher",
+    "range": "ranged",
+    "tagline": "Medic. Heal the team and root enemies.",
     "role": "Field medic",
     "difficulty": "easy",
-    "concept": "A keeper of luminous kelp grows emergency gardens.",
-    "look": "Mint bell cloak, silver hair and a flower lantern on a staff.",
-    "personality": "Hold still. The roots tickle.",
+    "concept": "A paramedic who fires a cure that heals people and dissolves the dead.",
+    "look": "Sivra is a sturdy woman of about sixty with dark brown skin and silver hair pinned in a tight bun. She wears a dark navy paramedic uniform with pale gray reflective bands around the chest, upper arms and shins, blue nitrile gloves and black boots. A hard-shell medical pack as wide as her shoulders fills her back. It is solid medic green (#4CC46A) with a white plus sign the size of a dinner plate on the lid. A short stethoscope and trauma shears hang at her collar and belt. She carries a stubby single-barrel launcher in gunmetal gray, with a round drum that holds six glass vials of glowing green liquid. Green appears only on the pack and the vials. From above she reads as a dark figure under one big green square with a white plus.",
+    "personality": "Hold still. This part stings.",
     "unlock": "Free",
-    "synergy": "Plant a garden on a downed crewmate to protect the rescuer.",
+    "synergy": "Put a Triage ring on a downed ally before you revive them.",
     "art": "art/sivra.png",
     "stats": {
       "maxHp": 950,
@@ -180,9 +158,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Pollen Buoy",
+      "name": "Phage vials",
       "range": 620,
-      "behavior": "Fire seeds at the nearest foe. Each splashes on contact.",
+      "behavior": "Fires vials at the nearest enemy. Each one splashes on contact.",
       "shape": "splash radius",
       "levels": [
         {
@@ -222,50 +200,20 @@
         }
       ],
       "evolution": {
-        "name": "Orchard Light",
+        "name": "Living cure",
         "pairedPassive": "Health Regen",
         "level": 6,
         "cooldown": 0.8,
         "count": 2,
         "damage": 46,
         "area": 105,
-        "effect": "First impact per volley heals the lowest-health friendly within 300 of impact for 12."
+        "effect": "The first splash of each attack also heals the weakest ally within 300 units for 12."
       }
-    },
-    "innate": {
-      "name": "Soft Landing",
-      "unlockLevel": 1,
-      "cooldown": 5,
-      "damage": 0,
-      "perLevel": 0,
-      "radius": 400,
-      "duration": 0,
-      "effect": "An XP pickup heals the friendly with the lowest HP fraction for 24 + 2L."
-    },
-    "active": {
-      "name": "Kelp Nursery",
-      "unlockLevel": 3,
-      "cooldown": 12,
-      "damage": 24,
-      "perLevel": 2,
-      "radius": 230,
-      "duration": 4,
-      "effect": "At your feet, pulse once per second four times. Each pulse also heals friendlies for 30 + 3L."
-    },
-    "ultimate": {
-      "name": "Bloom Watch",
-      "unlockLevel": 6,
-      "cooldown": 55,
-      "damage": 260,
-      "perLevel": 26,
-      "radius": 550,
-      "duration": 8,
-      "effect": "Flash once around you, heal friendlies for 180 + 15L and grant them +25 Ability Haste for the duration."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Soft landing",
+        "name": "Patch up",
         "unlockLevel": 1,
         "cooldown": 5,
         "damage": 0,
@@ -273,11 +221,11 @@
         "shape": "ally",
         "range": 450,
         "duration": 0,
-        "effect": "Heal lowest health ally 48+4L. Double near an XP orb."
+        "effect": "Heal the weakest ally for 48 or more, doubled beside an XP orb."
       },
       {
         "key": "E",
-        "name": "Kelp nursery",
+        "name": "Triage ring",
         "unlockLevel": 2,
         "cooldown": 12,
         "damage": 24,
@@ -286,11 +234,11 @@
         "radius": 230,
         "range": 0,
         "duration": 4,
-        "effect": "Pulse each second, healing allies 30+3L and burning enemies."
+        "effect": "For 4 seconds, a ring heals allies 30 a second and burns enemies."
       },
       {
         "key": "F",
-        "name": "Tangle net",
+        "name": "Restraint net",
         "unlockLevel": 4,
         "cooldown": 10,
         "damage": 70,
@@ -299,11 +247,11 @@
         "range": 460,
         "angle": 80,
         "duration": 2,
-        "effect": "Root enemies and pull loose pickups to you."
+        "effect": "Root enemies in front for 2 seconds and pull in loose pickups."
       },
       {
         "key": "R",
-        "name": "Bloom watch",
+        "name": "Mass dose",
         "unlockLevel": 6,
         "cooldown": 55,
         "damage": 260,
@@ -312,20 +260,24 @@
         "radius": 550,
         "range": 0,
         "duration": 8,
-        "effect": "Flash once, heal allies 180+15L and grant 25 haste."
+        "effect": "Heal allies for 180 or more and cut their cooldowns 20% for 8 seconds."
       }
     ]
   },
   {
     "id": "brontel",
     "name": "Brontel",
+    "class": "Tank",
+    "weaponType": "Ballistic shield",
+    "range": "melee",
+    "tagline": "Tank. Block hits and shield your team.",
     "role": "Shield tank",
     "difficulty": "easy",
-    "concept": "A salvage diver carries the last gate of a drowned lock.",
-    "look": "Square cobalt pressure suit, brass visor and slab shield.",
+    "concept": "A bomb disposal officer who puts his suit and shield between the team and the dead.",
+    "look": "Brontel is a very broad man sealed in a bomb disposal suit. Thick quilted padding in dark gunmetal gray covers his arms, chest and legs, with hard black plates over the chest, thighs and shins. A stiff padded collar flares up past his ears, and a domed black helmet with a wide clear visor sits inside it, showing light brown skin and a gray mustache. On his left arm he carries a flat ballistic shield that reaches from his chin to his shins. It is matte black steel with one narrow glass viewport, scraped edges and a solid police blue (#3F7DFF) band across its top third. His right fist holds a short steel ram. Blue appears only on the shield band and a small light on his helmet. From above he reads as a flat black and blue slab in front of a round padded body, wider than any other hero.",
     "personality": "Everyone through? I can wait.",
-    "unlock": "Clear map 1",
-    "synergy": "Shield the crew just before a wave closes around them.",
+    "unlock": "Free",
+    "synergy": "Cast Cover the team just before a wave closes around your allies.",
     "art": "art/brontel.png",
     "stats": {
       "maxHp": 1400,
@@ -338,9 +290,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Lock Plate",
+      "name": "Breach shield",
       "range": 220,
-      "behavior": "Bash a forward semicircle. Add 0.6 × Armor damage to each bash.",
+      "behavior": "Bashes enemies in a half circle in front. Adds 0.6 damage for each point of armor.",
       "shape": "arc reach",
       "levels": [
         {
@@ -380,50 +332,20 @@
         }
       ],
       "evolution": {
-        "name": "Double Sluice",
+        "name": "Siege gate",
         "pairedPassive": "Armor",
         "level": 6,
         "cooldown": 1.1,
         "count": 1,
         "damage": 90,
         "area": 245,
-        "effect": "Strike a full circle and repeat behind for half damage after 0.3 s."
+        "effect": "Bashes the full circle, then hits behind for half damage after 0.3 seconds."
       }
-    },
-    "innate": {
-      "name": "Dry Pocket",
-      "unlockLevel": 1,
-      "cooldown": 8,
-      "damage": 0,
-      "perLevel": 0,
-      "radius": 0,
-      "duration": 4,
-      "effect": "Taking damage grants a self shield worth 55 + 5L + Armor after the hit."
-    },
-    "active": {
-      "name": "Gate Crew",
-      "unlockLevel": 3,
-      "cooldown": 11,
-      "damage": 95,
-      "perLevel": 10,
-      "radius": 320,
-      "duration": 4,
-      "effect": "Bash once around you and shield friendlies for 90 + 8L + 2 × Armor."
-    },
-    "ultimate": {
-      "name": "Hold the Lock",
-      "unlockLevel": 6,
-      "cooldown": 55,
-      "damage": 310,
-      "perLevel": 32,
-      "radius": 390,
-      "duration": 6,
-      "effect": "Slam once. Friendlies inside the stationary ring take 40% less damage. Ordinary foes inside target you."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Dry pocket",
+        "name": "Brace",
         "unlockLevel": 1,
         "cooldown": 8,
         "damage": 0,
@@ -431,11 +353,11 @@
         "shape": "self",
         "range": 0,
         "duration": 4,
-        "effect": "Shield yourself for 55+5L+Armor. Reflect absorbed damage to attackers."
+        "effect": "Gain a shield for 4 seconds. Damage it blocks hits the attacker back."
       },
       {
         "key": "E",
-        "name": "Gate crew",
+        "name": "Cover the team",
         "unlockLevel": 2,
         "cooldown": 11,
         "damage": 95,
@@ -444,11 +366,11 @@
         "radius": 320,
         "range": 0,
         "duration": 4,
-        "effect": "Bash once and shield allies for 90+8L+2×Armor."
+        "effect": "Hit enemies around you and shield nearby allies for 90 or more."
       },
       {
         "key": "F",
-        "name": "Floodgate",
+        "name": "Shield charge",
         "unlockLevel": 4,
         "cooldown": 12,
         "damage": 80,
@@ -457,11 +379,11 @@
         "length": 330,
         "width": 220,
         "duration": 0.35,
-        "effect": "Charge forward, carrying ordinary foes and destroying hostile projectiles."
+        "effect": "Charge 330 units, carrying enemies with you and destroying spit in the way."
       },
       {
         "key": "R",
-        "name": "Hold the lock",
+        "name": "Hold the line",
         "unlockLevel": 6,
         "cooldown": 55,
         "damage": 310,
@@ -470,20 +392,24 @@
         "radius": 390,
         "range": 0,
         "duration": 6,
-        "effect": "Slam, taunt ordinary foes and reduce allied damage taken by 40%."
+        "effect": "Slam, draw enemies to you, and cut allied damage taken 40% for 6 seconds."
       }
     ]
   },
   {
     "id": "ombru",
     "name": "Ombru",
-    "role": "Health bruiser",
+    "class": "Fighter",
+    "weaponType": "Ring burner",
+    "range": "melee",
+    "tagline": "Fighter. Burn everything that gets close.",
+    "role": "Furnace fighter",
     "difficulty": "medium",
-    "concept": "A walking kiln burns driftwood into heat waves.",
-    "look": "Round terracotta shell, furnace belly and drum fists.",
-    "personality": "Room for one more log.",
-    "unlock": "Reach 1800 Max HP in one run",
-    "synergy": "Stand in a cluster held by Nacreth to charge repeated pulses.",
+    "concept": "A steelworks furnace hand who burns the dead at arm's length.",
+    "look": "Ombru is a heavy, round-shouldered man in an aluminized furnace suit. The bright silver hooded coat falls to his shins and creases like foil, with soot stains at the hem, big silver mitts and black steel-toe boots. A flat rectangular window of dark glass fills the front of the hood. One fat gunmetal fuel cylinder stands upright on his back, and a braided hose runs from it to a thick belt. Twelve short steel nozzles stick out from that belt all the way around him, each with a small burning tip. His right hand holds a short burner lance with a wide flared mouth. Burner orange (#FF7A1A) is his only bright color and appears on the nozzle tips, the lance mouth and the reflection in the hood glass. From above he reads as a silver bell with a ring of orange flame at the waist.",
+    "personality": "Stand back. Further.",
+    "unlock": "Reach 1,800 max HP in one run",
+    "synergy": "Stand in a crowd that Nacreth is holding and let the burner run.",
     "art": "art/ombru.png",
     "stats": {
       "maxHp": 1350,
@@ -496,9 +422,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Kiln Breath",
+      "name": "Ring burner",
       "range": 260,
-      "behavior": "Pulse around yourself. Add 1.5% of your Max HP per pulse.",
+      "behavior": "Pulses fire all around you. Adds 1.5% of your maximum HP as damage.",
       "shape": "pulse radius",
       "levels": [
         {
@@ -538,50 +464,20 @@
         }
       ],
       "evolution": {
-        "name": "Porcelain Sun",
+        "name": "Blast furnace",
         "pairedPassive": "Max HP",
         "level": 6,
         "cooldown": 0.85,
         "count": 1,
         "damage": 48,
         "area": 290,
-        "effect": "Raise the bonus to 2.5% Max HP. Kills with this pulse burst for 60 in radius 100 without chaining."
+        "effect": "Adds 2.5% of your maximum HP instead. Enemies the pulse kills explode for 60 damage."
       }
-    },
-    "innate": {
-      "name": "Stoked Clay",
-      "unlockLevel": 1,
-      "cooldown": 3,
-      "damage": 35,
-      "perLevel": 3,
-      "radius": 200,
-      "duration": 0,
-      "effect": "A pulse hitting five foes vents once around you and restores 2% Max HP."
-    },
-    "active": {
-      "name": "Firebox Roll",
-      "unlockLevel": 3,
-      "cooldown": 9,
-      "damage": 130,
-      "perLevel": 12,
-      "radius": 145,
-      "duration": 0.5,
-      "effect": "Roll 320 along movement, hitting each foe once for an extra 8% Max HP."
-    },
-    "ultimate": {
-      "name": "Long Firing",
-      "unlockLevel": 6,
-      "cooldown": 48,
-      "damage": 65,
-      "perLevel": 7,
-      "radius": 320,
-      "duration": 6,
-      "effect": "Six pulses centered on you, one per second. Each adds 2% Max HP and pulls ordinary foes inward 45."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Stoked clay",
+        "name": "Vent heat",
         "unlockLevel": 1,
         "cooldown": 4,
         "damage": 45,
@@ -590,11 +486,11 @@
         "radius": 200,
         "range": 0,
         "duration": 0,
-        "effect": "Vent heat. Hit five enemies to restore 2% maximum HP."
+        "effect": "Burn enemies around you. Hitting 5 or more heals 2% of your HP."
       },
       {
         "key": "E",
-        "name": "Firebox roll",
+        "name": "Burning charge",
         "unlockLevel": 2,
         "cooldown": 9,
         "damage": 130,
@@ -603,11 +499,11 @@
         "length": 320,
         "width": 290,
         "duration": 0.5,
-        "effect": "Roll through enemies, adding 8% maximum HP as damage."
+        "effect": "Charge 320 units through enemies. 8% of your max HP adds to damage."
       },
       {
         "key": "F",
-        "name": "Coal bed",
+        "name": "Burning ground",
         "unlockLevel": 4,
         "cooldown": 13,
         "damage": 32,
@@ -616,11 +512,11 @@
         "radius": 170,
         "range": 480,
         "duration": 5,
-        "effect": "Scorch each second. Rolling across coals resets Stoked clay."
+        "effect": "Set the ground on fire for 5 seconds. Charging across it resets Q."
       },
       {
         "key": "R",
-        "name": "Long firing",
+        "name": "Overheat",
         "unlockLevel": 6,
         "cooldown": 48,
         "damage": 65,
@@ -629,35 +525,39 @@
         "radius": 320,
         "range": 0,
         "duration": 6,
-        "effect": "Pulse each second, adding 2% maximum HP damage and pulling 45."
+        "effect": "Release 6 fire pulses, 1 a second, that drag enemies 45 units closer."
       }
     ]
   },
   {
     "id": "kestil",
     "name": "Kestil",
-    "role": "Saber runner",
+    "class": "Assassin",
+    "weaponType": "Sword",
+    "range": "melee",
+    "tagline": "Sword assassin. Dash in, cut, get out.",
+    "role": "Sword assassin",
     "difficulty": "hard",
-    "concept": "A sail cutter stitches safe routes through swarms.",
-    "look": "White cropped jacket, forked red scarf and curved saber.",
-    "personality": "Race you to the next bell.",
-    "unlock": "Travel 12000 units in one run",
-    "synergy": "Dash through a pack to open a fast route for slower allies.",
+    "concept": "A bicycle courier who cuts safe routes through the dead with a one-edged sword.",
+    "look": "Kestil is a slim, long-legged woman in her twenties with pale freckled skin and short copper hair showing under a hood. The hood belongs to a cropped courier jacket in solid signal red (#E23B3B), zipped to the chin, and red appears nowhere else. She wears black running tights with hard gray knee guards, worn gray running shoes and fingerless black gloves. A flat black messenger bag is strapped tight across her back. In her right hand she carries a sword as long as her leg: a straight, one-edged blade ground from a truck leaf spring, dark steel along the spine and bright silver along the cutting edge, with a grip of black tape and no guard. She holds it low and behind her as she runs. From above she reads as a small red hood with one long, thin, bright blade trailing at an angle.",
+    "personality": "Keep up. I only carry one bag.",
+    "unlock": "Free",
+    "synergy": "Dash through a pack first. Allies on your trail move 25% faster.",
     "art": "art/kestil.png",
     "stats": {
       "maxHp": 850,
       "armor": 0,
       "moveSpeed": 514,
-      "resource": "Stitches 0–3, start empty",
+      "resource": null,
       "pickupRadius": 100,
       "critChance": 0.05,
       "critMultiplier": 2,
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Bias Cut",
+      "name": "Spring blade",
       "range": 190,
-      "behavior": "Sweep a 100° arc. Multiple cuts follow 0.12 s apart.",
+      "behavior": "Slashes in a 100 degree arc in front. Extra cuts follow 0.12 seconds apart.",
       "shape": "arc reach",
       "levels": [
         {
@@ -697,50 +597,20 @@
         }
       ],
       "evolution": {
-        "name": "Scissor Wind",
+        "name": "Wind cutter",
         "pairedPassive": "Move Speed",
         "level": 6,
         "cooldown": 0.6,
         "count": 2,
         "damage": 46,
         "area": 215,
-        "effect": "Each cut sends a half-damage piercing gust another 220 forward, width 80."
+        "effect": "Every cut also throws a piercing slash 220 units forward for half damage."
       }
-    },
-    "innate": {
-      "name": "Running Stitch",
-      "unlockLevel": 1,
-      "cooldown": 0,
-      "damage": 50,
-      "perLevel": 5,
-      "radius": 155,
-      "duration": 0,
-      "effect": "Gain one Stitch per 250 traveled. At three, the next cut consumes all to spin once around you."
-    },
-    "active": {
-      "name": "Slip Seam",
-      "unlockLevel": 3,
-      "cooldown": 6,
-      "damage": 150,
-      "perLevel": 16,
-      "radius": 85,
-      "duration": 0.25,
-      "effect": "Dash 350 along movement invulnerably, hitting once. Leave a 3 s trail granting friendlies 25% speed while inside."
-    },
-    "ultimate": {
-      "name": "Sail Pattern",
-      "unlockLevel": 6,
-      "cooldown": 42,
-      "damage": 105,
-      "perLevel": 11,
-      "radius": 290,
-      "duration": 1.5,
-      "effect": "Invulnerably cross the cast circle five times, striking all inside once per crossing. Return to origin."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Running stitch",
+        "name": "Running slash",
         "unlockLevel": 1,
         "cooldown": 4,
         "damage": 55,
@@ -749,11 +619,11 @@
         "range": 240,
         "angle": 110,
         "duration": 0,
-        "effect": "Slash. Every 750 traveled empowers your next slash to spin."
+        "effect": "Slash in front. After running 750 units, the slash becomes a full spin."
       },
       {
         "key": "E",
-        "name": "Slip seam",
+        "name": "Dash cut",
         "unlockLevel": 2,
         "cooldown": 6,
         "damage": 150,
@@ -762,11 +632,11 @@
         "length": 350,
         "width": 170,
         "duration": 0.25,
-        "effect": "Dash invulnerably. Leave a three-second trail granting allies 25% speed."
+        "effect": "Dash 350 units unharmed, leaving a 3-second trail that speeds allies by 25%."
       },
       {
         "key": "F",
-        "name": "Unpick",
+        "name": "Cut back",
         "unlockLevel": 4,
         "cooldown": 10,
         "damage": 100,
@@ -775,11 +645,11 @@
         "length": 600,
         "width": 90,
         "duration": 0,
-        "effect": "Snap back to your last dash origin, cutting intervening enemies."
+        "effect": "Within 3 seconds of E, cut your way back to where it started."
       },
       {
         "key": "R",
-        "name": "Sail pattern",
+        "name": "Five cuts",
         "unlockLevel": 6,
         "cooldown": 42,
         "damage": 105,
@@ -788,20 +658,24 @@
         "radius": 290,
         "range": 0,
         "duration": 1.5,
-        "effect": "Cross five times invulnerably, striking each pass. Return to origin."
+        "effect": "Cut everything within 290 units 5 times in 1.5 seconds while untouchable."
       }
     ]
   },
   {
     "id": "dorrum",
     "name": "Dorrum",
-    "role": "Heavy breaker",
+    "class": "Fighter",
+    "weaponType": "Hammer",
+    "range": "melee",
+    "tagline": "Hammer fighter. Knock crowds into walls.",
+    "role": "Hammer fighter",
     "difficulty": "medium",
-    "concept": "A retired dock striker knocks whole waves off course.",
-    "look": "Broad shoulders, braided beard, ochre oilskins and an anchor maul.",
+    "concept": "A demolition foreman who drops walls and crowds with a hammer cut from railway rail.",
+    "look": "Dorrum is a tall, wide man in his sixties with weathered pale skin, a shaved head and a thick gray beard tied in one short braid. He wears a demolition vest in solid safety yellow (#F5C518) with two flat gray reflective bands across the back and front, over a brown canvas work jacket with the sleeves cut off at the elbow. His forearms are bare and scarred. Tan work trousers with black knee pads, a heavy tool belt and brown steel-toe boots finish the outfit. He carries a hammer almost as tall as he is: a steel pipe with a head cut from railway rail, so the head has a clear I shape. The rail is rust brown with two bright worn faces. He rests it on his right shoulder. Yellow appears only on the vest. From above he reads as a wide yellow rectangle with two gray stripes and a rusty I-shaped block behind one shoulder.",
     "personality": "Mind the backswing.",
-    "unlock": "Defeat 25 elites across runs",
-    "synergy": "Push a wave away from a revival, then pin it against terrain.",
+    "unlock": "Free",
+    "synergy": "Push a wave away from a revive, then pin it against a wall.",
     "art": "art/dorrum.png",
     "stats": {
       "maxHp": 1250,
@@ -814,9 +688,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Mooring Head",
+      "name": "Rail hammer",
       "range": 300,
-      "behavior": "Sweep 150° ahead, knocking foes back 75.",
+      "behavior": "Swings in a 150 degree arc in front and knocks enemies back 75 units.",
       "shape": "arc reach",
       "levels": [
         {
@@ -856,50 +730,20 @@
         }
       ],
       "evolution": {
-        "name": "Harbor Quake",
+        "name": "Aftershock",
         "pairedPassive": "Area Size",
         "level": 6,
         "cooldown": 1.25,
         "count": 1,
         "damage": 154,
         "area": 335,
-        "effect": "Send a second wave through the same arc after 0.4 s for 75 damage without knockback."
+        "effect": "A second wave hits the same arc after 0.4 seconds for 75 damage."
       }
-    },
-    "innate": {
-      "name": "Hard Berth",
-      "unlockLevel": 1,
-      "cooldown": 2,
-      "damage": 70,
-      "perLevel": 7,
-      "radius": 90,
-      "duration": 0.75,
-      "effect": "Per enemy, knocking it into terrain stuns it and damages foes around the collision."
-    },
-    "active": {
-      "name": "Deck Sweep",
-      "unlockLevel": 3,
-      "cooldown": 9,
-      "damage": 180,
-      "perLevel": 19,
-      "radius": 300,
-      "duration": 0.8,
-      "effect": "Spin once, push enemies 240 away and stun them."
-    },
-    "ultimate": {
-      "name": "Drop the Pier",
-      "unlockLevel": 6,
-      "cooldown": 52,
-      "damage": 440,
-      "perLevel": 45,
-      "radius": 370,
-      "duration": 2,
-      "effect": "Slam 200 ahead, stunning foes and pushing them 150 away from impact."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Hard berth",
+        "name": "Wall slam",
         "unlockLevel": 1,
         "cooldown": 5,
         "damage": 70,
@@ -908,11 +752,11 @@
         "range": 250,
         "angle": 70,
         "duration": 0.75,
-        "effect": "Push 260. Wall collisions stun and repeat damage within 90."
+        "effect": "Push enemies 260 units. Hitting a wall stuns them and hurts them again."
       },
       {
         "key": "E",
-        "name": "Deck sweep",
+        "name": "Full swing",
         "unlockLevel": 2,
         "cooldown": 9,
         "damage": 180,
@@ -921,11 +765,11 @@
         "radius": 300,
         "range": 0,
         "duration": 0.8,
-        "effect": "Spin, stun and push enemies 240 away."
+        "effect": "Spin once, stunning enemies for 0.8 seconds and pushing them 240 units away."
       },
       {
         "key": "F",
-        "name": "Tow chain",
+        "name": "Tow cable",
         "unlockLevel": 4,
         "cooldown": 11,
         "damage": 90,
@@ -934,11 +778,11 @@
         "length": 580,
         "width": 85,
         "duration": 0.4,
-        "effect": "Hook the first foe and drag it through the crowd."
+        "effect": "Hook the first enemy within 580 units and drag it through the crowd."
       },
       {
         "key": "R",
-        "name": "Drop the pier",
+        "name": "Bring it down",
         "unlockLevel": 6,
         "cooldown": 52,
         "damage": 440,
@@ -947,20 +791,24 @@
         "radius": 370,
         "range": 200,
         "duration": 2,
-        "effect": "Slam ahead, stun and push enemies 150 from impact."
+        "effect": "Slam ahead, stunning enemies for 2 seconds and pushing them 150 units away."
       }
     ]
   },
   {
     "id": "veskir",
     "name": "Veskir",
+    "class": "Marksman",
+    "weaponType": "Bow",
+    "range": "ranged",
+    "tagline": "Archer. Line up enemies and pierce them.",
     "role": "Precision archer",
     "difficulty": "hard",
-    "concept": "A star surveyor threads a single arrow through a column.",
-    "look": "Plum tails, brass monocle and an oversized sextant bow.",
+    "concept": "A wildlife ranger who puts one quiet arrow through a whole line of the dead.",
+    "look": "Veskir is a tall, narrow woman in her forties with very dark skin and long tight braids tied at the nape. She wears a waxed rain poncho in charcoal gray, cut as a sharp triangle that ends at her hips, with the hood down and a thin line of violet lining along its edge. Under it are gray-green field trousers and tall laced brown boots. A black guard covers her left forearm and a leather tab covers two fingers of her right hand. She holds a compound bow nearly as wide as she is tall, with matte black limbs, a round cam at each tip and a small sight above the grip. A hip quiver holds ten arrows with bright violet (#A77BFF) vanes. Violet appears only on the vanes and the poncho lining. From above she reads as a dark triangle crossed by one wide, level bow.",
     "personality": "Allow two degrees for wind.",
-    "unlock": "Land 100 critical hits in one run",
-    "synergy": "Mark a boss to amplify the entire crew’s burst.",
+    "unlock": "Land 300 critical hits in one run",
+    "synergy": "Mark a brute or the boss so the whole team deals 15% more damage to it.",
     "art": "art/veskir.png",
     "stats": {
       "maxHp": 800,
@@ -973,9 +821,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Meridian Bow",
+      "name": "Compound bow",
       "range": 1050,
-      "behavior": "Shoot through up to four enemies in a straight line.",
+      "behavior": "Fires an arrow that passes through up to 4 enemies in a line.",
       "shape": "line width",
       "levels": [
         {
@@ -1015,50 +863,20 @@
         }
       ],
       "evolution": {
-        "name": "True Bearing",
+        "name": "True flight",
         "pairedPassive": "Crit",
         "level": 6,
         "cooldown": 0.85,
         "count": 1,
         "damage": 130,
         "area": 65,
-        "effect": "Pierce all targets. Every third arrow is a guaranteed critical hit."
+        "effect": "Arrows pass through every enemy, and every third arrow is a critical hit."
       }
-    },
-    "innate": {
-      "name": "Still Sight",
-      "unlockLevel": 1,
-      "cooldown": 0,
-      "damage": 0,
-      "perLevel": 0,
-      "radius": 0,
-      "duration": 2,
-      "effect": "After standing still for 0.7 s gain 25 percentage points of crit chance until moving or firing. Rebuild after each shot. Buff expires after 2 s."
-    },
-    "active": {
-      "name": "Survey Pin",
-      "unlockLevel": 3,
-      "cooldown": 10,
-      "damage": 155,
-      "perLevel": 17,
-      "radius": 55,
-      "duration": 5,
-      "effect": "Shoot a line 1050 long. The first enemy hit takes 15% more damage from all sources after impact."
-    },
-    "ultimate": {
-      "name": "Far Lantern",
-      "unlockLevel": 6,
-      "cooldown": 48,
-      "damage": 470,
-      "perLevel": 48,
-      "radius": 110,
-      "duration": 1,
-      "effect": "After a 1 s windup fire a piercing line 1400 long. Can crit."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Still sight",
+        "name": "Steady shot",
         "unlockLevel": 1,
         "cooldown": 5,
         "damage": 85,
@@ -1067,11 +885,11 @@
         "length": 850,
         "width": 65,
         "duration": 0.7,
-        "effect": "Charge a piercing shot. Standing still adds 25 crit points."
+        "effect": "After 0.7 seconds, pierce a line. Standing still adds 25% crit chance."
       },
       {
         "key": "E",
-        "name": "Survey pin",
+        "name": "Marking arrow",
         "unlockLevel": 2,
         "cooldown": 10,
         "damage": 155,
@@ -1080,11 +898,11 @@
         "length": 1050,
         "width": 110,
         "duration": 5,
-        "effect": "Pierce enemies. First target takes 15% more damage from everyone."
+        "effect": "Pierce a line. The first enemy hit takes 15% more damage for 5 seconds."
       },
       {
         "key": "F",
-        "name": "Parallax",
+        "name": "Second bow",
         "unlockLevel": 4,
         "cooldown": 12,
         "damage": 95,
@@ -1093,11 +911,11 @@
         "radius": 90,
         "range": 600,
         "duration": 4,
-        "effect": "Plant a beacon that copies your next arrow toward your aim."
+        "effect": "Place a second bow for 4 seconds. It copies your next arrow once."
       },
       {
         "key": "R",
-        "name": "Far lantern",
+        "name": "Clear the lane",
         "unlockLevel": 6,
         "cooldown": 48,
         "damage": 470,
@@ -1106,20 +924,24 @@
         "length": 1400,
         "width": 220,
         "duration": 1,
-        "effect": "Wind up, then pierce the entire lane. Can critically strike."
+        "effect": "Aim for 1 second, then pierce every enemy in a 1,400-unit line."
       }
     ]
   },
   {
     "id": "nacreth",
     "name": "Nacreth",
-    "role": "Tide controller",
+    "class": "Controller",
+    "weaponType": "Cryo launcher",
+    "range": "ranged",
+    "tagline": "Controller. Freeze crowds so others can shoot.",
+    "role": "Cryo controller",
     "difficulty": "medium",
-    "concept": "A tide reader traps seconds inside drops of seawater.",
-    "look": "Silver bob, layered turquoise robes and a suspended water clock.",
-    "personality": "We have a moment. I saved it.",
-    "unlock": "Clear map 2",
-    "synergy": "Freeze a tight pack for Pella’s delayed bombardment.",
+    "concept": "A cold-chain technician who freezes the dead with lab coolant.",
+    "look": "Nacreth is a slight woman of about forty with light olive skin and a blunt black bob cut level with her chin. She wears a cold-store parka in off-white quilted fabric that reaches her knees, with a thick gray fleece collar, over dark slate bib trousers, heavy gray gloves and pale rubber boots. On her back sits one big round steel flask, wide as her torso and shaped like a milk can lying lid out. White frost covers its lower half and a ring of ice cyan (#6FE0FF) light circles the lid. A thick gray hose runs from the flask to a stubby launcher with a wide square mouth, held in both hands with a cyan canister loaded. A steel cable reel is clipped to her belt. Cyan appears only on the flask ring and the canisters. From above she reads as a white figure under one large steel circle ringed in cyan.",
+    "personality": "We have a moment. Use it.",
+    "unlock": "Reach the boss on the quarantine camp",
+    "synergy": "Hold a tight pack in Cold sink while Pella calls Red sky.",
     "art": "art/nacreth.png",
     "stats": {
       "maxHp": 900,
@@ -1132,9 +954,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Minute Glass",
+      "name": "Cryo canisters",
       "range": 650,
-      "behavior": "Aim droplets at separate enemies when possible. Each splashes and slows 25% for 1.5 s. Overlapping splashes hit once per volley.",
+      "behavior": "Lobs canisters at separate enemies. Each one splashes and slows by 25% for 1.5 seconds.",
       "shape": "splash radius",
       "levels": [
         {
@@ -1174,50 +996,20 @@
         }
       ],
       "evolution": {
-        "name": "Borrowed Tide",
+        "name": "Black ice",
         "pairedPassive": "Duration",
         "level": 6,
         "cooldown": 1,
         "count": 4,
         "damage": 72,
         "area": 140,
-        "effect": "Leave pools for 2 s that refresh the slow and deal 18 each second. Pools do not stack."
+        "effect": "Every splash leaves ice for 2 seconds that slows and deals 18 damage a second."
       }
-    },
-    "innate": {
-      "name": "Lost Second",
-      "unlockLevel": 1,
-      "cooldown": 5,
-      "damage": 40,
-      "perLevel": 4,
-      "radius": 0,
-      "duration": 1,
-      "effect": "Per target, three consecutive volleys hitting it stun it and deal bonus damage. Reset the count on proc or miss."
-    },
-    "active": {
-      "name": "Ebb Basin",
-      "unlockLevel": 3,
-      "cooldown": 10,
-      "damage": 45,
-      "perLevel": 5,
-      "radius": 240,
-      "duration": 3,
-      "effect": "Place within 650. Pull foes 70 toward center once per second for three damaging ticks."
-    },
-    "ultimate": {
-      "name": "Bottled Noon",
-      "unlockLevel": 6,
-      "cooldown": 55,
-      "damage": 340,
-      "perLevel": 36,
-      "radius": 440,
-      "duration": 3,
-      "effect": "Stun enemies around you. Affected enemies take damage once when the stun would end, including immune bosses."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Lost second",
+        "name": "Freeze line",
         "unlockLevel": 1,
         "cooldown": 5,
         "damage": 40,
@@ -1226,11 +1018,11 @@
         "length": 540,
         "width": 90,
         "duration": 1,
-        "effect": "Strike three times. The third hit stuns."
+        "effect": "Hit a line 3 times. The third hit stuns for 1 second."
       },
       {
         "key": "E",
-        "name": "Ebb basin",
+        "name": "Cold sink",
         "unlockLevel": 2,
         "cooldown": 10,
         "damage": 45,
@@ -1239,11 +1031,11 @@
         "radius": 240,
         "range": 650,
         "duration": 3,
-        "effect": "Pulse each second, pulling enemies 70 toward the center."
+        "effect": "For 3 seconds, drag enemies 70 units toward the center each second."
       },
       {
         "key": "F",
-        "name": "Backwash",
+        "name": "Safety line",
         "unlockLevel": 4,
         "cooldown": 15,
         "damage": 0,
@@ -1251,11 +1043,11 @@
         "shape": "self",
         "range": 0,
         "duration": 3,
-        "effect": "Return to your position three seconds ago, restoring half lost HP."
+        "effect": "Return to your spot 3 seconds ago and regain half the HP lost."
       },
       {
         "key": "R",
-        "name": "Bottled noon",
+        "name": "Deep freeze",
         "unlockLevel": 6,
         "cooldown": 55,
         "damage": 340,
@@ -1264,20 +1056,24 @@
         "radius": 440,
         "range": 0,
         "duration": 3,
-        "effect": "Freeze nearby enemies. Shatter marked targets on expiry, including bosses."
+        "effect": "Freeze enemies within 440 units for 3 seconds, then shatter them for damage."
       }
     ]
   },
   {
     "id": "tullo",
     "name": "Tullo",
-    "role": "Crab keeper",
+    "class": "Summoner",
+    "weaponType": "Robots",
+    "range": "ranged",
+    "tagline": "Summoner. Your robots fight while you move.",
+    "role": "Robot summoner",
     "difficulty": "medium",
-    "concept": "A clocksmith directs a shoal of spring-driven scavengers.",
-    "look": "Lime hood, tool belt, key baton and brass crab companions.",
+    "concept": "A warehouse mechanic whose picking robots now grab the dead.",
+    "look": "Tullo is a short, quick woman of twenty-two with light freckled skin and two stubby red plaits. She wears a round safety helmet in bright lime (#B6E03A) with a white headlamp, and lime appears nowhere else on her. Her gray warehouse coverall has rolled sleeves, black elbow and knee pads and a black tool belt with four square pouches. A flat black remote control the size of a lunch tray hangs from a chest harness, with two sticks and a small screen. Two thin black antennas rise from the harness behind her shoulders and end in small balls. Her right hand holds a long steel grabber pole with a two-jaw clamp. From above she reads as a round lime helmet between two thin antennas, with a flat black tray in front. Do not paint any robots on her sheet, because the game draws them as separate sprites.",
     "personality": "No, that bolt was important.",
-    "unlock": "Evolve two different weapons in one run",
-    "synergy": "Collect distant XP while the crew holds a defensive circle.",
+    "unlock": "Evolve two weapons in one run",
+    "synergy": "Collect far XP while the team holds a circle. Your robots cover you.",
     "art": "art/tullo.png",
     "stats": {
       "maxHp": 1000,
@@ -1290,9 +1086,9 @@
       "hitboxRadius": 65
     },
     "weapon": {
-      "name": "Latchlings",
+      "name": "Picker robots",
       "range": 520,
-      "behavior": "Each permanent crab leaps to bite one foe within range of you per cycle, then returns. Prefer distinct foes. Bites splash.",
+      "behavior": "Each robot rushes one enemy within range, clamps it and returns.",
       "shape": "bite radius",
       "levels": [
         {
@@ -1332,50 +1128,20 @@
         }
       ],
       "evolution": {
-        "name": "Ratchet Colony",
+        "name": "Breaker robots",
         "pairedPassive": "Ability Haste",
         "level": 6,
         "cooldown": 1,
         "count": 4,
         "damage": 36,
         "area": 75,
-        "effect": "Every second bite repeats on the same target for 18 damage after 0.2 s."
+        "effect": "Every second clamp hits the same enemy again for 18 damage after 0.2 seconds."
       }
-    },
-    "innate": {
-      "name": "Beachcomber",
-      "unlockLevel": 1,
-      "cooldown": 4,
-      "damage": 0,
-      "perLevel": 0,
-      "radius": 420,
-      "duration": 0,
-      "effect": "Collect the nearest XP orb in range and heal yourself for 12 + L if found."
-    },
-    "active": {
-      "name": "Key Whistle",
-      "unlockLevel": 3,
-      "cooldown": 9,
-      "damage": 55,
-      "perLevel": 6,
-      "radius": 120,
-      "duration": 3,
-      "effect": "Place a lure within 520. Three once-per-second bursts damage enemies there. Crabs prioritize foes in the lure."
-    },
-    "ultimate": {
-      "name": "Mother Cog",
-      "unlockLevel": 6,
-      "cooldown": 50,
-      "damage": 55,
-      "perLevel": 6,
-      "radius": 210,
-      "duration": 8,
-      "effect": "Summon a giant crab at your feet. It follows the nearest enemy at speed 390, pulsing around itself once per second eight times."
     },
     "abilities": [
       {
         "key": "Q",
-        "name": "Beachcomber",
+        "name": "Magnet sweep",
         "unlockLevel": 1,
         "cooldown": 4,
         "damage": 35,
@@ -1384,11 +1150,11 @@
         "range": 420,
         "angle": 90,
         "duration": 0,
-        "effect": "Collect orbs and rake enemies. Heal 12+L per orb, maximum five."
+        "effect": "Pull in XP orbs and hit enemies. Heal 12 per orb, up to 5."
       },
       {
         "key": "E",
-        "name": "Key whistle",
+        "name": "Homing beacon",
         "unlockLevel": 2,
         "cooldown": 9,
         "damage": 55,
@@ -1397,11 +1163,11 @@
         "radius": 120,
         "range": 520,
         "duration": 3,
-        "effect": "Lure foes and focus crabs here. Blast each second."
+        "effect": "Place a beacon that lures enemies for 3 seconds and blasts each second."
       },
       {
         "key": "F",
-        "name": "Ratchet rush",
+        "name": "Send the crew",
         "unlockLevel": 4,
         "cooldown": 12,
         "damage": 85,
@@ -1410,11 +1176,11 @@
         "length": 550,
         "width": 130,
         "duration": 0.5,
-        "effect": "Launch all crabs downrange, striking once per crab before regrouping."
+        "effect": "Send every robot 550 units ahead. Each one hits the whole line once."
       },
       {
         "key": "R",
-        "name": "Mother cog",
+        "name": "Heavy loader",
         "unlockLevel": 6,
         "cooldown": 50,
         "damage": 55,
@@ -1423,13 +1189,17 @@
         "radius": 210,
         "range": 0,
         "duration": 8,
-        "effect": "Summon a giant crab chasing enemies at 390, pulsing each second."
+        "effect": "Call a heavy loader for 8 seconds. It hunts enemies and slams around itself."
       }
     ]
   },
   {
     "id": "torven",
     "name": "Torven",
+    "class": "Marksman",
+    "weaponType": "Rifle",
+    "range": "ranged",
+    "tagline": "Rifleman. Slow the horde and hold range.",
     "role": "Assault rifleman",
     "difficulty": "medium",
     "concept": "A veteran of a special forces bioterror response unit, Torven holds the quarantine line while his team evacuates survivors.",
