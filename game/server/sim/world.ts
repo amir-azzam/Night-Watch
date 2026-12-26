@@ -22,6 +22,7 @@ import { updateQuest, updateQuestSchedule, type Quest, type QuestStats } from '.
 import { EnemyPool, CAPACITY } from './enemyPool';
 import { rollChoices } from './levelup';
 import { updatePickups, type Pickup } from './pickups';
+import { callVote, newPause, updatePause, type PauseState } from './pause';
 import {
   isAlive, movePlayer, newPlayer, newWeapon, refreshStats, risingAlone, updateLife, type Input, type Player,
 } from './players';
@@ -48,6 +49,7 @@ function mulberry32(seed: number) {
 
 export class World {
   state: RunState = { kind: 'lobby' };
+  readonly pause: PauseState = newPause();
   time = 0;
   tick = 0;
   readonly bossAt: number;
@@ -135,7 +137,8 @@ export class World {
   setInput(id: number, input: Input) {
     const p = this.players.find((o) => o.id === id);
     if (!p) return;
-    p.queued |= input.k;
+    // A key pressed while the run stands still is dropped, not saved up.
+    if (!this.pause.paused) p.queued |= input.k;
     p.input = input;
     p.aimMode = input.am;
     if (input.am === 'manual') {
@@ -144,8 +147,13 @@ export class World {
     }
   }
 
+  /** A yes or no on pausing, or on resuming while paused. A yes with no vote open calls one. */
+  vote(id: number, yes: boolean) {
+    callVote(this, id, yes);
+  }
+
   choose(id: number, round: number, index: number) {
-    if (this.state.kind !== 'levelup' || this.state.round !== round) return;
+    if (this.pause.paused || this.state.kind !== 'levelup' || this.state.round !== round) return;
     const p = this.players.find((o) => o.id === id);
     const choice = p?.choices?.[index];
     if (!p || !choice) return;
@@ -156,7 +164,7 @@ export class World {
 
   /** New cards: replaces every card of the open pick but the evolution card. */
   reroll(id: number, round: number) {
-    if (this.state.kind !== 'levelup' || this.state.round !== round) return;
+    if (this.pause.paused || this.state.kind !== 'levelup' || this.state.round !== round) return;
     const p = this.players.find((o) => o.id === id);
     if (!p?.choices || p.rerolls <= 0) return;
     const { source } = this.state;
@@ -181,7 +189,6 @@ export class World {
         const w = p.weapons.find((o) => o.id === c.id);
         if (!w || w.evolved) break;
         Object.assign(w, { evolved: true, cd: 0, orbitLeft: 0 });
-        p.run.evolutions++;
         break;
       }
       case 'passive': {
@@ -277,6 +284,8 @@ export class World {
   }
 
   step(dt: number) {
+    // Paused: nothing below runs, so no timer, spawn, cooldown or boss moves on.
+    if (updatePause(this, dt)) return;
     const s = this.state;
     if (s.kind === 'levelup') {
       // Paused. Only the pick timer runs.

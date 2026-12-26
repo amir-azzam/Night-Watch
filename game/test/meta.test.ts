@@ -29,7 +29,7 @@ function client(room: Room, name: string, pid = '') {
 
 const rich = (gold: number) => {
   const profiles = new ProfileStore();
-  profiles.pay(PID, gold, []);
+  profiles.pay(PID, gold);
   return profiles;
 };
 
@@ -67,7 +67,8 @@ describe('shop', () => {
   it('saves to a file and reads it back', () => {
     const path = join(dir, 'data', 'profiles.json');
     const first = new ProfileStore(path);
-    first.pay(PID, 200, ['tullo']);
+    first.pay(PID, 500);
+    first.unlock(PID, 'tullo');
     first.buy(PID, 'max_hp');
     expect(new ProfileStore(path).view(PID)).toEqual(first.view(PID));
   });

@@ -9,7 +9,7 @@ import { blastBonus } from './builds';
 import { addTelegraph, addZone, later, type Zone } from './effects';
 import {
   defOf, forEachInCircle, forEachInCone, forEachInLane, hurtEnemy, isOrdinary, nearestEnemies,
-  pushEnemy, slide, slowEnemy, stunEnemy,
+  pushEnemy, slide, slowEnemy, stunEnemy, typeOf,
 } from './enemies';
 import { progress } from './evolution';
 import { collide, dist2, slideMove } from './geometry';
@@ -661,6 +661,82 @@ export const KITS: Record<HeroId, CastFn[]> = { pella, sivra, brontel, ombru, ke
 /** How far ahead a circle or zone lands when it is aimed by facing alone. */
 const FACING_REACH = 300;
 
+// ---------------------------------------------------------------- full auto
+
+/** Zombies this close are a reason to use an ability that has no reach of its own. */
+const SELF_REACH = 250;
+/** Full auto keeps the ultimate for a crowd of this many, or for the boss. */
+const ULTIMATE_CROWD = 6;
+/** Full auto heals an ally below this share of their health. */
+const HURT = 0.75;
+
+/** How far out an ability can hit, from the hero. */
+function reachOf(p: Player, a: AbilityData): number {
+  const area = p.stats.area;
+  if (a.shape === 'line' || a.shape === 'dash') return a.length;
+  if (a.shape === 'cone') return a.range * area;
+  if (a.shape === 'ally') return a.range;
+  return a.range + a.radius * area || SELF_REACH;
+}
+
+/** The boss when it is within reach and this is the ultimate, otherwise the nearest zombie. */
+function targetOf(world: World, p: Player, slot: number): { i: number; crowd: number; boss: boolean } | null {
+  const reach = reachOf(p, abilityBar(p.hero)[slot]);
+  let near = -1, best = Infinity, crowd = 0, boss = -1;
+  const { x, y } = world.enemies;
+  forEachInCircle(world, p.x, p.y, reach, (i) => {
+    if (typeOf(world, i) === 'pod') return;
+    crowd++;
+    if (i === world.boss?.idx) boss = i;
+    const d = dist2(p.x, p.y, x[i], y[i]);
+    if (d < best) { best = d; near = i; }
+  });
+  if (near < 0) return null;
+  return { i: slot === 3 && boss >= 0 ? boss : near, crowd, boss: boss >= 0 };
+}
+
+const hurtAlly = (world: World, p: Player, r: number) => alliesIn(world, p.x, p.y, r).some((o) => o.hp < o.stats.maxHp * HURT);
+
+/** The abilities that are worth casting for something other than zombies in reach. */
+const WHEN: Partial<Record<HeroId, Partial<Record<number, (world: World, p: Player, a: AbilityData) => boolean | null>>>> = {
+  sivra: {
+    0: (world, p, a) => hurtAlly(world, p, a.range), // the heal
+    1: (world, p, a) => hurtAlly(world, p, a.radius * p.stats.area) || null, // the ring also burns
+  },
+  nacreth: {
+    // Backwash only pays when the last seconds cost something.
+    2: (_world, p) => !!p.past[0] && p.past[0].hp - p.hp >= p.stats.maxHp * 0.25,
+  },
+  kestil: {
+    // Unpick cuts the way back, so there has to be somebody on it.
+    2: (world, p, a) => {
+      const from = p.dashFrom;
+      if (!from || world.time > from.until) return false;
+      let caught = false;
+      const len = Math.hypot(from.x - p.x, from.y - p.y);
+      forEachInLane(world, p.x, p.y, Math.atan2(from.y - p.y, from.x - p.x), Math.min(a.length, len), a.width * p.stats.area, () => { caught = true; });
+      return caught;
+    },
+  },
+};
+
+/** Would casting this now be of use. */
+function useful(world: World, p: Player, slot: number): boolean {
+  // null means the usual rule decides.
+  const special = WHEN[p.hero]?.[slot]?.(world, p, abilityBar(p.hero)[slot]) ?? null;
+  if (special !== null) return special;
+  const found = targetOf(world, p, slot);
+  return !!found && (slot < 3 || found.boss || found.crowd >= ULTIMATE_CROWD);
+}
+
+/** Full auto. The ultimate goes first, so a dash does not get in its way. */
+function autoCast(world: World, p: Player) {
+  for (let slot = p.cd.length - 1; slot >= 0 && !p.dash; slot--) {
+    const data = abilityBar(p.hero)[slot];
+    if (world.team.level >= data.unlockLevel && p.cd[slot] <= 0 && useful(world, p, slot)) cast(world, p, slot);
+  }
+}
+
 /** Aims and sizes a cast. */
 function aim(world: World, p: Player, slot: number): Cast {
   const a = abilityBar(p.hero)[slot];
@@ -677,10 +753,17 @@ function aim(world: World, p: Player, slot: number): Cast {
   if (a.shape === 'self' || a.shape === 'ally') return c;
   const circle = a.shape === 'circle' || a.shape === 'zone';
   if (circle && a.range === 0) return c;
-  // Where the cast is pointed: the cursor, or straight ahead on full auto.
+  // Where the cast is pointed: the cursor, or on full auto the nearest zombie, else straight ahead.
   let distance = Math.min(a.range, FACING_REACH);
-  if (p.aimMode === 'auto') c.dir = Math.atan2(p.faceY, p.faceX);
-  else {
+  if (p.aimMode === 'auto') {
+    const found = targetOf(world, p, slot);
+    c.dir = Math.atan2(p.faceY, p.faceX);
+    if (found) {
+      const { x, y } = world.enemies;
+      c.dir = Math.atan2(y[found.i] - p.y, x[found.i] - p.x);
+      distance = Math.min(a.range, Math.hypot(x[found.i] - p.x, y[found.i] - p.y));
+    }
+  } else {
     const dx = p.input.ax - p.x, dy = p.input.ay - p.y;
     if (p.aimMode === 'cursor') c.dir = Math.atan2(dy, dx);
     distance = Math.min(a.range, p.aimMode === 'cursor' ? Math.hypot(dx, dy) : p.aimDist);
@@ -731,4 +814,6 @@ export function updateAbilities(world: World, p: Player, dt: number) {
   const pressed = p.queued;
   p.queued = 0;
   for (let slot = 0; slot < p.cd.length; slot++) if (pressed & slotBit(slot)) cast(world, p, slot);
+  // Somebody who has dropped is not dashed about while they are gone.
+  if (p.aimMode === 'auto' && !p.away) autoCast(world, p);
 }

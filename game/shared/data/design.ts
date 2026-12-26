@@ -61,7 +61,12 @@ export interface UpgradeRow {
   perRank?: { stat: keyof Stats | 'gold'; op: 'mul' | 'add'; value: number };
 }
 
-export interface LockedHero { id: HeroId; gold: number; task: string }
+export interface LockedHero {
+  id: HeroId;
+  gold: number;
+  /** Not in the data: every locked hero is bought. The current screens still print a line here. */
+  task: string;
+}
 
 export interface EvolutionRow {
   hero: HeroId;
@@ -93,7 +98,6 @@ export interface QuestStep {
   deliverRadius?: number;
   perTarget?: number;
   carrierSpeed?: number;
-  progressWhenEmpty?: string;
   every?: number;
   spawn?: 'shambler' | 'runner';
   perPlayer?: number;
@@ -155,7 +159,8 @@ export const ITEMS: Record<ItemId, ItemRow> = Object.fromEntries(data.items.map(
 export const ITEM_IDS: ItemId[] = data.items.map((i) => i.id);
 export const BUILD_SETS = data.buildSets;
 export const ITEM_DROPS = data.itemDrops;
-export const SHOP = data.shop;
+const LOCKED_LINE = 'Earn gold in runs';
+export const SHOP = { ...data.shop, heroes: { ...data.shop.heroes, locked: data.shop.heroes.locked.map((h) => ({ ...h, task: LOCKED_LINE })) } };
 export const EVOLUTIONS = Object.fromEntries(data.evolutions.map((e) => [e.hero, e])) as Record<HeroId, EvolutionRow>;
 export const MAP_QUESTS = Object.fromEntries(data.mapQuests.map((q) => [q.map, q])) as Record<MapId, MapQuestRow>;
 
