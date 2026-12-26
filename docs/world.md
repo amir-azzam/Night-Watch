@@ -1,6 +1,6 @@
 # The world of the Varrow Basin
 
-One setting for all ten heroes, the three maps, the enemies and the shop. Hero ids and names are unchanged. The hero select "Story" panel can show each backstory below as written.
+One setting for all ten heroes, the five maps, the enemies and the shop. Hero ids and names are unchanged. The hero select "Story" panel can show each backstory below as written.
 
 ## The place
 
@@ -11,6 +11,8 @@ Varrow is a river city of about 400,000 people at the bottom of a wide basin. Fa
 | City | Downtown Varrow, along the old route of the number 9 bus. |
 | Camp | Gate Six, the quarantine camp the army lost on day 31. |
 | Farm | The Hask farm on the plateau, where the mold was first dug up. |
+| Hospital | Varrow General, where ward 3 stood up on the ninth night. |
+| Rail yard | The Line Nine yard at the mouth of the collapsed tunnel. Two of the buses hide here. |
 
 ## The outbreak
 
