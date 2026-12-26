@@ -5,6 +5,7 @@ import type { SetId, StatOp } from '../../shared/data/design';
 import {
   DODGE, DOWNED_SECONDS, REVIVE_HP, REVIVE_INVULN, REVIVE_RADIUS, REVIVE_SECONDS, respawnSeconds,
 } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { signatureOf } from '../../shared/data/weapons';
 import { DODGE_BIT } from '../../shared/data/abilityBar';
 import type { AimMode, BoonSlot, Choice, HeroId, ItemId, LifeState, PassiveSlot, Stats, WeaponId, WeaponSlot } from '../../shared/types';
@@ -207,18 +208,18 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
     if (back > 0) hurtEnemy(world, hit.enemy, back, p, 'extra');
   }
   if (hasSet(p, 'spikes') && ready(world, p, 'spikes', 1)) {
-    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 220, o: p.id });
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 220, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, p.x, p.y, 220, (i) => hurtEnemy(world, i, 150, p, 'extra'));
   }
   if (p.hp <= 0) {
     if (trigger(world, p, 'borrowed_time', 60)) {
       p.hp = p.stats.maxHp;
       p.invulnUntil = world.time + 4;
-      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id });
+      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id, ct: circleType('shield') });
     } else if (saved(world, p)) {
       p.hp = 1;
       p.invulnUntil = world.time + 1;
-      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id });
+      world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 200, o: p.id, ct: circleType('shield') });
     } else knockDown(world, p);
     return;
   }
@@ -227,11 +228,11 @@ export function damagePlayer(world: World, p: Player, raw: number, hit: Hit = {}
     heal(world, p, p.stats.maxHp * 0.2);
   }
   if (trigger(world, p, 'rescue_flare', 8)) {
-    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 220, o: p.id });
+    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 220, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, p.x, p.y, 220, (i) => hurtEnemy(world, i, 120, p, 'extra'));
   }
   if (wasAbove && p.hp < half && trigger(world, p, 'cold_snap', 25)) {
-    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 300, o: p.id });
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: 300, o: p.id, ct: circleType('slow') });
     forEachInCircle(world, p.x, p.y, 300, (i) => stunEnemy(world, i, 2, p));
   }
 }

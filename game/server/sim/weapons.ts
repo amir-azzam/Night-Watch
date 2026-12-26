@@ -2,6 +2,7 @@
 import { WEAPONS, evolvedRow, signatureOf, usesProjectiles, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
 import type { LevelRow } from '../../shared/data/heroes';
 import type { WeaponKind } from '../../shared/types';
+import { circleType } from '../../shared/protocol';
 import { attackHits, auraRate, blastBonus } from './builds';
 import { addZone, later, spawnProjectile, type Projectile } from './effects';
 import {
@@ -72,8 +73,8 @@ function volleyPoints(world: World, p: Player, range: number, count: number): { 
 
 /** Damage everything in the circle once. Repeat hits inside a volley deal `again` of the damage. */
 function blast(shot: Shot, volley: Volley, x: number, y: number, damage: number, again: number) {
-  const { world, p, area, params } = shot;
-  world.fx.push({ k: 'boom', x, y, r: area, o: p.id });
+  const { world, p, def, area, params } = shot;
+  world.fx.push({ k: 'boom', x, y, r: area, o: p.id, ct: circleType(def.id === 'sig_nacreth' ? 'slow' : 'damage') });
   const caught: number[] = [];
   forEachInCircle(world, x, y, area, (i) => caught.push(i));
   const bonus = blastBonus(p, caught.length);
@@ -201,7 +202,7 @@ export interface Swing { knockback?: number; slow?: number; slowFor?: number }
 /** A swing around the player: `arc` radians centred on `angle`. Returns how many it hit. */
 function swing(shot: Shot, angle: number, arc: number, reach: number, damage: number, opts: Swing = {}): number {
   const { world, p } = shot;
-  world.fx.push({ k: 'cone', x: p.x, y: p.y, r: reach, a: angle, arc, o: p.id });
+  world.fx.push({ k: 'cone', x: p.x, y: p.y, r: reach, a: angle, arc, o: p.id, ct: circleType(shot.def.id === 'salt_spray' ? 'slow' : 'damage') });
   let hits = 0;
   forEachInCone(world, p.x, p.y, angle, reach, arc, (i) => {
     hits++;
@@ -235,7 +236,7 @@ function pulse(shot: Shot, damage: number) {
     if (params.push) pushEnemy(world, i, p.x, p.y, params.push);
     wound(shot, i, damage);
     if (params.explode && !alive[i]) {
-      world.fx.push({ k: 'boom', x: ex, y: ey, r: 100, o: p.id });
+      world.fx.push({ k: 'boom', x: ex, y: ey, r: 100, o: p.id, ct: circleType('damage') });
       forEachInCircle(world, ex, ey, 100, (j) => hurtEnemy(world, j, params.explode!, p, 'extra'));
     }
   });
@@ -305,7 +306,7 @@ function moveCrabs(shot: Shot, dt: number) {
       m.y += (m.ty - m.y) * share;
       m.busy -= dt;
       if (m.busy > 0) continue;
-      world.fx.push({ k: 'boom', x: m.tx, y: m.ty, r: area, o: p.id });
+      world.fx.push({ k: 'boom', x: m.tx, y: m.ty, r: area, o: p.id, ct: circleType('damage') });
       m.bites++;
       const repeat = !!params.twice && m.bites % 2 === 0;
       const twice = has(p, 'double_shift');
@@ -419,7 +420,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
   nova: (shot) => {
     const { world, p, row, params, area } = shot;
     if (nearestEnemies(world, p.x, p.y, area, 1).length === 0) return false;
-    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: area, o: p.id });
+    world.fx.push({ k: 'ring', x: p.x, y: p.y, r: area, o: p.id, ct: circleType('damage') });
     pulse(shot, row.damage + (params.hpBonus ?? 0) * p.stats.maxHp);
     return true;
   },
@@ -430,7 +431,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
     const far = bestEnemy(world, p.x, p.y, def.range, (i) => dist2(p.x, p.y, x[i], y[i]));
     if (far < 0) return false;
     const a = p.aimMode !== 'manual' ? Math.atan2(y[far] - p.y, x[far] - p.x) : p.aim;
-    world.fx.push({ k: 'beam', x: p.x, y: p.y, a, len: def.range, w: area, o: p.id });
+    world.fx.push({ k: 'beam', x: p.x, y: p.y, a, len: def.range, w: area, o: p.id, ct: circleType('damage') });
     let hits = 0;
     forEachInLane(world, p.x, p.y, a, def.range, area, (i) => { hits++; wound(shot, i, row.damage); });
     attackHits(world, p, hits);
@@ -531,7 +532,7 @@ export function dropMine(
       let touched = z.ttl <= 0.1;
       if (!touched) forEachInCircle(world, x, y, 40, () => { touched = true; });
       if (!touched) return false;
-      world.fx.push({ k: 'boom', x, y, r: radius, o: owner.id });
+      world.fx.push({ k: 'boom', x, y, r: radius, o: owner.id, ct: circleType('damage') });
       let caught = 0;
       forEachInCircle(world, x, y, radius, () => caught++);
       const bonus = blastBonus(owner, caught);

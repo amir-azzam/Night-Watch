@@ -4,6 +4,7 @@ import { BURST, CONTACT_COOLDOWN, ENEMIES, RUSH, SLAM, SPIT, type EnemyAi } from
 import { VIEW_HALF_H, VIEW_HALF_W, MAP_SIZE, blocked } from '../../shared/data/map';
 import { BOSS } from '../../shared/data/boss';
 import { DIFFICULTY, FULL_RUN_SECONDS, damageGrowth, hpGrowth } from '../../shared/data/rules';
+import { circleType } from '../../shared/protocol';
 import { onNestDestroyed } from './boss';
 import { addTelegraph, addZone, later } from './effects';
 import { ROLE } from './enemyPool';
@@ -252,7 +253,7 @@ function burst(world: World, x: number, y: number, fuse: number) {
   addTelegraph(world, {
     x, y, r: BURST.radius, t: fuse,
     fire: () => {
-      world.fx.push({ k: 'boom', x, y, r: BURST.radius, o: 0 });
+      world.fx.push({ k: 'boom', x, y, r: BURST.radius, o: 0, ct: circleType('warnEnemy') });
       hurtPlayersIn(world, x, y, BURST.radius, BURST.damage);
     },
   });
@@ -291,7 +292,7 @@ function onKill(world: World, p: Player, x: number, y: number, kill: Kill) {
   }
   if (has(p, 'chain_reaction')) {
     later(world, 0, () => {
-      world.fx.push({ k: 'boom', x, y, r: 250, o: p.id });
+      world.fx.push({ k: 'boom', x, y, r: 250, o: p.id, ct: circleType('damage') });
       forEachInCircle(world, x, y, 250, (j) => hurtEnemy(world, j, 350, p, 'extra'));
     });
   }
@@ -343,7 +344,7 @@ function slam(world: World, x: number, y: number) {
   addTelegraph(world, {
     x, y, r: SLAM.radius, t: SLAM.warn,
     fire: () => {
-      world.fx.push({ k: 'boom', x, y, r: SLAM.radius, o: 0 });
+      world.fx.push({ k: 'boom', x, y, r: SLAM.radius, o: 0, ct: circleType('warnEnemy') });
       hurtPlayersIn(world, x, y, SLAM.radius, SLAM.damage);
     },
   });

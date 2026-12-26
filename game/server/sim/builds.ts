@@ -5,7 +5,7 @@ import {
 } from '../../shared/data/design';
 import { HEROES } from '../../shared/data/heroes';
 import { DODGE, DODGE_MIN_COOLDOWN } from '../../shared/data/rules';
-import type { SetProgress } from '../../shared/protocol';
+import { circleType, type SetProgress } from '../../shared/protocol';
 import type { HeroId, ItemId } from '../../shared/types';
 import { later } from './effects';
 import { forEachInCircle, hurtEnemy, nearestEnemies, slowEnemy, stunEnemy, typeOf, type HitInfo } from './enemies';
@@ -93,7 +93,7 @@ const every = (p: Player, key: string, n: number) => (p.counters[key] = (p.count
 /** A blast from a set or a card. It strikes as 'extra', so it cannot set off another one. */
 function burstAt(world: World, p: Player, x: number, y: number, r: number, damage: number) {
   later(world, 0, () => {
-    world.fx.push({ k: 'boom', x, y, r, o: p.id });
+    world.fx.push({ k: 'boom', x, y, r, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, x, y, r, (j) => hurtEnemy(world, j, damage, p, 'extra'));
   });
 }
@@ -175,7 +175,7 @@ export function onDodge(world: World, p: Player) {
   if (has(p, 'shielded_dodge')) addShield(world, p, 120, 3);
   if (hasSet(p, 'momentum')) p.momentum = true;
   if (has(p, 'blast_dodge')) {
-    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 260, o: p.id });
+    world.fx.push({ k: 'boom', x: p.x, y: p.y, r: 260, o: p.id, ct: circleType('damage') });
     forEachInCircle(world, p.x, p.y, 260, (i) => hurtEnemy(world, i, 400, p, 'extra'));
   }
 }

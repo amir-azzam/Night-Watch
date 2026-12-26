@@ -23,7 +23,7 @@ Every JSON block below is one table or more, keyed by name. No name is used twic
 - **Card needs.** `candidates` has to check `needs`, `hero` and `notFor`. For that, `Build` needs the hero, the run time as a share of `bossAt` and the number of active sets.
 - **The draw.** `rollChoices` has to apply `pickRules.guarantee` to normal picks.
 - **View height.** `VIEW_HALF_H` goes from 600 to 640, or zombies appear inside the 3D camera's view.
-- **Circle types.** `boom`, `ring`, `cone`, `beam`, `cast` and `telegraph` need the field `y`. `PlayerSnap.au` and `SelfSnap.pick` are new (`circleWire`).
+- **Circle types.** `boom`, `ring`, `cone`, `beam`, `cast` and `telegraph` need the field `ct`. `PlayerSnap.au` and `SelfSnap.pick` are new (`circleWire`).
 - **Map quests.** `escort` is a new step kind.
 
 **Client**
@@ -630,7 +630,7 @@ Every circle in the game has one of 14 types, and each type has its own edge, it
 
 `from` is the ability, weapon, card, set or enemy. `wire` is how it reaches the client today. `radius` is the base value before attack size, for reading only. The snapshot has the real one.
 
-Most effects arrive as `boom`, `ring`, `cone`, `beam`, `cast` or `telegraph` with a position, a radius and an owner. That isn't enough to know what they do, so the server has to send the type. `circleWire` has the change: one small number `y`, the index in `circleTypes`. Zones need nothing new, because their kind already says it.
+Most effects arrive as `boom`, `ring`, `cone`, `beam`, `cast` or `telegraph` with a position, a radius and an owner. That isn't enough to know what they do, so the server has to send the type. `circleWire` has the change: one small number `ct`, the index in `circleTypes` (not `y`, which every effect already uses for its position). Zones need nothing new, because their kind already says it.
 
 Four auras are not sent at all today, so players can't see where a set bonus works. `PlayerSnap.au` is a bit mask for them and for the 3 new co-op auras. `SelfSnap.pick` gives the client your pickup range.
 
@@ -737,7 +737,7 @@ Four auras are not sent at all today, so players can't see where a set bonus wor
     {"from": "pickup range", "wire": "SelfSnap, new field pick", "radius": 100, "type": "pickup", "note": "base value, grows with the pickup stat"}
   ],
   "circleWire": {
-    "field": "y",
+    "field": "ct",
     "value": "index in circleTypes",
     "on": ["boom", "cone", "ring", "beam", "cast", "telegraph"],
     "zones": "no new field, look the zone kind up in circleMap",

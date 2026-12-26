@@ -1,16 +1,26 @@
-// The three maps, normalized by scripts/import-maps.py from the packages in characters/maps.
+// The first three maps are normalized by scripts/import-maps.py from the packages in
+// characters/maps. The hospital and the rail yard are built here from the v4 design data.
+import designV4 from './design-v4.json';
 import raw from './maps.json';
 
 export const MAP_SIZE = 4800;
 export const VIEW_HALF_W = 1100;
-export const VIEW_HALF_H = 600;
+export const VIEW_HALF_H = 640;
 
-export const MAP_IDS = ['city', 'camp', 'farm'] as const;
-export type MapId = (typeof MAP_IDS)[number];
+export const MAP_IDS: readonly MapId[] = ['city', 'camp', 'farm', 'hospital', 'railyard'];
+/**
+ * Open on the type level: the 3D stage of wave 1 keys its lights by MapId and knows only the
+ * first three. MAP_IDS is the list of maps that exist.
+ */
+export type MapId = 'city' | 'camp' | 'farm' | (string & {});
 export const DEFAULT_MAP: MapId = 'city';
 
-export interface Placed { image: string; x: number; y: number; rot: number; scale: number }
-export interface Prop extends Placed { collide: number[] | null; layer: string }
+/** `rot` is in radians. `size` is the footprint in units, for flat art that has no scale of its own. */
+export interface Placed { image: string; x: number; y: number; rot: number; scale: number; size?: number[] }
+/** `h` is the height of the 3D model. The sim does not use it. */
+export interface Prop extends Placed { collide: number[] | null; layer: string; h?: number }
+/** Rails on the ground: the image tiles along each line [x0, y0, x1, y1], `gauge` apart. */
+export interface Tracks { image: string; gauge: number; lines: number[][] }
 export type ZoneType = 'domination' | 'flag' | 'flag_base' | 'crate';
 export interface EventZone { kind: ZoneType; x: number; y: number; r: number }
 /** A solid rectangle, edges in world units. */
@@ -22,6 +32,7 @@ export interface MapDef {
   ground: { texture: string; rect: number[] }[];
   decals: Placed[];
   props: Prop[];
+  tracks?: Tracks[];
   spawn: { x: number; y: number };
   zones: EventZone[];
   bossArena: { x: number; y: number; r: number };
@@ -85,9 +96,58 @@ function build(data: Omit<MapDef, 'solids' | 'buckets'>): MapDef {
   return { ...data, solids, buckets };
 }
 
-const source = raw as unknown as Record<MapId, Omit<MapDef, 'solids' | 'buckets'>>;
+type Source = Omit<MapDef, 'solids' | 'buckets'>;
 
-export const MAPS: Record<MapId, MapDef> = Object.fromEntries(MAP_IDS.map((id) => [id, build(source[id])])) as Record<MapId, MapDef>;
+interface PropType { id: string; w: number; d: number; h: number; solid: boolean }
+type Flat =
+  | { image: string; x: number; y: number; rot?: number; size: number[] }
+  | { image: string; turntable: { x: number; y: number; r: number }; size: number[] }
+  | { image: string; tracks: number[][]; gauge: number };
+interface NewMap {
+  id: MapId; name: string;
+  spawn: { x: number; y: number };
+  bossArena: { x: number; y: number; r: number };
+  ground: { texture: string; rect: number[] }[];
+  zones: EventZone[];
+  props: { t: string; x: number; y: number; r?: number }[];
+  flat: Flat[];
+}
+
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** A map of docs/design-v4.md: props are a type and a spot, and `r: 90` swaps width and depth. */
+function fromDesign(map: NewMap): Source {
+  const types = new Map((designV4.propTypes as PropType[]).map((t) => [t.id, t]));
+  const decals: Placed[] = [];
+  const tracks: Tracks[] = [];
+  for (const f of map.flat) {
+    if ('tracks' in f) tracks.push({ image: f.image, gauge: f.gauge, lines: f.tracks });
+    else {
+      const at = 'turntable' in f ? { ...f.turntable, rot: 0 } : f;
+      decals.push({ image: f.image, x: at.x, y: at.y, rot: radians(at.rot ?? 0), scale: 1, size: f.size });
+    }
+  }
+  return {
+    id: map.id, name: map.name, ground: map.ground, decals, tracks,
+    spawn: map.spawn, zones: map.zones, bossArena: map.bossArena,
+    props: map.props.map((p) => {
+      const type = types.get(p.t);
+      if (!type) throw new Error(`${map.id}: no prop type "${p.t}"`);
+      const [w, d] = p.r === 90 ? [type.d, type.w] : [type.w, type.d];
+      return {
+        image: `props/${p.t}.png`, x: p.x, y: p.y, rot: radians(p.r ?? 0), scale: 1, layer: 'below', h: type.h,
+        collide: type.solid ? [p.x - w / 2, p.y - d / 2, w, d] : null,
+      };
+    }),
+  };
+}
+
+const source: Record<MapId, Source> = {
+  ...(raw as unknown as Record<MapId, Source>),
+  ...Object.fromEntries((designV4.newMaps as unknown as NewMap[]).map((m) => [m.id, fromDesign(m)])),
+};
+
+export const MAPS = Object.fromEntries(MAP_IDS.map((id) => [id, build(source[id])])) as Record<MapId, MapDef>;
 
 /** A map with nothing on it, for tests that need open ground. */
 export const OPEN_MAP: MapDef = build({

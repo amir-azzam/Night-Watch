@@ -75,7 +75,22 @@ const BOON_ICON = {
   stride: 'boot', focus: 'crit', satchel: 'magnet',
 } satisfies Record<string, IconId>;
 
-export type BoonId = keyof typeof BOON_ICON;
+/**
+ * The cards of docs/design-v4.md. Their icon is in the data, so this list only makes `has()`
+ * catch a typo. test/v4.test.ts fails when it and the data differ.
+ */
+export const V4_CARD_IDS = [
+  'hard_hitter', 'steady_aim', 'tough_frame', 'quick_feet', 'fast_recovery', 'quick_reset', 'glass_cannon', 'heavy_build',
+  'specialist', 'arsenal', 'keep_moving', 'stand_ground', 'rising_power', 'wounded_fury', 'weapon_training', 'faster_attacks',
+  'sidearm_training', 'wider_swings', 'piercing_shots', 'bigger_blasts', 'burning_blasts', 'stronger_pulses', 'ricochet',
+  'extra_jumps', 'twin_drone', 'two_charges', 'quick_e_f', 'wider_abilities', 'casting_shield', 'q_echo', 'dodge_reset',
+  'kill_charge', 'longer_red_sky', 'second_patch', 'strong_brace', 'hot_steps', 'dash_cut_kills', 'broken_ground',
+  'full_marks', 'stronger_sink', 'crew_blast', 'lead_the_pack', 'shared_healing', 'side_by_side', 'avenger', 'called_target',
+  'lone_wolf', 'rescue_blast', 'circle_keeper', 'set_piece', 'set_mastery', 'overflow', 'cold_finish', 'deep_winter',
+  'drone_wing', 'walking_storm', 'shared_power',
+] as const;
+
+export type BoonId = keyof typeof BOON_ICON | (typeof V4_CARD_IDS)[number];
 
 /** The nth pick of a fallback card is worth n steps, so n picks are worth this many. */
 const steps = (n: number) => (n * (n + 1)) / 2;

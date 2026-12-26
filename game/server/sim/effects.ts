@@ -1,5 +1,5 @@
 // Things that live on their own after being created: projectiles, ground zones, telegraphs, timers.
-import { PROJ_KINDS, ZONE_KINDS, type ProjKind, type ZoneKind } from '../../shared/protocol';
+import { PROJ_KINDS, ZONE_KINDS, circleType, type ProjKind, type ZoneKind } from '../../shared/protocol';
 import { MAP_SIZE } from '../../shared/data/map';
 import { forEachInCircle } from './enemies';
 import type { World } from './world';
@@ -50,6 +50,7 @@ export interface Telegraph {
   a: number;
   arc: number; // a cone of this many radians when above 0
   gap: number; // for a wall: distance along it of the middle of the safe gap, -1 = none
+  ct: number; // index in CIRCLE_TYPES
   shot?: boolean; // a thrown attack that Floodgate can knock down
   t: number;
   dur: number;
@@ -76,10 +77,12 @@ export function addZone(world: World, kind: ZoneKind, init: Omit<Zone, 'id' | 'k
   return z;
 }
 
-type Optional = 'len' | 'a' | 'owner' | 'arc' | 'gap';
+type Optional = 'len' | 'a' | 'owner' | 'arc' | 'gap' | 'ct';
 
 export function addTelegraph(world: World, init: Omit<Telegraph, 'id' | 'dur' | Optional> & Partial<Pick<Telegraph, Optional>>): Telegraph {
-  const t: Telegraph = { len: 0, a: 0, owner: 0, arc: 0, gap: -1, ...init, id: world.newId(), dur: init.t };
+  // A mark with no type is a hero's own strike on its way, or an enemy's warning.
+  const ct = circleType(init.owner ? 'damage' : 'warnEnemy');
+  const t: Telegraph = { len: 0, a: 0, owner: 0, arc: 0, gap: -1, ct, ...init, id: world.newId(), dur: init.t };
   world.telegraphs.push(t);
   return t;
 }
