@@ -190,7 +190,11 @@ export const farm: Site = {
         }
       }
     }
-    for (let i = 0; i < 90; i++) p.patch(2, noise(i * 9.1) * 48, noise(i * 4.3) * 48, 0.3 + noise(i) * 0.5, 0.2 + noise(i * 3) * 0.3);
+    for (let i = 0; i < 90; i++) {
+      const px = noise(i * 9.1) * 48, pz = noise(i * 4.3) * 48;
+      if (fields.some(([x0, z0, w, d]) => px > x0 - 0.5 && px < x0 + w + 0.5 && pz > z0 - 0.5 && pz < z0 + d + 0.5)) continue;
+      p.patch(2, px, pz, 0.3 + noise(i) * 0.5, 0.2 + noise(i * 3) * 0.3);
+    }
     p.area(3, RIVER[0] + 0.1, -8, RIVER[1] - RIVER[0] - 0.2, 64);
     for (const line of tracks) {
       p.lane(2, line, 2);

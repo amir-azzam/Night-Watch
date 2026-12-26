@@ -190,9 +190,10 @@ export function infected(look:Variant,far=false) {
     for(const s of both) lean(add('spine',oval(s*4.2,10.4,11.4,1.2,1.0,.9,6),hot,.95).rotateX(.3).translate(0,42,5));
     wear('spine','face',scaled(skull,1.06),bodySides,24,-4).rotateY(2.7).rotateX(-.5).translate(15,49,-15);
     // Secondary fused arms with smoother rounded segments and curled hands.
-    for(const [x,y,z,hx,hy] of [[-41,26,14,-54,-22],[-13,6,24,-8,-34]] as const) {
-      const elbow:Point=[(x+hx)/2-6,(y+hy)/2+4,z+6];
+    for(const [x,y,z,hx,hy] of [[-41,26,14,-54,-22],[-13,8,13,-9,-32]] as const) {
+      const elbow:Point=[(x+hx)/2-6,(y+hy)/2+4,z+5];
       const seg=far?6:10;
+      flesh('spine',oval(x,y,z,6.5,6.5,6.5,7),'hand');
       flesh('spine',stalk([x,y,z],elbow,6.6,5.6,seg),'hand');
       flesh('spine',oval(elbow[0],elbow[1],elbow[2],5.5,5.5,5.5,7),'hand');
       flesh('spine',stalk(elbow,[hx,hy,z+12],5.5,3.8,seg),'hand');

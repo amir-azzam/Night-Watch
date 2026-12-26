@@ -395,12 +395,12 @@ export function colony(root:boolean){
   const bedRail=(a:Point,b:Point,r:number)=>dyed(tube(a,b,r,r,8),0x8f948f,METAL);
   const bedBent=(points:Point[],r:number,n=8)=>
     dyed(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),n,r,7),0x8f948f,METAL);
-  const parts:T.BufferGeometry[]=[dyed(matGeo,matColor,FLESH)];
+  const parts:T.BufferGeometry[]=[dyed(matGeo,matColor,GEL)];
   // Ground-hugging organic gel veins extending smoothly into the floor.
   for(let i=0;i<8;i++){
-    const a=i*tau/8+.2*Math.sin(i*3.1), reach=.96+.16*Math.sin(i*2.3);
+    const a=i*tau/8+.2*Math.sin(i*3.1), reach=.84+.09*Math.sin(i*2.3);
     const s=Math.sin(a), c=Math.cos(a);
-    parts.push(strand(i%2?matColor:0x4a1d20,[[c*.4,.04,s*.4],[c*.74,.025,s*.74],[c*reach,.008,s*reach]],.065,7,FLESH,.18,6));
+    parts.push(strand(i%2?matColor:0x4a1d20,[[c*.38,.04,s*.38],[c*.66,.024,s*.66],[c*reach,.008,s*reach]],.06,7,GEL,.24,6));
   }
   // Three low, broad organic pulsing gel mounds tucked under tangled sinew.
   for(let i=0;i<3;i++){
