@@ -9,7 +9,7 @@ import { newRoomCode } from './invite';
 import { Net } from './net';
 import { hideEnd, updateEnd, type Payout } from './scenes/End';
 import { GameScene, type GameDeps } from './scenes/Game';
-import { mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
+import { hudBoxes, mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
 import { updateLevelUp } from './scenes/LevelUp';
 import { hideLobby, showLobby } from './scenes/Lobby';
 import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
@@ -28,6 +28,7 @@ let inRun = false;
 let previous: Snapshot | null = null;
 let payout: Payout | null = null;
 let lobbyMsg: Extract<ServerMsg, { t: 'lobby' }> | null = null;
+let shopping = false; // the shop is open over the lobby, so lobby news must not redraw over it
 const pid = profileId();
 const scene = new GameScene();
 
@@ -44,24 +45,30 @@ const net = new Net(receive, () => {
 
 /** Keeps the room in the address bar, so a reload or a copied link comes back to it. */
 function enter(code: string, chosen: string) {
+  const held = savedSeat();
+  const seat = held?.room === code ? held.token : undefined;
   room = code;
   name = chosen;
   query.set('room', code);
   history.replaceState(null, '', `${location.pathname}?${query}`);
-  keepSeat({ room, name });
-  net.send({ t: 'join', room, name, pid });
+  keepSeat({ room, name, token: seat });
+  net.send({ t: 'join', room, name, pid, seat });
 }
 
 const menu: MenuActions = {
   play: (chosen) => enter(newRoomCode(), chosen),
   join: enter,
-  shop: () => showShop({
+  shop: () => openShop(() => showMenu(menu)),
+};
+
+function openShop(back: () => void) {
+  showShop({
     buy: (id) => net.send({ t: 'buy', pid, id }),
     refund: () => net.send({ t: 'refund', pid }),
     unlock: (hero) => net.send({ t: 'unlock', pid, hero }),
-    back: () => showMenu(menu),
-  }),
-};
+    back,
+  });
+}
 
 function leaveRoom() {
   net.send({ t: 'leave' });
@@ -101,7 +108,7 @@ function leaveRun() {
 /** Drawn again when the save changes, so locks and unlock buttons stay current. */
 function drawLobby() {
   const msg = lobbyMsg;
-  if (!msg || inRun) return;
+  if (!msg || inRun || shopping) return;
   showLobby({
     room, you, host: msg.host, players: msg.players,
     length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
@@ -114,6 +121,13 @@ function drawLobby() {
     onStart: () => net.send({ t: 'start' }),
     onLeave: leaveRoom,
     onSettings: () => toggleSettings(true),
+    onShop: () => {
+      shopping = true;
+      openShop(() => {
+        shopping = false;
+        drawLobby();
+      });
+    },
   });
 }
 onProfile(drawLobby);
@@ -122,6 +136,9 @@ function receive(msg: ServerMsg) {
   switch (msg.t) {
     case 'joined':
       you = msg.you;
+      keepSeat({ room, name, token: msg.seat });
+      // A rejoined seat keeps the aim it had, even if another tab has changed the saved one since.
+      if (msg.aim) scene.aimMode = msg.aim;
       break;
     case 'err':
       keepSeat(null);
@@ -148,6 +165,7 @@ function receive(msg: ServerMsg) {
     case 's': {
       if (!inRun) {
         inRun = true;
+        shopping = false;
         hideLobby();
         toggleSettings(false);
         showHud(true);
@@ -185,6 +203,7 @@ const deps: GameDeps = {
   interp,
   sheets,
   you: () => you,
+  hudBoxes,
   onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
   sound: (cue, loudness) => audio.play(cue, loudness),
 };

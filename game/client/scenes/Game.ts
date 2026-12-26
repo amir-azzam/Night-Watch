@@ -20,11 +20,12 @@ import { drawMapQuest, drawQuest, mapQuestPoints, questPoints } from '../draw/qu
 import { drawAura, drawFx, drawTelegraphs, drawZones, fxLife, plus, type LiveFx } from '../draw/world';
 import type { Interpolator, Lerped } from '../interp';
 import type { Net } from '../net';
+import { placeMarker, type Box } from '../markers';
 import { HAZARD, HEAL, slotColor, toneFor, type Tone } from '../palette';
-import { settings } from '../settings';
+import { changeSettings, settings } from '../settings';
 import { buildTextures } from '../textures';
 
-export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'card' | 'goal' }
+export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal' }
 
 export interface GameDeps {
   net: Net;
@@ -32,12 +33,19 @@ export interface GameDeps {
   you: () => number;
   sheets: Sheets;
   onFrame: (info: { arrows: Arrow[]; fps: number; entities: number }) => void;
+  /** The parts of the screen the HUD covers. */
+  hudBoxes: () => Box[];
   sound: (name: Sfx, loudness?: number) => void;
 }
 
 const CAST_KEYS: Record<string, number> = { KeyQ: 0, KeyE: 1, KeyF: 2, KeyR: 3 };
 const TRAIL_UNITS = 100;
+const EVOLVED = 0xedc264; // the gold of the evolution card
 const GROAN_EVERY = 5; // seconds, on average
+/** While the boss stands the camera leans toward her: this share of the way, up to these limits. */
+const BOSS_LOOK = 0.4;
+const BOSS_LOOK_MAX = { x: 180, up: 200, down: 120 };
+const BOSS_HEAD = 150; // her head is drawn this far above her position
 
 interface PlayerView {
   anim: HeroAnimator;
@@ -111,6 +119,7 @@ export class GameScene extends Phaser.Scene {
   private wantsDodge = false;
   private dodgedAt = -1e9;
   private cursorAngle = 0;
+  private lean = { x: 0, y: 0 }; // how far the camera sits from your hero, toward the boss
   private entityCount = 0;
   private ready = false;
   private mapLayer!: MapLayer;
@@ -148,7 +157,10 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.centerOn(MAP_SIZE / 2, MAP_SIZE / 2);
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.target instanceof HTMLInputElement) return;
-      if (e.code === 'KeyC') this.aim = AIM_MODES[(AIM_MODES.indexOf(this.aim) + 1) % AIM_MODES.length];
+      if (e.code === 'KeyC') {
+        this.aim = AIM_MODES[(AIM_MODES.indexOf(this.aim) + 1) % AIM_MODES.length];
+        changeSettings({ aim: this.aim });
+      }
       if (e.code === 'Space') {
         this.wantsDodge = true;
         e.preventDefault();
@@ -164,6 +176,10 @@ export class GameScene extends Phaser.Scene {
 
   get aimMode() {
     return this.aim;
+  }
+
+  set aimMode(mode: AimMode) {
+    this.aim = mode;
   }
 
   addFx(list: Fx[]) {
@@ -280,6 +296,7 @@ export class GameScene extends Phaser.Scene {
     this.chest?.setVisible(false);
     this.effects.clear();
     this.level = 0;
+    this.lean = { x: 0, y: 0 };
   }
 
   update(time: number, deltaMs: number) {
@@ -311,7 +328,8 @@ export class GameScene extends Phaser.Scene {
 
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
-    if (focus) cam.centerOn(focus.x, focus.y);
+    const boss = latest.boss ? enemies.find((e) => ENEMY_TYPES[e.kind] === 'hive_mother') : undefined;
+    if (focus) this.look(cam, focus, boss, dt);
     this.mapLayer.reveal(me && me.ls !== 2 ? me : undefined);
 
     this.sendInput(deltaMs, me, move);
@@ -337,7 +355,22 @@ export class GameScene extends Phaser.Scene {
     this.groan(dt);
 
     this.entityCount = enemies.length + projectiles.length + latest.pk.length;
-    this.deps.onFrame({ arrows: this.arrows(latest, focus, zoom), fps: this.game.loop.actualFps, entities: this.entityCount });
+    this.deps.onFrame({ arrows: focus ? this.arrows(latest, { x: focus.x + this.lean.x, y: focus.y + this.lean.y }, zoom) : [], fps: this.game.loop.actualFps, entities: this.entityCount });
+  }
+
+  /** Follows your hero, and leans toward the boss so the HUD does not sit over her. */
+  private look(cam: Phaser.Cameras.Scene2D.Camera, at: { x: number; y: number }, boss: Lerped | undefined, dt: number) {
+    const { x, up, down } = BOSS_LOOK_MAX;
+    const to = boss
+      ? {
+        x: Phaser.Math.Clamp((boss.x - at.x) * BOSS_LOOK, -x, x),
+        y: Phaser.Math.Clamp((boss.y - BOSS_HEAD - at.y) * BOSS_LOOK, -up, down),
+      }
+      : { x: 0, y: 0 };
+    const k = 1 - Math.exp(-3 * dt);
+    this.lean.x += (to.x - this.lean.x) * k;
+    this.lean.y += (to.y - this.lean.y) * k;
+    cam.centerOn(at.x + this.lean.x, at.y + this.lean.y);
   }
 
   /** The ring the team cannot leave while the boss stands. */
@@ -491,6 +524,13 @@ export class GameScene extends Phaser.Scene {
       this.under.fillStyle(0x000000, 0.4).fillEllipse(p.x, p.y + 42, 110, 44);
       this.under.lineStyle(mine ? 7 : 3, own, mine ? 1 : 0.7).strokeEllipse(p.x, p.y + 42, 120, 50);
       if (p.aura) drawAura(this.under, p.x, p.y, p.aura, tone, time);
+      // An evolved weapon stays marked while its owner walks: gold sparks circle their feet.
+      if (p.ev && p.ls === 0) {
+        for (let i = 0; i < 3; i++) {
+          const at = time / 420 + (i * Math.PI * 2) / 3;
+          this.over.fillStyle(EVOLVED, 0.9 * tone.strength).fillCircle(p.x + Math.cos(at) * 74, p.y + 42 + Math.sin(at) * 32, 7);
+        }
+      }
       if (p.ls === 1) {
         // Helping is green: stand inside the dashed ring to revive.
         this.under.fillStyle(HEAL, 0.08).fillCircle(p.x, p.y, REVIVE_RADIUS);
@@ -641,27 +681,22 @@ export class GameScene extends Phaser.Scene {
     if (this.zombies.countIn(this.cameras.main.worldView) > 0) this.deps.sound('zombie_groan');
   }
 
-  /** Screen positions for pointers to downed teammates and waiting Access Cards. */
-  private arrows(snap: NonNullable<Interpolator['latest']>, focus: PlayerSnap | undefined, zoom: number): Arrow[] {
-    if (!focus) return [];
+  /** Screen positions for pointers to downed teammates, loot and quest marks. `center` is the middle of the view. */
+  private arrows(snap: NonNullable<Interpolator['latest']>, center: { x: number; y: number }, zoom: number): Arrow[] {
     const out: Arrow[] = [];
-    const hw = this.scale.width / 2, hh = this.scale.height / 2;
+    const { width, height } = this.scale;
+    let boxes: Box[] | null = null; // measured only when something is off screen
     const point = (x: number, y: number, kind: Arrow['kind']) => {
-      const dx = (x - focus.x) * zoom, dy = (y - focus.y) * zoom;
-      if (Math.abs(dx) < hw - 20 && Math.abs(dy) < hh - 20) return;
-      const k = Math.min((hw - 40) / Math.max(1, Math.abs(dx)), (hh - 40) / Math.max(1, Math.abs(dy)));
-      const ax = hw + dx * k;
-      let ay = hh + dy * k;
-      // Lifted over the item line, health and ability bar, which are 190 px tall and 500 px wide.
-      if (Math.abs(ax - hw) < 260) ay = Math.min(ay, this.scale.height - 200);
-      out.push({ x: ax, y: ay, angle: Math.atan2(dy, dx), kind });
+      const dx = (x - center.x) * zoom, dy = (y - center.y) * zoom;
+      if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
+      boxes ??= this.deps.hudBoxes();
+      out.push({ ...placeMarker(width, height, dx, dy, boxes), angle: Math.atan2(dy, dx), kind });
     };
     for (const p of snap.ps) if (p.ls === 1 && p.id !== this.deps.you()) point(p.x, p.y, 'mate');
-    for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card') point(x, y, 'card');
+    for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card' || PICKUP_KINDS[kind] === 'item') point(x, y, 'loot');
     if (snap.q) for (const [x, y] of questPoints(snap.q, this.deps.you())) point(x, y, 'goal');
     if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, this.deps.you())) point(x, y, 'goal');
-    if (snap.chest) point(snap.chest.x, snap.chest.y, 'card');
+    if (snap.chest) point(snap.chest.x, snap.chest.y, 'loot');
     return out;
   }
 }
-

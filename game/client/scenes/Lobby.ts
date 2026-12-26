@@ -1,4 +1,5 @@
 import { ITEMS } from '../../shared/data/design';
+import { evoNeedFor, evoTaskText } from '../../shared/data/goals';
 import { heroInfo } from '../../shared/data/heroInfo';
 import { HEROES } from '../../shared/data/heroes';
 import { HERO_IDS } from '../../shared/data/heroIds';
@@ -33,6 +34,7 @@ export interface LobbyView {
   onStart: () => void;
   onLeave: () => void;
   onSettings: () => void;
+  onShop: () => void;
 }
 
 /** A locked hero can be read about without being picked, so this is kept apart from the pick. */
@@ -55,6 +57,7 @@ export function showLobby(v: LobbyView) {
       el('header', { class: 'row spread' },
         el('div', { class: 'row' }, el('h1', { text: 'Room' }), codeTiles(v.room), copyButton(v.room)),
         el('div', { class: 'row' },
+          el('button', { text: 'Shop', onclick: v.onShop }),
           el('button', { text: 'Settings', onclick: v.onSettings }),
           el('button', { text: 'Leave', onclick: v.onLeave }),
         ),
@@ -186,7 +189,7 @@ function heroDetail(id: HeroId, v: LobbyView) {
           el('button', { text: `Unlock for ${lock.gold} gold`, disabled: !lock.canBuy, onclick: () => v.onUnlock(id) }))
         : null,
       el('div', { class: 'segmented tabs' }, tabButton('abilities', 'Abilities'), tabButton('build', 'Build'), tabButton('story', 'Story')),
-      tab === 'story' ? story(info) : tab === 'build' ? build(info) : skills(info),
+      tab === 'story' ? story(info) : tab === 'build' ? build(info, v) : skills(info),
     ),
   );
 }
@@ -205,10 +208,11 @@ const skills = (info: HeroSelectInfo) =>
   )));
 
 /** The evolution of the class weapon and the three item sets of the class. */
-const build = (info: HeroSelectInfo) =>
+const build = (info: HeroSelectInfo, v: LobbyView) =>
   el('div', { class: 'story builds' },
     el('h2', { text: `Evolution: ${info.evolution.name}` }),
-    el('p', { text: `${info.evolution.task} ${info.evolution.effect}` }),
+    // The goal depends on the run length and on how many are in the room.
+    el('p', { text: `${evoTaskText(info.id, evoNeedFor(info.id, v.seconds, v.players.length))} ${info.evolution.effect}` }),
     el('h2', { text: 'Item sets, any 3 of 4' }),
     ...info.sets.map((set) => el('div', {},
       el('b', { text: set.name }),

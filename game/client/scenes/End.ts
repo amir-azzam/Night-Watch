@@ -16,9 +16,10 @@ const PART_LABEL: Record<keyof PayoutParts, string> = {
 function payoutBox(pay: Payout) {
   const parts = (Object.keys(PART_LABEL) as (keyof PayoutParts)[]).filter((k) => pay.parts[k] >= 0.5);
   return el('div', { class: 'payout' },
-    el('dl', {}, ...parts.map((k) => el('div', {}, el('dt', { text: PART_LABEL[k] }), el('dd', { text: `+${Math.floor(pay.parts[k])}` })))),
+    el('dl', {}, ...parts.map((k) => el('div', {}, el('dt', { text: PART_LABEL[k] }), el('dd', { text: `+${Math.floor(pay.parts[k])}` }))),
+      pay.starter ? el('div', {}, el('dt', { text: 'First run top up' }), el('dd', { text: `+${pay.starter}` })) : null),
     el('div', { class: 'total' }, el('span', { text: 'Gold earned' }), el('b', {}, coin(), `${pay.total}`)),
-    el('div', { class: 'muted', text: `You now have ${pay.gold} gold. Spend it in the Shop on the main menu.` }),
+    el('div', { class: 'muted', text: `You now have ${pay.gold} gold. Spend it in the Shop, in the lobby or on the main menu.` }),
     pay.unlocked.length ? el('div', { text: `Unlocked: ${pay.unlocked.map((id) => HEROES[id].name).join(', ')}` }) : null,
   );
 }

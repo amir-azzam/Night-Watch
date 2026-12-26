@@ -30,7 +30,8 @@ export class HeroAnimator {
   private faceLeft = false;
   private look = Math.PI / 2; // where the body points, turning toward where it should
   private lean = 0;
-  /** The class weapon has evolved, so attacks play the evolved strip. */
+  private glow: Phaser.FX.Glow | null = null;
+  /** The class weapon has evolved: attacks play the evolved strip and the hero keeps a gold edge. */
   evolved = false;
   dir: Dir = 'down';
   private clock = Math.random() * 10;
@@ -67,7 +68,6 @@ export class HeroAnimator {
     this.speed += (Math.min(900, moved / Math.max(dt, 1e-3)) - this.speed) * Math.min(1, dt * 12);
     // Two thresholds, so a speed that hovers does not flicker between standing and walking.
     const walking = p.ls === 0 && this.speed > (this.state === 'walk' ? 25 : 60);
-    if (walking) this.walked += moved;
 
     if (p.ls === 0 && this.life === 0 && (p.hp < this.hp || (p.sh < this.shield && p.sh > 0))) this.hitT = 0;
     if (p.ls === 0 && this.life !== 0) this.popT = 0; // revived or respawned
@@ -83,8 +83,19 @@ export class HeroAnimator {
     else if (!walking) this.look = easeAngle(this.look, p.aim, dt, 8);
     if (this.recoilT < attackFor || walking) this.dir = dirOf(this.look, this.dir);
     if (this.recoilT > 0.3) this.faceLeft = facesLeft(this.look, this.faceLeft);
+    // Backing away from the target runs the legs the other way, so the feet still grip the ground.
+    if (walking) this.walked += vx * Math.cos(this.look) + vy * Math.sin(this.look) < -0.35 * moved ? -moved : moved;
 
     const s = this.sprite;
+    // preFX needs WebGL. Without it the sparks drawn by the scene still mark the weapon.
+    if (this.evolved && !this.glow && s.preFX) {
+      s.preFX.setPadding(8);
+      this.glow = s.preFX.addGlow(0xedc264, 2, 0);
+    } else if (!this.evolved && this.glow) {
+      s.preFX!.remove(this.glow);
+      this.glow = null;
+    }
+    if (this.glow) this.glow.outerStrength = 2 + Math.sin(this.clock * 4) * 0.8;
     s.setVisible(p.ls !== 2).setDepth(depth).setFlipX(this.faceLeft);
     if (p.ls === 2) return;
 
@@ -92,12 +103,16 @@ export class HeroAnimator {
     const holds = (base: number, state: AnimState) => (this.sheet ? Math.max(base, Math.min(0.4, rowSeconds(this.sheet, state))) : base);
     const hurt = this.hitT < holds(prof.hit.seconds, 'hurt');
     const attacking = this.recoilT < holds(prof.recoil.seconds, 'attack');
-    this.state = p.ls === 1 ? 'downed' : hurt ? 'hurt' : attacking ? 'attack' : walking ? 'walk' : 'idle';
+    // A shooter on the move keeps the walk row and shows the shot as recoil on top of it.
+    const onTheRun = walking && attacking && !!this.sheet && HEROES[p.h].range === 'ranged';
+    this.state = p.ls === 1 ? 'downed' : hurt ? 'hurt' : attacking && !onTheRun ? 'attack' : walking ? 'walk' : 'idle';
 
     if (this.hitT < prof.hit.flash) s.setTintFill(0xffffff);
     else if (p.ls === 1) s.setTint(GREY);
     else s.clearTint();
     s.setAlpha(p.ls === 1 ? 0.9 : p.inv && Math.floor(this.clock * 8) % 2 ? 0.5 : 1);
+    // The glow shader paints see-through pixels gold, so it rests while the hero is faded.
+    this.glow?.setActive(s.alpha === 1 && !p.away);
 
     this.lean += (Math.max(-1, Math.min(1, vx / Math.max(dt, 1e-3) / HEROES[p.h].stats.moveSpeed)) - this.lean) * Math.min(1, dt * 8);
 
@@ -109,13 +124,19 @@ export class HeroAnimator {
       if (this.sheet.directional) s.setFlipX(mirrored && this.faceLeft && this.state !== 'hurt' && this.state !== 'downed');
       if (this.state === 'walk') {
         // The frame follows the ground covered, so feet do not slide and the pace never jumps.
-        const cycle = (this.walked / (HEROES[p.h].stats.moveSpeed * STRIDE_SECONDS)) % 1;
+        const cycle = (((this.walked / (HEROES[p.h].stats.moveSpeed * STRIDE_SECONDS)) % 1) + 1) % 1;
         s.anims.pause();
         s.anims.setProgress(cycle);
         // Two footfalls a cycle, smoothing the steps between drawn frames.
         dy -= Math.abs(Math.sin(cycle * Math.PI * 2)) * 6;
         rot += this.lean * 0.05;
       } else if (s.anims.isPaused) s.anims.resume();
+      if (onTheRun && this.recoilT < prof.recoil.seconds) {
+        const kick = this.recoil(prof);
+        dx += kick.dx;
+        dy += kick.dy;
+        rot += kick.rot;
+      }
     } else if (p.ls !== 1) {
       if (walking) {
         const step = (this.walked / prof.walk.cycle) * Math.PI;
@@ -127,10 +148,10 @@ export class HeroAnimator {
         sx -= b * 0.4;
       }
       if (this.recoilT < prof.recoil.seconds) {
-        const k = Math.sin((this.recoilT / prof.recoil.seconds) * Math.PI);
-        dx -= Math.cos(this.fireAim) * prof.recoil.distance * k;
-        dy -= Math.sin(this.fireAim) * prof.recoil.distance * k;
-        rot -= (this.faceLeft ? -1 : 1) * prof.recoil.tilt * k;
+        const kick = this.recoil(prof);
+        dx += kick.dx;
+        dy += kick.dy;
+        rot += kick.rot;
       }
     }
     if (this.hitT < prof.hit.seconds) {
@@ -151,6 +172,16 @@ export class HeroAnimator {
       s.setOrigin(0.5, this.sheet?.originY ?? 1).setPosition(p.x + dx, p.y + FEET + dy).setRotation(rot);
     }
     s.setScale(this.baseScale * sx, this.baseScale * sy);
+  }
+
+  /** The shove back along the aim, part way through a shot. */
+  private recoil({ recoil }: (typeof HERO_ANIM)[PlayerSnap['h']]) {
+    const k = Math.sin((this.recoilT / recoil.seconds) * Math.PI);
+    return {
+      dx: -Math.cos(this.fireAim) * recoil.distance * k,
+      dy: -Math.sin(this.fireAim) * recoil.distance * k,
+      rot: -(this.faceLeft ? -1 : 1) * recoil.tilt * k,
+    };
   }
 
   destroy() {

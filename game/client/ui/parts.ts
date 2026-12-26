@@ -34,7 +34,7 @@ export function settingsForm() {
     const select = el('select', {}, ...AIM_MODES.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
     select.value = settings.aim;
     select.onchange = () => changeSettings({ aim: select.value as AimMode });
-    return el('label', { class: 'field toggle' }, el('span', { text: 'Start runs with this aim' }), select);
+    return el('label', { class: 'field toggle' }, el('span', { text: 'Aim mode, also changed with C' }), select);
   };
   return el('div', { class: 'form' },
     slider('Master volume', 'master'),
@@ -49,7 +49,7 @@ const HELP: [title: string, lines: string[]][] = [
   ['Goal', [
     'Stay alive until the Hive Mother arrives, then kill it.',
     'Zombies drop gems. Gems fill the team experience bar.',
-    'Every run pays gold, win or lose. Spend it in the Shop on the main menu.',
+    'Every run pays gold, win or lose. Spend it in the Shop, in the lobby or on the main menu.',
     'Each level pauses the game. Everyone picks one of three cards, or two late in the run.',
   ]],
   ['Controls', [
@@ -67,7 +67,7 @@ const HELP: [title: string, lines: string[]][] = [
   ['Builds', [
     'Chests, brutes and crates give items. Three items of one set turn its bonus on.',
     'Each hero has a task. Finish it and the class weapon evolves at the next level up.',
-    'Each map has a quest of its own, shown under the timer.',
+    'Each map has a quest of its own, shown on the right.',
   ]],
   ['Crates', [
     'A column of light marks a crate. Opening it starts a quest.',

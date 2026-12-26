@@ -4,8 +4,10 @@
 import { PASSIVE_ICON, RARITY_LABEL, WEAPON_ICON, BOON_TABLE } from '../../shared/data/cards';
 import { WEAPONS } from '../../shared/data/weapons';
 import type { CardOffer, CardTag } from '../../shared/protocol';
+import type { ItemId } from '../../shared/types';
 import { el } from '../dom';
 import { icon, type Icon } from './icons';
+import { itemIcon, setCount } from './itemIcons';
 
 export interface CardView {
   name: string;
@@ -14,8 +16,8 @@ export interface CardView {
   rarity: CardOffer['rarity'];
   kind: 'card' | 'endgame' | 'evolution' | 'item';
   level: string;
-  /** Art from the icon pack when there is one for this card, else a line icon. */
-  icon: { art: string } | { line: Icon };
+  /** Art from the icon pack when there is one for this card, else a line icon. Items draw their own. */
+  icon: { art: string } | { line: Icon } | { item: ItemId };
   note: string; // set progress, or what an evolution replaces
   noteDetail: string;
 }
@@ -37,7 +39,7 @@ function iconFor(c: CardOffer): CardView['icon'] {
     case 'boon':
       return { line: BOON_TABLE[c.id].icon };
     case 'item':
-      return { art: c.tag };
+      return { item: c.id };
   }
 }
 
@@ -60,7 +62,7 @@ export function cardView(c: CardOffer): CardView {
     kind: c.evolution ? 'evolution' : c.endgame ? 'endgame' : c.kind === 'item' ? 'item' : 'card',
     level: levelLine(c),
     icon: iconFor(c),
-    note: c.t === 'evolve' ? `Replaces ${WEAPONS[c.id].name}` : set ? `${set.name} ${set.have} of ${set.need}` : '',
+    note: c.t === 'evolve' ? `Replaces ${WEAPONS[c.id].name}` : set ? `${set.name}: ${setCount(set)}` : '',
     noteDetail: set ? set.bonus : '',
   };
 }
@@ -75,7 +77,7 @@ export function cardElement(view: CardView, key: number, order: number, pick: ()
     el('span', { class: 'card-top' },
       el('span', { class: 'card-icon' }, 'art' in view.icon
         ? el('img', { src: `art/ui/${view.icon.art}.png`, alt: '' })
-        : icon(view.icon.line, 40)),
+        : 'item' in view.icon ? itemIcon(view.icon.item, 48) : icon(view.icon.line, 40)),
       el('kbd', { text: String(key) }),
     ),
     el('span', { class: 'card-name', text: view.name }),

@@ -30,6 +30,7 @@ interface Actor {
   hp: number;
   flags: number;
   hitT: number;
+  flashAt: number; // when the last flash began
   attackT: number;
   attackDur: number;
   hurtShownAt: number;
@@ -51,6 +52,7 @@ interface Fading {
 const DECAL_CAP = 160;
 const CORPSE_CAP = 90;
 const FLASH = 0.07;
+const FLASH_EVERY = 0.25; // seconds between flashes of one enemy, so steady fire does not strobe it
 
 export class EnemyAnimator {
   private actors = new Map<number, Actor>();
@@ -98,7 +100,7 @@ export class EnemyAnimator {
     sprite.setTexture(key).setVisible(true).setAlpha(1).setRotation(0).setFlip(false, false).clearTint();
     const actor: Actor = {
       sprite, type, sheet, baseScale: sheet ? (sheet.height ?? ENEMIES[type].radius * 2.8) / sprite.height : 1,
-      x: e.x, y: e.y, facing: 0, heading: Math.PI / 2, dir: 'down', flip: false, speed: 0, cycle: (e.id * 0.618) % 1, stride: ((e.id * 0.618) % 1) * 200, moving: false, hp: e.extra, flags: e.flags, hitT: 1e9, attackT: 1e9, attackDur: 0, hurtShownAt: -1e9,
+      x: e.x, y: e.y, facing: 0, heading: Math.PI / 2, dir: 'down', flip: false, speed: 0, cycle: (e.id * 0.618) % 1, stride: ((e.id * 0.618) % 1) * 200, moving: false, hp: e.extra, flags: e.flags, hitT: 1e9, flashAt: -1e9, attackT: 1e9, attackDur: 0, hurtShownAt: -1e9,
       seed: (e.id * 0.618) % 1,
     };
     sprite.setOrigin(0.5, sheet?.originY ?? 0.5);
@@ -230,6 +232,7 @@ export class EnemyAnimator {
     a.attackT += dt;
     if (e.extra < a.hp || (e.flags & EF.hit && !(a.flags & EF.hit))) {
       a.hitT = 0;
+      if (this.clock - a.flashAt >= FLASH_EVERY) a.flashAt = this.clock;
       this.counts.hits++;
       this.sound('hit');
       const r = ENEMIES[a.type].radius;
@@ -317,11 +320,9 @@ export class EnemyAnimator {
       } else if (s.anims.isPaused) s.anims.resume();
     }
 
-    // The boss is under fire most of the time, so its flash is faint and it takes no status colours.
-    if (isBoss) {
-      if (a.hitT < FLASH) s.setTint(0xffdcd4);
-      else s.clearTint();
-    } else if (a.hitT < FLASH) s.setTintFill(0xffffff);
+    // Zombies are under fire most of the time, so the flash is faint. The boss takes no status colours.
+    if (this.clock - a.flashAt < FLASH) s.setTint(0xffdcd4);
+    else if (isBoss) s.clearTint();
     else if (e.flags & EF.swell) s.setTint(0xffd060);
     else if (stunned) s.setTint(0xfff07a);
     else if (e.flags & EF.slow) s.setTint(0x8ab8ff);

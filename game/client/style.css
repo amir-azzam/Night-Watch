@@ -48,7 +48,8 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .screen { position: fixed; inset: 0; overflow: auto; background: var(--bg); display: flex; justify-content: center; align-items: flex-start; padding: 32px 24px; }
 .sheet { width: min(960px, 100%); display: flex; flex-direction: column; gap: 16px; }
 .sheet.narrow { width: min(440px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
-.screen.panel { align-items: center; }
+/* safe: a sheet taller than the window starts at the top and scrolls, instead of losing its head. */
+.screen.panel { align-items: safe center; }
 
 .screen.menu { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 48px; align-items: center; padding: 48px clamp(24px, 7vw, 128px) 0; overflow: hidden;
   background: linear-gradient(#111214 calc(100% - 12vh), #17181b 0); }
@@ -135,12 +136,13 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .top { top: 12px; left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 480px)); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .timer { font-size: 28px; line-height: 32px; font-weight: 600; }
 .objective { font-size: 13px; color: var(--text); background: var(--hud); border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; }
-.boss-box { width: 100%; margin-top: 4px; text-shadow: 0 1px 4px #000; }
+.boss-box { width: 75%; text-shadow: 0 1px 4px #000; }
+.boss-name { font-size: 12px; line-height: 16px; }
 .boss-box .note { width: fit-content; margin: 2px auto 0; padding: 0 10px; background: var(--hud); border-radius: 8px; }
-.note { font-size: 12px; color: var(--second); }
+.note { font-size: 11px; line-height: 14px; color: var(--second); }
 .bar { position: relative; height: 8px; background: rgba(8, 9, 10, .85); border: 1px solid #000; border-radius: 3px; overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; background: #35b96f; }
-.bar.boss { height: 16px; }
+.bar.boss { height: 8px; }
 .bar.boss i { background: var(--hazard); }
 .bar.xp i { background: #4f9fd8; }
 .team { top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; width: 224px; }
@@ -166,7 +168,7 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .abilities { display: grid; grid-template-columns: repeat(5, 88px); gap: 8px; }
 .ability { position: relative; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 4px; background: var(--hud); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .ability kbd { align-self: flex-start; }
-.ability .name { font-size: 11px; line-height: 13px; max-width: 100%; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ability .name { font-size: 11px; line-height: 15px; max-width: 100%; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ability .state { display: flex; gap: 4px; align-items: center; font-size: 11px; line-height: 14px; color: var(--second); }
 .ability.ready { border-color: var(--accent); }
 .ability.locked { color: var(--muted); background: rgba(17, 18, 20, .7); }
@@ -180,9 +182,9 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .xpline .bar { flex: 1; height: 10px; }
 .debug { left: 12px; bottom: 32px; font: 12px ui-monospace, monospace; }
 .notice { top: 30%; left: 50%; transform: translateX(-50%); font-size: 20px; line-height: 28px; text-align: center; white-space: nowrap; }
-.board { top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 440px; z-index: 2; }
+.board { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: min(640px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 440px; z-index: 2; }
 .arrows > div { position: absolute; width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 18px solid var(--heal); margin: -10px 0 0 -9px; filter: drop-shadow(0 0 2px #000); }
-.arrows > .arrow.card { border-left-color: #efe6cf; }
+.arrows > .arrow.loot { border-left-color: #efe6cf; }
 .arrows > .arrow.goal { border-left: 30px solid #fff4d6; border-top-width: 14px; border-bottom-width: 14px; margin: -14px 0 0 -15px; }
 
 /* Level up, countdown, end, settings */
@@ -190,8 +192,7 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 #settings { z-index: 8; }
 /* Cards. 240x336 is the art pack's 300x420 frame at four fifths, and content stays inside its
    calm area. */
-.choices { display: flex; gap: 18px; justify-content: center; align-items: center; }
-@media (max-width: 1100px), (max-height: 660px) { .choices { zoom: .8; } }
+.choices { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: center; } /* LevelUp.ts sets the size */
 .card-slot { position: relative; animation: card-in 380ms var(--ease) both; animation-delay: calc(var(--order) * 70ms); }
 .level .card-slot { animation-delay: calc(260ms + var(--order) * 70ms); }
 .card-slot.of-evolution { margin-left: 14px; }
@@ -304,11 +305,17 @@ button.buy { min-width: 92px; display: flex; align-items: center; justify-conten
 .bar.task i { background: var(--accent); }
 .items:empty { display: none; }
 .items .slot { height: 24px; }
-.items img { width: 16px; height: 16px; }
+.items .item-icon { width: 20px; height: 20px; }
+/* During a pick these would show through behind the footer. The cards say what they need to. */
+body:has(#levelup:not([hidden])) #hud :is(.items, .loadout) { visibility: hidden; }
+/* The HUD lets the mouse through, except here, so these chips can show their tooltips. */
+.items .slot { pointer-events: auto; }
 .slot.set { color: var(--second); }
 .slot.set.on { color: var(--text); border-color: #e7b55b; }
 .ability .dodge-art { position: absolute; top: 4px; right: 6px; width: 20px; height: 20px; z-index: 1; }
 .board-items { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 13px; }
-.board-items li { display: flex; gap: 10px; }
+.board-items li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.board-items li.on b { color: #e7b55b; }
+.board-items small { flex-basis: 100%; color: var(--muted); font-size: 11px; line-height: 14px; }
 .board-items span { color: var(--second); }
 .board h2 { margin-top: 8px; }
