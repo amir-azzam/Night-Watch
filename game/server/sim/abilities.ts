@@ -1,6 +1,7 @@
 // What each hero's Q, E, F and R do. Cooldown, damage, size and unlock level come from
 // characters/heroes.json through HEROES. Numbers that file only states in an effect text are here.
-import { abilityBar, slotBit } from '../../shared/data/abilityBar';
+import { ABILITY_KEYS, abilityBar, slotBit } from '../../shared/data/abilityBar';
+import { AUTO_CAST, type CastNeed } from '../../shared/data/design';
 import type { AbilityData } from '../../shared/data/heroes';
 import { MAP_SIZE } from '../../shared/data/map';
 import { WEAPONS } from '../../shared/data/weapons';
@@ -12,11 +13,11 @@ import {
   pushEnemy, slide, slowEnemy, stunEnemy, typeOf,
 } from './enemies';
 import { progress } from './evolution';
-import { collide, dist2, slideMove } from './geometry';
+import { angleDiff, collide, dist2, slideMove } from './geometry';
 import { openCell, cellX, cellY } from './nav';
 import { grabPickups, orbWithin } from './pickups';
 import {
-  addShield, has, hasSet, heal, isAlive, refreshStats, trigger, PAST_SECONDS, type Player,
+  addShield, has, hasSet, heal, inStrip, isAlive, ready, refreshStats, trigger, PAST_SECONDS, type Player,
 } from './players';
 import { cooldownFor } from './stats';
 import { dropMine } from './weapons';
@@ -663,12 +664,8 @@ const FACING_REACH = 300;
 
 // ---------------------------------------------------------------- full auto
 
-/** Zombies this close are a reason to use an ability that has no reach of its own. */
+/** The reach of an ability that has none of its own. */
 const SELF_REACH = 250;
-/** Full auto keeps the ultimate for a crowd of this many, or for the boss. */
-const ULTIMATE_CROWD = 6;
-/** Full auto heals an ally below this share of their health. */
-const HURT = 0.75;
 
 /** How far out an ability can hit, from the hero. */
 function reachOf(p: Player, a: AbilityData): number {
@@ -679,9 +676,8 @@ function reachOf(p: Player, a: AbilityData): number {
   return a.range + a.radius * area || SELF_REACH;
 }
 
-/** The boss when it is within reach and this is the ultimate, otherwise the nearest zombie. */
-function targetOf(world: World, p: Player, slot: number): { i: number; crowd: number; boss: boolean } | null {
-  const reach = reachOf(p, abilityBar(p.hero)[slot]);
+/** The zombies and the boss within a circle. Pods are not counted. */
+function crowdAt(world: World, p: Player, reach: number) {
   let near = -1, best = Infinity, crowd = 0, boss = -1;
   const { x, y } = world.enemies;
   forEachInCircle(world, p.x, p.y, reach, (i) => {
@@ -691,49 +687,58 @@ function targetOf(world: World, p: Player, slot: number): { i: number; crowd: nu
     const d = dist2(p.x, p.y, x[i], y[i]);
     if (d < best) { best = d; near = i; }
   });
-  if (near < 0) return null;
-  return { i: slot === 3 && boss >= 0 ? boss : near, crowd, boss: boss >= 0 };
+  return { near, boss, crowd };
 }
 
-const hurtAlly = (world: World, p: Player, r: number) => alliesIn(world, p.x, p.y, r).some((o) => o.hp < o.stats.maxHp * HURT);
-
-/** The abilities that are worth casting for something other than zombies in reach. */
-const WHEN: Partial<Record<HeroId, Partial<Record<number, (world: World, p: Player, a: AbilityData) => boolean | null>>>> = {
-  sivra: {
-    0: (world, p, a) => hurtAlly(world, p, a.range), // the heal
-    1: (world, p, a) => hurtAlly(world, p, a.radius * p.stats.area) || null, // the ring also burns
-  },
-  nacreth: {
-    // Backwash only pays when the last seconds cost something.
-    2: (_world, p) => !!p.past[0] && p.past[0].hp - p.hp >= p.stats.maxHp * 0.25,
-  },
-  kestil: {
-    // Unpick cuts the way back, so there has to be somebody on it.
-    2: (world, p, a) => {
-      const from = p.dashFrom;
-      if (!from || world.time > from.until) return false;
-      let caught = false;
-      const len = Math.hypot(from.x - p.x, from.y - p.y);
-      forEachInLane(world, p.x, p.y, Math.atan2(from.y - p.y, from.x - p.x), Math.min(a.length, len), a.width * p.stats.area, () => { caught = true; });
-      return caught;
-    },
-  },
-};
-
-/** Would casting this now be of use. */
-function useful(world: World, p: Player, slot: number): boolean {
-  // null means the usual rule decides.
-  const special = WHEN[p.hero]?.[slot]?.(world, p, abilityBar(p.hero)[slot]) ?? null;
-  if (special !== null) return special;
-  const found = targetOf(world, p, slot);
-  return !!found && (slot < 3 || found.boss || found.crowd >= ULTIMATE_CROWD);
+/** What a cast is pointed at: the nearest zombie in reach, or the boss first for the ultimate. */
+function targetOf(world: World, p: Player, slot: number): number {
+  const { near, boss } = crowdAt(world, p, reachOf(p, abilityBar(p.hero)[slot]));
+  return slot === 3 && boss >= 0 ? boss : near;
 }
 
-/** Full auto. The ultimate goes first, so a dash does not get in its way. */
+function met(world: World, p: Player, a: AbilityData, need: CastNeed): boolean {
+  if ('enemies' in need) {
+    const { boss, crowd } = crowdAt(world, p, need.within ?? reachOf(p, a));
+    return boss >= 0 || crowd >= need.enemies; // the boss is always enough on her own
+  }
+  if ('allyBelowHp' in need) return alliesIn(world, p.x, p.y, reachOf(p, a)).some((o) => o.hp < o.stats.maxHp * need.allyBelowHp);
+  if ('lostHpIn3s' in need) return !!p.past[0] && p.past[0].hp - p.hp >= p.stats.maxHp * need.lostHpIn3s;
+  const from = p.dashFrom;
+  if (!from || world.time > from.until) return false;
+  let caught = 0;
+  const len = Math.min(a.length, Math.hypot(from.x - p.x, from.y - p.y));
+  forEachInLane(world, p.x, p.y, Math.atan2(from.y - p.y, from.x - p.x), len, a.width * p.stats.area, () => { caught++; });
+  return caught >= need.enemiesOnTheWayBack;
+}
+
+/** Whether a hero standing here is inside an enemy or boss warning. */
+const marked = (world: World, x: number, y: number) => world.telegraphs.some((t) => {
+  if (t.owner) return false;
+  if (t.len) return inStrip(t, x, y, DASH_BODY);
+  const d = Math.hypot(x - t.x, y - t.y);
+  if (d > t.r + DASH_BODY) return false;
+  return !t.arc || angleDiff(Math.atan2(y - t.y, x - t.x), t.a) <= t.arc / 2;
+});
+
+/** Full auto does not move a hero into a warning. Walls are not looked at. */
+function dashesIntoDanger(world: World, p: Player, slot: number): boolean {
+  const a = abilityBar(p.hero)[slot];
+  // Unpick is a dash in all but name: it lands where the last one started.
+  if (p.hero === 'kestil' && slot === 2) return !!p.dashFrom && marked(world, p.dashFrom.x, p.dashFrom.y);
+  if (a.shape !== 'dash') return false;
+  const { dir } = aim(world, p, slot);
+  const way = p.hero === 'pella' ? dir + Math.PI : dir; // Signal kick throws her backward
+  return marked(world, p.x + Math.cos(way) * a.length, p.y + Math.sin(way) * a.length);
+}
+
+/** Full auto: R, F, E, then Q, so a dash does not get in the way of the ultimate. */
 function autoCast(world: World, p: Player) {
+  if (!ready(world, p, 'autoCast', AUTO_CAST.retrySeconds)) return;
   for (let slot = p.cd.length - 1; slot >= 0 && !p.dash; slot--) {
     const data = abilityBar(p.hero)[slot];
-    if (world.team.level >= data.unlockLevel && p.cd[slot] <= 0 && useful(world, p, slot)) cast(world, p, slot);
+    if (world.team.level < data.unlockLevel || p.cd[slot] > 0) continue;
+    const need = AUTO_CAST.byHero[p.hero][ABILITY_KEYS[slot]];
+    if ([need].flat().some((n) => met(world, p, data, n)) && !dashesIntoDanger(world, p, slot)) cast(world, p, slot);
   }
 }
 
@@ -756,12 +761,12 @@ function aim(world: World, p: Player, slot: number): Cast {
   // Where the cast is pointed: the cursor, or on full auto the nearest zombie, else straight ahead.
   let distance = Math.min(a.range, FACING_REACH);
   if (p.aimMode === 'auto') {
-    const found = targetOf(world, p, slot);
+    const i = targetOf(world, p, slot);
     c.dir = Math.atan2(p.faceY, p.faceX);
-    if (found) {
+    if (i >= 0) {
       const { x, y } = world.enemies;
-      c.dir = Math.atan2(y[found.i] - p.y, x[found.i] - p.x);
-      distance = Math.min(a.range, Math.hypot(x[found.i] - p.x, y[found.i] - p.y));
+      c.dir = Math.atan2(y[i] - p.y, x[i] - p.x);
+      distance = Math.min(a.range, Math.hypot(x[i] - p.x, y[i] - p.y));
     }
   } else {
     const dx = p.input.ax - p.x, dy = p.input.ay - p.y;

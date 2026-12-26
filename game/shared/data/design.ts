@@ -1,6 +1,7 @@
 // The tables of docs/design-v3.md, typed. design.json is a copy of the JSON blocks in that file,
 // and test/design.test.ts fails when the two differ.
 import raw from './design.json';
+import designV4 from './design-v4.json';
 import type { HeroId, ItemId, Rarity, Stats } from '../types';
 import type { MapId } from './map';
 
@@ -150,6 +151,23 @@ const data = raw as unknown as {
   };
   evolutions: EvolutionRow[];
   mapQuests: MapQuestRow[];
+};
+
+/**
+ * One thing full auto waits for before it casts. `within` narrows the ability's reach. See
+ * `autoCast` in docs/design-v4.md.
+ */
+export type CastNeed =
+  | { enemies: number; within?: number }
+  | { allyBelowHp: number }
+  | { enemiesOnTheWayBack: number }
+  | { lostHpIn3s: number };
+
+/** Per hero and ability key. A list means any one entry is enough. */
+export const AUTO_CAST = {
+  retrySeconds: designV4.autoCast.retrySeconds,
+  byHero: Object.fromEntries(designV4.autoCast.byHero.map((row) => [row.hero, row])) as unknown as
+    Record<HeroId, Record<'Q' | 'E' | 'F' | 'R', CastNeed | CastNeed[]>>,
 };
 
 export const RULES = data.rules;

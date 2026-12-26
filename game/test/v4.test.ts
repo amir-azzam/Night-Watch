@@ -2,18 +2,21 @@
 import { describe, expect, it } from 'vitest';
 import { ITEM_DROPS } from '../shared/data/design';
 import design from '../shared/data/design.json';
+import designV4 from '../shared/data/design-v4.json';
 import { MAPS } from '../shared/data/map';
 import { slotBit } from '../shared/data/abilityBar';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { PAUSE } from '../shared/data/rules';
 import { parseClientMsg, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { snapshotDecoder } from '../shared/wire';
-import type { AimMode } from '../shared/types';
+import type { AimMode, HeroId } from '../shared/types';
 import { ProfileStore } from '../server/profiles';
 import { REJOIN_SECONDS, Room } from '../server/room';
 import { sharedFrame, snapshotFor } from '../server/snapshot';
 import { spawnBoss } from '../server/sim/boss';
+import { addTelegraph } from '../server/sim/effects';
 import { spawnEnemy } from '../server/sim/enemies';
+import type { Player } from '../server/sim/players';
 import { startMapQuest } from '../server/sim/mapQuest';
 import { dropXp } from '../server/sim/pickups';
 import { CRATE, DOMINATION, DROPS, markCrate, startQuest } from '../server/sim/quests';
@@ -42,15 +45,38 @@ function quiet(world: World) {
 }
 
 describe('full auto', () => {
-  it('casts a ready ability at the nearest zombie with no key pressed', () => {
-    const world = quiet(arena(['pella']));
+  /** A level 6 hero on full auto with only one ability off cooldown. */
+  function only(hero: HeroId, slot: number, allies: HeroId[] = []) {
+    const world = quiet(arena([hero, ...allies]));
     const p = world.players[0];
-    crowd(world, { x: p.x - 400, y: p.y }, 1, 0);
+    world.team.level = 6;
+    p.invulnUntil = 1e9;
+    p.cd = [0, 1, 2, 3].map((s) => (s === slot ? 0 : 999));
     press(world, 0, 'auto');
+    return { world, p };
+  }
+  const cast = (p: Player, slot: number) => p.cd[slot] > 0;
+
+  const rows = designV4.autoCast.byHero.flatMap((row) => (['Q', 'E', 'F', 'R'] as const).flatMap((key, slot) =>
+    [row[key]].flat().flatMap((need) => ('enemies' in need
+      ? [{ hero: row.hero as HeroId, key, slot, enemies: need.enemies as number }]
+      : []))));
+
+  it.each(rows)('$hero $key waits for $enemies', ({ hero, slot, enemies }) => {
+    const { world, p } = only(hero, slot);
+    crowd(world, p, enemies - 1, 150);
+    run(world, 0.3);
+    expect(cast(p, slot)).toBe(false);
+    crowd(world, p, 1, 120);
+    run(world, 0.3);
+    expect(cast(p, slot)).toBe(true);
+  });
+
+  it('casts at the nearest zombie with no key pressed', () => {
+    const { world, p } = only('pella', 0);
+    crowd(world, { x: p.x - 400, y: p.y }, 2, 0);
     world.step(DT);
-    const cast = world.fx.find((f) => f.k === 'cast');
-    expect(cast).toMatchObject({ s: 0, x: Math.round(p.x - 400), y: Math.round(p.y) });
-    expect(p.cd[0]).toBeGreaterThan(0);
+    expect(world.fx.find((f) => f.k === 'cast')).toMatchObject({ s: 0, x: Math.round(p.x - 400), y: Math.round(p.y) });
   });
 
   it('holds everything while no zombie is in range', () => {
@@ -62,53 +88,58 @@ describe('full auto', () => {
     expect(world.players[0].cd).toEqual([0, 0, 0, 0]);
   });
 
-  it('keeps the ultimate for 6 zombies', () => {
-    const world = quiet(arena(['pella']));
-    const p = world.players[0];
-    world.team.level = 6;
-    crowd(world, p, 5);
-    press(world, 0, 'auto');
-    run(world, 0.2);
-    expect(p.cd[3]).toBe(0);
-    crowd(world, p, 1, 60);
-    run(world, 0.2);
-    expect(p.cd[3]).toBeGreaterThan(0);
-  });
-
-  it('spends the ultimate on the boss alone', () => {
-    const world = quiet(arena(['pella']));
-    const p = world.players[0];
-    world.team.level = 6;
-    spawnBoss(world);
-    world.state = { kind: 'boss' };
-    press(world, 0, 'auto');
-    world.step(DT);
-    expect(p.cd[3]).toBeGreaterThan(0);
-  });
-
-  it('uses every ultimate on a crowd', () => {
-    for (const hero of HERO_IDS) {
-      const world = quiet(arena([hero]));
-      const p = world.players[0];
-      world.team.level = 6;
+  it('counts the boss as enough on her own, for any ability', () => {
+    for (const slot of [0, 3]) {
+      const { world, p } = only('pella', slot);
+      spawnBoss(world);
+      world.state = { kind: 'boss' };
       p.invulnUntil = 1e9;
-      crowd(world, p, 10, 150);
-      press(world, 0, 'auto');
-      run(world, 1);
-      expect(p.cd[3], hero).toBeGreaterThan(0);
+      world.step(DT);
+      expect(cast(p, slot), `slot ${slot}`).toBe(true);
     }
   });
 
-  it('heals only when somebody is hurt', () => {
-    const world = quiet(arena(['sivra', 'pella']));
-    const [sivra, pella] = world.players;
-    press(world, 0, 'auto');
+  it('will not dash into a warning', () => {
+    const { world, p } = only('ombru', 1);
+    crowd(world, { x: p.x + 200, y: p.y }, 3, 20);
+    addTelegraph(world, { x: p.x + 320, y: p.y, r: 120, t: 5, owner: 0 });
     run(world, 0.3);
-    expect(sivra.cd[0]).toBe(0);
-    pella.hp = pella.stats.maxHp * 0.3;
-    run(world, 0.1);
-    expect(sivra.cd[0]).toBeGreaterThan(0);
-    expect(pella.hp).toBeGreaterThan(pella.stats.maxHp * 0.3);
+    expect(cast(p, 1)).toBe(false);
+    world.telegraphs = [];
+    run(world, 0.3);
+    expect(cast(p, 1)).toBe(true);
+  });
+
+  it.each([
+    ['the heal', 0, 0.75], ['the ring', 1, 0.75], ['the burst', 3, 0.4],
+  ] as const)('gives Sivra %s for a hurt ally', (_name, slot, share) => {
+    const { world, p } = only('sivra', slot, ['pella']);
+    const ally = world.players[1];
+    ally.hp = ally.stats.maxHp * (share + 0.05);
+    run(world, 0.3);
+    expect(cast(p, slot)).toBe(false);
+    ally.hp = ally.stats.maxHp * (share - 0.05);
+    run(world, 0.3);
+    expect(cast(p, slot)).toBe(true);
+  });
+
+  it('takes Nacreth back only after she has lost a quarter of her health', () => {
+    const { world, p } = only('nacreth', 2);
+    run(world, 2);
+    expect(cast(p, 2)).toBe(false);
+    p.hp = p.stats.maxHp * 0.6;
+    run(world, 0.3);
+    expect(cast(p, 2)).toBe(true);
+  });
+
+  it('cuts Kestil back only with somebody on the way', () => {
+    const { world, p } = only('kestil', 2);
+    p.dashFrom = { x: p.x - 300, y: p.y, until: world.time + 3 };
+    run(world, 0.3);
+    expect(cast(p, 2)).toBe(false);
+    crowd(world, { x: p.x - 150, y: p.y }, 1, 0);
+    run(world, 0.3);
+    expect(cast(p, 2)).toBe(true);
   });
 
   it('aims a pressed key at the zombie too, and ahead when there is none', () => {
@@ -337,17 +368,41 @@ describe('pause vote', () => {
     expect(world.pause.paused).toBe(false);
   });
 
-  it('lets each player call 3 pauses in a run', () => {
-    const world = arena(['pella']);
+  const meOf = (world: World) => snapshotFor(world, 1, 1, sharedFrame(world, new Map()), 0).me!;
+
+  it('lets each player of a team call 3 pauses in a run, failed ones too', () => {
+    const world = arena(['pella', 'sivra']);
     for (let n = 0; n < PAUSE.callsPerPlayer; n++) {
+      vote(world, 0);
+      vote(world, 1, false);
+      expect(world.pause.vote).toBeNull();
+    }
+    vote(world, 0);
+    expect(world.pause).toMatchObject({ paused: false, vote: null });
+    expect(meOf(world).pauses).toBe(0);
+    vote(world, 1);
+    vote(world, 0);
+    expect(world.pause.paused).toBe(true);
+    // Resuming is free.
+    vote(world, 0);
+    vote(world, 1);
+    expect(world.pause.paused).toBe(false);
+  });
+
+  it('has no limit for a player on their own', () => {
+    const world = arena(['pella', 'sivra']);
+    for (let n = 0; n < PAUSE.callsPerPlayer; n++) {
+      vote(world, 0);
+      vote(world, 1, false);
+    }
+    world.players[1].away = true;
+    for (let n = 0; n < PAUSE.callsPerPlayer + 2; n++) {
       vote(world, 0);
       expect(world.pause.paused).toBe(true);
       vote(world, 0);
       expect(world.pause.paused).toBe(false);
     }
-    vote(world, 0);
-    expect(world.pause).toMatchObject({ paused: false, vote: null });
-    expect(snapshotFor(world, 1, 1, sharedFrame(world, new Map()), 0).me!.pauses).toBe(0);
+    expect(meOf(world).pauses).toBe(PAUSE.callsPerPlayer);
   });
 
   it('counts only connected players', () => {

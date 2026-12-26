@@ -148,7 +148,7 @@ export interface SelfSnap {
   evo: { n: number; need: number; state: 'working' | 'ready' | 'evolved' };
   rerolls: number; // pick rerolls left
   revives: number; // self revives left, from Second chance
-  pauses: number; // pause votes you may still call this run
+  pauses: number; // pause votes you may still call this run. Playing alone there is no limit, and this stays full
 }
 
 export interface BossSnap {

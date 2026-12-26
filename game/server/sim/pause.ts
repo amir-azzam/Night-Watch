@@ -12,10 +12,16 @@ export interface PauseState {
 
 export const newPause = (): PauseState => ({ paused: false, voted: [], vote: null, calls: new Map() });
 
-export const pausesLeft = (world: World, id: number) => PAUSE.callsPerPlayer - (world.pause.calls.get(id) ?? 0);
+const connectedIds = (world: World) => world.players.filter((p) => !p.away).map((p) => p.id);
+
+/** A player on their own has no limit, and none of their pauses are counted. */
+const alone = (world: World) => connectedIds(world).length < 2;
+
+export const pausesLeft = (world: World, id: number) =>
+  (alone(world) ? PAUSE.callsPerPlayer : PAUSE.callsPerPlayer - (world.pause.calls.get(id) ?? 0));
 
 /** How many yes votes pass, out of the players connected now. */
-export const votesNeeded = (world: World) => Math.floor(world.players.filter((p) => !p.away).length / 2) + 1;
+export const votesNeeded = (world: World) => Math.floor(connectedIds(world).length / 2) + 1;
 
 const inRun = (world: World) => !['lobby', 'won', 'lost'].includes(world.state.kind);
 
@@ -25,7 +31,7 @@ export function callVote(world: World, id: number, yes: boolean) {
   if (!inRun(world) || !world.players.some((p) => p.id === id && !p.away)) return;
   if (!state.vote) {
     if (!yes) return;
-    if (!state.paused) {
+    if (!state.paused && !alone(world)) {
       if (pausesLeft(world, id) <= 0) return;
       state.calls.set(id, (state.calls.get(id) ?? 0) + 1);
     }
@@ -42,7 +48,7 @@ function count(world: World) {
   const state = world.pause;
   const vote = state.vote;
   if (!vote) return;
-  const connected = world.players.filter((p) => !p.away).map((p) => p.id);
+  const connected = connectedIds(world);
   if (!connected.length) return;
   const yes = connected.filter((id) => vote.yes.has(id));
   const no = connected.filter((id) => vote.no.has(id));
