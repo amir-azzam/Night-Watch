@@ -217,6 +217,7 @@ const scenes = {
     world.team.level = 8;
     world.time = world.bossAt - 0.02;
     await page.locator('#levelup .card').first().waitFor();
+    await sleep(900);
     await shot(page, 'levelup');
     await page.locator('#levelup .card').first().click();
     await page.locator('#countdown').waitFor({ state: 'hidden', timeout: 8000 });
