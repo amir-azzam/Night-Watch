@@ -34,7 +34,8 @@ export type ClientMsg =
   | ProfileMsg
   // pid makes the seat survive a page refresh: join the same room with the same pid to take it back.
   // Without a pid there is no profile: no shop upgrades, no payout and no rejoin.
-  | { t: 'join'; room: string; name: string; pid?: string }
+  // seat is the token from 'joined', kept per tab. It picks the right seat when two tabs share a pid.
+  | { t: 'join'; room: string; name: string; pid?: string; seat?: string }
   | { t: 'leave' } // quit on purpose: pays out now and frees the seat
   | { t: 'reroll'; r: number } // replace the cards of this pick, when me.rerolls is above 0
   | { t: 'hero'; id: HeroId }
@@ -105,7 +106,9 @@ export interface HeroSelectInfo {
   accent: string; // css colour
   abilities: { key: string; name: string; effect: string; unlockLevel: number; cooldown: number }[];
   backstory: string; // paragraphs split by a blank line
-  evolution: { name: string; effect: string; task: string };
+  // task holds the numbers of a full solo run. For the chosen run use
+  // evoTaskText(id, evoNeedFor(id, seconds, players)) from data/goals.ts.
+  evolution: { name: string; effect: string; task: string; taskTemplate: string };
   sets: { id: string; name: string; items: ItemId[]; bonus: string }[];
   locked: { gold: number; task: string } | null; // null for the heroes free from the start
 }
@@ -138,6 +141,8 @@ export interface SelfSnap {
   slots: number; // item slots, 6 or 7
   sets: SetProgress[]; // the 3 sets of the hero's class. have >= need means the bonus is on
   // The class weapon's evolution task. 'ready' means the card comes at the next level up.
+  // need is the goal of this run and team, and evoTaskText(hero, need) is its text.
+  // The map quest's text for this run is mapQuestTargets(map, bossAt).goal.
   evo: { n: number; need: number; state: 'working' | 'ready' | 'evolved' };
   rerolls: number; // pick rerolls left
   revives: number; // self revives left, from Second chance
@@ -255,13 +260,16 @@ export interface Snapshot {
 }
 
 export type ServerMsg =
-  | { t: 'joined'; you: number; room: string }
+  // seat: send it back with 'join' to reclaim this seat. aim: the aim mode this seat last used,
+  // sent on a rejoin so a reload can keep it.
+  | { t: 'joined'; you: number; room: string; seat: string; aim?: AimMode }
   // seconds is what the run will last. fixed means the server set it and the host cannot change it.
   | { t: 'lobby'; host: number; players: LobbyPlayer[]; running: boolean; length: RunLength; seconds: number; fixed: boolean; map: MapId }
   | { t: 'ping'; n: number }
   | { t: 'profile'; profile: ProfileView; error?: string } // error says why a buy or unlock was refused
-  // Sent once when the run ends, or on leaving. gold is the new balance.
-  | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[] }
+  // Sent once when the run ends, or on leaving. gold is the new balance. total is the sum of parts
+  // and starter, the one-time top up of a profile's first paid run.
+  | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[]; starter?: number }
   | Snapshot
   | { t: 'err'; msg: string };
 
@@ -289,7 +297,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (typeof m.room !== 'string' || !ROOM_CODE.test(m.room)) return null;
       const name = typeof m.name === 'string' ? m.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14) : '';
       const pid = pidOf(m.pid);
-      return { t: 'join', room: m.room, name: name || 'Keeper', ...(pid ? { pid } : {}) };
+      const seat = pidOf(m.seat);
+      return { t: 'join', room: m.room, name: name || 'Keeper', ...(pid ? { pid } : {}), ...(seat ? { seat } : {}) };
     }
     case 'profile':
     case 'refund': {

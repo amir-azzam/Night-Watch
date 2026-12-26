@@ -70,6 +70,10 @@ export interface EvolutionRow {
   need: number;
   needTestRun: number;
   task: string;
+  taskTemplate: string; // task with {need}, filled by evoTaskText()
+  /** The goal changes by this share of `need` for each player past the first. It may be negative. */
+  perExtraPlayer?: number;
+  perExtraPlayerTestRun?: number; // the same for needTestRun
   name: string;
   effect: string;
   scale: { cooldown: number; damage: number; area: number; addCount: number };
@@ -105,6 +109,7 @@ export interface MapQuestRow {
   map: MapId;
   name: string;
   goal: string;
+  goalTemplate: string; // goal with {count} and {seconds}, filled by mapQuestTargets()
   availableFrom: number;
   steps: QuestStep[];
   reward: { text: string; stats?: StatOp[]; rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number } };

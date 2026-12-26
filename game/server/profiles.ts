@@ -10,7 +10,11 @@ export interface Profile {
   gold: number;
   ranks: Record<string, number>;
   unlocked: HeroId[]; // locked heroes bought or earned
+  starter?: boolean; // the one-time first run award is spent
 }
+
+/** The first paid run is topped up to this, the price of the cheapest upgrade. */
+export const STARTER_GOLD = Math.min(...SHOP.upgrades.map((u) => u.costs[0]));
 
 const fresh = (): Profile => ({ gold: 0, ranks: {}, unlocked: [] });
 const locked = (hero: HeroId) => SHOP.heroes.locked.find((l) => l.id === hero);
@@ -23,6 +27,7 @@ function clean(raw: Partial<Profile> | undefined): Profile {
     const n = Math.floor(Number(raw?.ranks?.[u.id]));
     if (n > 0) out.ranks[u.id] = Math.min(u.ranks, n);
   }
+  if (raw?.starter) out.starter = true;
   out.unlocked = SHOP.heroes.locked.map((l) => l.id).filter((id) => raw?.unlocked?.includes(id));
   return out;
 }
@@ -102,12 +107,17 @@ export class ProfileStore {
     return null;
   }
 
-  /** Adds a run's gold and the heroes it earned. Returns the balance and the new unlocks. */
-  pay(pid: string, gold: number, earned: readonly HeroId[]): { gold: number; unlocked: HeroId[] } {
+  /**
+   * Adds a run's gold and the heroes it earned. The first run that pays anything is topped up
+   * so the balance buys the cheapest upgrade. Returns the balance, the top up and the new unlocks.
+   */
+  pay(pid: string, gold: number, earned: readonly HeroId[]): { gold: number; starter: number; unlocked: HeroId[] } {
     const p = this.read(pid);
     const unlocked = earned.filter((h) => locked(h) && !p.unlocked.includes(h));
-    const next = { ...p, gold: p.gold + gold, unlocked: [...p.unlocked, ...unlocked] };
+    const first = !p.starter && gold > 0;
+    const starter = first ? Math.max(0, STARTER_GOLD - p.gold - gold) : 0;
+    const next = { ...p, gold: p.gold + gold + starter, unlocked: [...p.unlocked, ...unlocked], starter: p.starter || first };
     this.write(pid, next);
-    return { gold: next.gold, unlocked };
+    return { gold: next.gold, starter, unlocked };
   }
 }

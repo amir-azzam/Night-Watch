@@ -418,7 +418,8 @@ describe('run length', () => {
   };
 
   it('gives the Hive Mother more health in a full run', () => {
-    expect(bossHp(FULL_RUN_SECONDS)).toBeCloseTo(bossHp(300) * BOSS.fullRunHp);
+    expect(bossHp(FULL_RUN_SECONDS)).toBe(BOSS.hp * BOSS.fullRunHp);
+    expect(bossHp(300)).toBe(BOSS.hp * BOSS.testRunHp);
   });
 
   it('thins the crowd and the brutes in a short run only', () => {

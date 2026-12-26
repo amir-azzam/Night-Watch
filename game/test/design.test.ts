@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { BOSS } from '../shared/data/boss';
 import design from '../shared/data/design.json';
 import { HEROES } from '../shared/data/heroes';
+import { GROWTH } from '../shared/data/rules';
 import type { HeroId } from '../shared/types';
 
 const repo = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -18,5 +20,13 @@ describe('design data', () => {
       const section = world.split(`\n### ${HEROES[id].name}\n`)[1].split(/\n##/)[0];
       expect(HEROES[id].backstory, id).toBe(section.trim());
     }
+  });
+});
+
+describe('balance numbers', () => {
+  it('match the code', () => {
+    const { fullRunHp, testRunHp, nestDamageFrac, growth } = design.rules.balance;
+    expect({ fullRunHp, testRunHp, nestDamageFrac }).toEqual({ fullRunHp: BOSS.fullRunHp, testRunHp: BOSS.testRunHp, nestDamageFrac: BOSS.nestDamageFrac });
+    expect(growth).toEqual(GROWTH);
   });
 });

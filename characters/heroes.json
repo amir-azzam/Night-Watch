@@ -1125,7 +1125,7 @@
     "look": "Torven always wears a ballistic helmet with an NVG mount, side rails and a headset. Smoked goggles and a black balaclava hide his face. A gray wolf patch marks the shoulder of his dark olive jacket. A plate carrier with magazine pouches and a chest radio fits his broad frame. He wears tactical gloves, a thigh holster, knee pads and combat boots and carries a suppressed M4-style carbine in desert MultiCam.",
     "personality": "Keep talking. I can find you by your voice.",
     "unlock": "Free",
-    "synergy": "Flash the crowd around a downed keeper, then call the pack to cover the revive.",
+    "synergy": "Flash the crowd around a downed teammate, then call the pack to cover the revive.",
     "art": "art/torven.png",
     "stats": {
       "maxHp": 1100,

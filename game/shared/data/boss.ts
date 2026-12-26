@@ -3,7 +3,9 @@ export const BOSS = {
   hp: 28000,
   // A full run arrives with about level 21, thirty more drafts from brutes and crates and a
   // set of build items, so she has this many times the health. The number is from design-v3.md.
-  fullRunHp: 36,
+  fullRunHp: 55,
+  /** The same for a short run, on top of the zombie HP growth it already gets. */
+  testRunHp: 1.85,
   giantShare: 0.005, // of her max HP, once a second, from Giant killer
   scale: [1, 1.6, 2.2, 2.8], // by player count, 1 to 4
   contact: 65,
@@ -13,7 +15,7 @@ export const BOSS = {
   nestCap: 4,
   nestOffset: 450, // from the arena center, two opposite
   nestHp: 1200,
-  nestDamageFrac: 0.08, // of boss max HP, per nest destroyed
+  nestDamageFrac: 0.05, // of boss max HP, per nest destroyed
   nestStun: 1.5,
   nestPulseEvery: 3,
   nestPulseSize: 3,

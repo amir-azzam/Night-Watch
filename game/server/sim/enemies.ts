@@ -42,7 +42,7 @@ export function spawnEnemy(world: World, type: EnemyTypeId, x: number, y: number
   // The boss and her nests scale by team size only.
   if (type === 'hive_mother' || type === 'nest') hp *= BOSS.scale[world.playerCount - 1];
   if (type === 'hive_mother' && world.bossAt >= FULL_RUN_SECONDS) hp *= BOSS.fullRunHp;
-  else if (def.ai !== 'static') hp = Math.round(hp * hpGrowth(runMinutes(world)));
+  else if (def.ai !== 'static') hp = Math.round(hp * hpGrowth(runMinutes(world)) * (type === 'hive_mother' ? BOSS.testRunHp : 1));
   const i = world.enemies.spawn(typeIndex(type), world.newId(), x, y, hp);
   if (i >= 0 && type === 'runner') world.enemies.attackCd[i] = RUSH.every * (0.4 + world.rng() * 0.6);
   return i;

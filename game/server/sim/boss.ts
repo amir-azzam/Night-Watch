@@ -156,7 +156,7 @@ function barrage(world: World, b: BossState, players: Player[]) {
 function sweepClaw(world: World, b: BossState, players: Player[]) {
   const target = players[Math.floor(world.rng() * players.length)];
   const { x, y } = world.enemies;
-  const arc = (BOSS.sweepArc * Math.PI) / 180;
+  const arc = BOSS.sweepArc;
   const swipe = (a: number, again: boolean) => {
     const bx = x[b.idx], by = y[b.idx];
     addTelegraph(world, {

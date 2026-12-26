@@ -14,6 +14,10 @@ function bossShare(world: World) {
   return Math.max(0, 1 - world.enemies.hp[b.idx] / world.enemies.maxHp[b.idx]);
 }
 
+/** Leaving a run before this many seconds with fewer than this many team kills pays nothing. */
+export const EARLY_LEAVE = { seconds: 30, kills: 10 };
+export const leftTooEarly = (world: World) => world.time < EARLY_LEAVE.seconds && world.team.kills < EARLY_LEAVE.kills;
+
 /** Everyone gets the same, then adds their own Better pay ranks. */
 export function payoutFor(world: World, goldRank = 0): { parts: PayoutParts; total: number } {
   const pay = SHOP.payout;
