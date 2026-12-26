@@ -1,0 +1,946 @@
+{
+  "version": 4,
+  "mapBindings": {
+    "hospital": {
+      "ground/wet_asphalt.png": "hospital/ground/wet_asphalt.png",
+      "ground/pale_paving.png": "hospital/ground/pale_paving.png",
+      "ground/stained_concrete.png": "hospital/ground/stained_concrete.png",
+      "ground/bay_lines.png": "hospital/decals/bay_lines.png",
+      "ground/parking_lines.png": "hospital/decals/parking_lines.png",
+      "ground/puddle.png": "hospital/decals/puddle.png",
+      "ground/gel_drag.png": "hospital/decals/gel_drag.png",
+      "ground/tire_marks.png": "hospital/decals/tire_marks.png",
+      "ground/wet_papers.png": "hospital/decals/wet_papers.png",
+      "ground/dead_lawn.png": "camp/ground/grass.png",
+      "ground/green_plus.png": "camp/decals/green_plus.png"
+    },
+    "railyard": {
+      "ground/track_ballast.png": "railyard/ground/track_ballast.png",
+      "ground/cinder_dirt.png": "railyard/ground/cinder_dirt.png",
+      "ground/oil_concrete.png": "railyard/ground/oil_concrete.png",
+      "ground/track.png": "railyard/decals/track.png",
+      "ground/turntable.png": "railyard/decals/turntable.png",
+      "ground/board_crossing.png": "railyard/decals/board_crossing.png",
+      "ground/cinder_heap.png": "railyard/decals/cinder_heap.png",
+      "ground/hard_hats.png": "railyard/decals/hard_hats.png",
+      "ground/gel_veins.png": "railyard/decals/gel_veins.png",
+      "ground/oil_stain.png": "camp/decals/oil.png"
+    }
+  },
+  "scope": "Paths are relative to characters/maps. This index covers the v4 art only.",
+  "colorSpace": "sRGB",
+  "maps": {
+    "city": "Downtown Varrow",
+    "camp": "Gate Six",
+    "farm": "Hask farm",
+    "hospital": "Varrow General",
+    "railyard": "Line Nine rail yard"
+  },
+  "files": [
+    {
+      "path": "city/concept.png",
+      "kind": "concept",
+      "purpose": "The route 9 intersection after rain.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2628537,
+      "map": "city"
+    },
+    {
+      "path": "city/ground/asphalt.png",
+      "kind": "ground",
+      "purpose": "Worn asphalt for the bus route.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1737358,
+      "map": "city",
+      "tiles": true
+    },
+    {
+      "path": "city/ground/sidewalk.png",
+      "kind": "ground",
+      "purpose": "Pitted concrete for sidewalks.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1674471,
+      "map": "city",
+      "tiles": true
+    },
+    {
+      "path": "city/ground/plaza_tile.png",
+      "kind": "ground",
+      "purpose": "Alternating stone pavers for the plaza.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1020323,
+      "map": "city",
+      "tiles": true
+    },
+    {
+      "path": "city/decals/crack.png",
+      "kind": "decal",
+      "purpose": "Branching fracture for asphalt or concrete.",
+      "width": 512,
+      "height": 512,
+      "bytes": 129304,
+      "map": "city",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "city/decals/crossing.png",
+      "kind": "decal",
+      "purpose": "Six worn pedestrian crossing stripes.",
+      "width": 512,
+      "height": 512,
+      "bytes": 524237,
+      "map": "city",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "city/decals/manhole.png",
+      "kind": "decal",
+      "purpose": "Cast iron cover for the road surface.",
+      "width": 512,
+      "height": 512,
+      "bytes": 454010,
+      "map": "city",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "city/decals/newsprint.png",
+      "kind": "decal",
+      "purpose": "Newspapers, fallen leaves and broken glass.",
+      "width": 512,
+      "height": 512,
+      "bytes": 406034,
+      "map": "city",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "camp/concept.png",
+      "kind": "concept",
+      "purpose": "The Cordon checkpoint at the highway gate.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2840028,
+      "map": "camp"
+    },
+    {
+      "path": "camp/ground/grass.png",
+      "kind": "ground",
+      "purpose": "Trampled grass around tents and fencing.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 2040752,
+      "map": "camp",
+      "tiles": true
+    },
+    {
+      "path": "camp/ground/mud.png",
+      "kind": "ground",
+      "purpose": "Mud for the gate approach.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1579513,
+      "map": "camp",
+      "tiles": true
+    },
+    {
+      "path": "camp/ground/gravel.png",
+      "kind": "ground",
+      "purpose": "Compact gravel around utility equipment.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1751162,
+      "map": "camp",
+      "tiles": true
+    },
+    {
+      "path": "camp/decals/tracks.png",
+      "kind": "decal",
+      "purpose": "Muddy wheel prints for the access road.",
+      "width": 512,
+      "height": 512,
+      "bytes": 385688,
+      "map": "camp",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "camp/decals/rations.png",
+      "kind": "decal",
+      "purpose": "Open ration tins, cloth and a canteen.",
+      "width": 512,
+      "height": 512,
+      "bytes": 444356,
+      "map": "camp",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "camp/decals/oil.png",
+      "kind": "decal",
+      "purpose": "Fuel spill near vehicles or generators.",
+      "width": 512,
+      "height": 512,
+      "bytes": 288659,
+      "map": "camp",
+      "worldSize": [
+        300,
+        220
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "camp/decals/casings.png",
+      "kind": "decal",
+      "purpose": "Spent brass and a dropped magazine.",
+      "width": 512,
+      "height": 512,
+      "bytes": 311473,
+      "map": "camp",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "camp/decals/green_plus.png",
+      "kind": "decal",
+      "purpose": "Medical marking shared by the Gate Six infirmary and hospital triage tents.",
+      "width": 512,
+      "height": 512,
+      "bytes": 298972,
+      "map": "camp",
+      "worldSize": [
+        220,
+        220
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "farm/concept.png",
+      "kind": "concept",
+      "purpose": "The barnyard and creek on the plateau.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2828492,
+      "map": "farm"
+    },
+    {
+      "path": "farm/ground/grass.png",
+      "kind": "ground",
+      "purpose": "Dry meadow grass.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1642274,
+      "map": "farm",
+      "tiles": true
+    },
+    {
+      "path": "farm/ground/dirt.png",
+      "kind": "ground",
+      "purpose": "Packed earth for paths and the cart track.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1374825,
+      "map": "farm",
+      "tiles": true
+    },
+    {
+      "path": "farm/ground/field.png",
+      "kind": "ground",
+      "purpose": "Tilled soil with broken stalks.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1646279,
+      "map": "farm",
+      "tiles": true
+    },
+    {
+      "path": "farm/decals/straw.png",
+      "kind": "decal",
+      "purpose": "Loose wheat and straw near bales.",
+      "width": 512,
+      "height": 512,
+      "bytes": 437914,
+      "map": "farm",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "farm/decals/leaves.png",
+      "kind": "decal",
+      "purpose": "Fallen leaves and twigs at the tree line.",
+      "width": 512,
+      "height": 512,
+      "bytes": 327830,
+      "map": "farm",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "farm/decals/planks.png",
+      "kind": "decal",
+      "purpose": "Split fence boards with exposed nails.",
+      "width": 512,
+      "height": 512,
+      "bytes": 380906,
+      "map": "farm",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "farm/decals/stones.png",
+      "kind": "decal",
+      "purpose": "Mossy rocks and plants for the riverbank.",
+      "width": 512,
+      "height": 512,
+      "bytes": 425923,
+      "map": "farm",
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/concept.png",
+      "kind": "concept",
+      "purpose": "The glass canopy and triage tents at Varrow General after rain.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2611854,
+      "map": "hospital"
+    },
+    {
+      "path": "hospital/ground/wet_asphalt.png",
+      "kind": "ground",
+      "purpose": "Wet asphalt for the ambulance road.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1684779,
+      "map": "hospital",
+      "tiles": true
+    },
+    {
+      "path": "hospital/ground/pale_paving.png",
+      "kind": "ground",
+      "purpose": "Pale slabs with worn joints for the ambulance bay.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 826914,
+      "map": "hospital",
+      "tiles": true
+    },
+    {
+      "path": "hospital/ground/stained_concrete.png",
+      "kind": "ground",
+      "purpose": "Stained concrete for the waste yard and laundry.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1371701,
+      "map": "hospital",
+      "tiles": true
+    },
+    {
+      "path": "hospital/decals/bay_lines.png",
+      "kind": "decal",
+      "purpose": "Hatched ambulance bay markings.",
+      "width": 512,
+      "height": 239,
+      "bytes": 215671,
+      "map": "hospital",
+      "worldSize": [
+        900,
+        420
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/decals/parking_lines.png",
+      "kind": "decal",
+      "purpose": "Worn parking space outlines.",
+      "width": 984,
+      "height": 208,
+      "bytes": 190474,
+      "map": "hospital",
+      "worldSize": [
+        1230,
+        260
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/decals/puddle.png",
+      "kind": "decal",
+      "purpose": "Rainwater reflecting the hospital windows.",
+      "width": 512,
+      "height": 361,
+      "bytes": 213188,
+      "map": "hospital",
+      "worldSize": [
+        340,
+        240
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/decals/gel_drag.png",
+      "kind": "decal",
+      "purpose": "Drag trail from the missing waste tank.",
+      "width": 215,
+      "height": 512,
+      "bytes": 109967,
+      "map": "hospital",
+      "worldSize": [
+        260,
+        620
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/decals/tire_marks.png",
+      "kind": "decal",
+      "purpose": "Twin skid marks on wet asphalt.",
+      "width": 201,
+      "height": 512,
+      "bytes": 101858,
+      "map": "hospital",
+      "worldSize": [
+        220,
+        560
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/decals/wet_papers.png",
+      "kind": "decal",
+      "purpose": "Discarded damp patient charts.",
+      "width": 512,
+      "height": 394,
+      "bytes": 235175,
+      "map": "hospital",
+      "worldSize": [
+        260,
+        200
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "railyard/concept.png",
+      "kind": "concept",
+      "purpose": "The freight sidings and collapsed tunnel at Line Nine.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2668045,
+      "map": "railyard"
+    },
+    {
+      "path": "railyard/ground/track_ballast.png",
+      "kind": "ground",
+      "purpose": "Crushed railway ballast under the tracks.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1729888,
+      "map": "railyard",
+      "tiles": true
+    },
+    {
+      "path": "railyard/ground/cinder_dirt.png",
+      "kind": "ground",
+      "purpose": "Rust and cinders along the service road.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1831116,
+      "map": "railyard",
+      "tiles": true
+    },
+    {
+      "path": "railyard/ground/oil_concrete.png",
+      "kind": "ground",
+      "purpose": "Stained concrete around the turntable.",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 1541922,
+      "map": "railyard",
+      "tiles": true
+    },
+    {
+      "path": "railyard/decals/track.png",
+      "kind": "decal",
+      "purpose": "Repeat horizontally every 256 world units at 140 units wide.",
+      "width": 1024,
+      "height": 560,
+      "bytes": 579110,
+      "map": "railyard",
+      "worldSize": [
+        256,
+        140
+      ],
+      "tiles": true,
+      "tileAxis": "x",
+      "alpha": true
+    },
+    {
+      "path": "railyard/decals/turntable.png",
+      "kind": "decal",
+      "purpose": "A recessed rail turntable and its bridge.",
+      "width": 512,
+      "height": 512,
+      "bytes": 402977,
+      "map": "railyard",
+      "worldSize": [
+        660,
+        660
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "railyard/decals/board_crossing.png",
+      "kind": "decal",
+      "purpose": "Timber crossing over the rails.",
+      "width": 512,
+      "height": 396,
+      "bytes": 322625,
+      "map": "railyard",
+      "worldSize": [
+        220,
+        170
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "railyard/decals/cinder_heap.png",
+      "kind": "decal",
+      "purpose": "Coal cinders beside the tracks.",
+      "width": 512,
+      "height": 366,
+      "bytes": 218756,
+      "map": "railyard",
+      "worldSize": [
+        280,
+        200
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "railyard/decals/hard_hats.png",
+      "kind": "decal",
+      "purpose": "Memorial to the 61 workers, in rows of 15, 15, 16 and 15.",
+      "width": 1024,
+      "height": 416,
+      "bytes": 623362,
+      "map": "railyard",
+      "worldSize": [
+        320,
+        130
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "railyard/decals/gel_veins.png",
+      "kind": "decal",
+      "purpose": "Mend spreading near the tunnel.",
+      "width": 512,
+      "height": 366,
+      "bytes": 146809,
+      "map": "railyard",
+      "worldSize": [
+        420,
+        300
+      ],
+      "tiles": false,
+      "alpha": true
+    },
+    {
+      "path": "hospital/waste_yard.png",
+      "kind": "concept",
+      "purpose": "Empty tank cradle, laundry chute and refrigerated trailers.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2390050,
+      "map": "hospital",
+      "view": "waste_yard"
+    },
+    {
+      "path": "railyard/turntable.png",
+      "kind": "concept",
+      "purpose": "The shunter and two buses beside the engine shed.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 2836223,
+      "map": "railyard",
+      "view": "turntable"
+    },
+    {
+      "path": "heroes/pella.png",
+      "kind": "hero",
+      "purpose": "Pella front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 582310,
+      "hero": "pella",
+      "palette": [
+        {
+          "material": "Flare caps",
+          "hex": "#FF5FA2"
+        },
+        {
+          "material": "Canvas apron",
+          "hex": "#343434"
+        },
+        {
+          "material": "Work clothes",
+          "hex": "#2B2A2B"
+        },
+        {
+          "material": "Gauntlets",
+          "hex": "#5B3A24"
+        },
+        {
+          "material": "Skin",
+          "hex": "#7A4B32"
+        },
+        {
+          "material": "Curls",
+          "hex": "#15110F"
+        }
+      ]
+    },
+    {
+      "path": "heroes/sivra.png",
+      "kind": "hero",
+      "purpose": "Sivra front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 597575,
+      "hero": "sivra",
+      "palette": [
+        {
+          "material": "Pack and vials",
+          "hex": "#4CC46A"
+        },
+        {
+          "material": "Uniform",
+          "hex": "#1E2A44"
+        },
+        {
+          "material": "Reflective bands",
+          "hex": "#C9CED3"
+        },
+        {
+          "material": "Gloves",
+          "hex": "#3E7FC1"
+        },
+        {
+          "material": "Skin",
+          "hex": "#5A3A28"
+        },
+        {
+          "material": "Silver hair",
+          "hex": "#C4C8CC"
+        }
+      ]
+    },
+    {
+      "path": "heroes/brontel.png",
+      "kind": "hero",
+      "purpose": "Brontel front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 850545,
+      "hero": "brontel",
+      "palette": [
+        {
+          "material": "Shield stripe",
+          "hex": "#3F7DFF"
+        },
+        {
+          "material": "Quilted suit",
+          "hex": "#3B4148"
+        },
+        {
+          "material": "Armor plates",
+          "hex": "#141619"
+        },
+        {
+          "material": "Shield",
+          "hex": "#16181B"
+        },
+        {
+          "material": "Skin",
+          "hex": "#B7896B"
+        },
+        {
+          "material": "Collar",
+          "hex": "#2E3338"
+        }
+      ]
+    },
+    {
+      "path": "heroes/ombru.png",
+      "kind": "hero",
+      "purpose": "Ombru front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 868201,
+      "hero": "ombru",
+      "palette": [
+        {
+          "material": "Burner tips",
+          "hex": "#FF7A1A"
+        },
+        {
+          "material": "Silver coat",
+          "hex": "#C9CED3"
+        },
+        {
+          "material": "Fuel cylinder",
+          "hex": "#4A4F55"
+        },
+        {
+          "material": "Burner belt",
+          "hex": "#2B2E33"
+        },
+        {
+          "material": "Boots",
+          "hex": "#23262A"
+        },
+        {
+          "material": "Visor",
+          "hex": "#17181B"
+        }
+      ]
+    },
+    {
+      "path": "heroes/kestil.png",
+      "kind": "hero",
+      "purpose": "Kestil front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 531085,
+      "hero": "kestil",
+      "palette": [
+        {
+          "material": "Courier jacket",
+          "hex": "#E23B3B"
+        },
+        {
+          "material": "Tights and bag",
+          "hex": "#17181B"
+        },
+        {
+          "material": "Knee guards",
+          "hex": "#6B7075"
+        },
+        {
+          "material": "Blade spine",
+          "hex": "#5A6067"
+        },
+        {
+          "material": "Skin",
+          "hex": "#E3B393"
+        },
+        {
+          "material": "Copper hair",
+          "hex": "#A8522B"
+        }
+      ]
+    },
+    {
+      "path": "heroes/dorrum.png",
+      "kind": "hero",
+      "purpose": "Dorrum front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 822730,
+      "hero": "dorrum",
+      "palette": [
+        {
+          "material": "Safety vest",
+          "hex": "#F5C518"
+        },
+        {
+          "material": "Reflective bands",
+          "hex": "#B9BEC2"
+        },
+        {
+          "material": "Beard",
+          "hex": "#8F9294"
+        },
+        {
+          "material": "Trousers",
+          "hex": "#5B432C"
+        },
+        {
+          "material": "Skin",
+          "hex": "#D9B49A"
+        },
+        {
+          "material": "Tool belt",
+          "hex": "#4A3522"
+        }
+      ]
+    },
+    {
+      "path": "heroes/veskir.png",
+      "kind": "hero",
+      "purpose": "Veskir front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 560933,
+      "hero": "veskir",
+      "palette": [
+        {
+          "material": "Vanes and lining",
+          "hex": "#A77BFF"
+        },
+        {
+          "material": "Rain poncho",
+          "hex": "#34373B"
+        },
+        {
+          "material": "Field trousers",
+          "hex": "#3A3D40"
+        },
+        {
+          "material": "Leather boots",
+          "hex": "#4A3522"
+        },
+        {
+          "material": "Skin",
+          "hex": "#3B271D"
+        },
+        {
+          "material": "Braids",
+          "hex": "#0F0D0C"
+        }
+      ]
+    },
+    {
+      "path": "heroes/nacreth.png",
+      "kind": "hero",
+      "purpose": "Nacreth front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 726972,
+      "hero": "nacreth",
+      "palette": [
+        {
+          "material": "Flask ring",
+          "hex": "#6FE0FF"
+        },
+        {
+          "material": "Quilted parka",
+          "hex": "#E6E4DC"
+        },
+        {
+          "material": "Fleece collar",
+          "hex": "#8E9498"
+        },
+        {
+          "material": "Bib trousers",
+          "hex": "#3A434D"
+        },
+        {
+          "material": "Skin",
+          "hex": "#C49A74"
+        },
+        {
+          "material": "Steel flask",
+          "hex": "#AEB6BC"
+        }
+      ]
+    },
+    {
+      "path": "heroes/tullo.png",
+      "kind": "hero",
+      "purpose": "Tullo front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 576585,
+      "hero": "tullo",
+      "palette": [
+        {
+          "material": "Helmet",
+          "hex": "#B6E03A"
+        },
+        {
+          "material": "Coverall",
+          "hex": "#6E757B"
+        },
+        {
+          "material": "Remote tray",
+          "hex": "#17181B"
+        },
+        {
+          "material": "Grabber",
+          "hex": "#8A9096"
+        },
+        {
+          "material": "Skin",
+          "hex": "#E3B797"
+        },
+        {
+          "material": "Plaits",
+          "hex": "#A8452E"
+        }
+      ]
+    },
+    {
+      "path": "heroes/torven.png",
+      "kind": "hero",
+      "purpose": "Torven front and back views with six sRGB material colors.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 607007,
+      "hero": "torven",
+      "palette": [
+        {
+          "material": "Carbine",
+          "hex": "#C9B48A"
+        },
+        {
+          "material": "Olive uniform",
+          "hex": "#4B5240"
+        },
+        {
+          "material": "Magazine pouches",
+          "hex": "#6A6248"
+        },
+        {
+          "material": "Radio and mount",
+          "hex": "#17181B"
+        },
+        {
+          "material": "Wolf patch",
+          "hex": "#9AA0A3"
+        },
+        {
+          "material": "Headset",
+          "hex": "#2B2E2A"
+        }
+      ]
+    },
+    {
+      "path": "contact.png",
+      "kind": "contact",
+      "purpose": "Overview of all map concepts, ground textures, decals and hero references.",
+      "width": 3000,
+      "height": 3320,
+      "bytes": 7240640
+    }
+  ]
+}
