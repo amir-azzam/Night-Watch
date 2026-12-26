@@ -28,7 +28,7 @@ mkdirSync(shots, { recursive: true });
 const built = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { cwd: root, encoding: 'utf8' });
 if (built.status !== 0) throw new Error(built.stderr || built.stdout);
 
-const app = await startApp({ port });
+const app = await startApp({ port, profilesPath: null });
 const browser = await chromium.launch({
   executablePath: '/usr/bin/google-chrome',
   args: ['--enable-gpu', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
@@ -94,8 +94,11 @@ function bot(code, index, hero) {
 /** A fresh run: the browser player as `hero`, plus a bot for each of `others`. */
 async function run(code, hero, { map = 0, others = [], extra = '' } = {}) {
   const page = await join('Ana', code, extra);
-  await page.locator('.hero', { hasText: new RegExp(hero, 'i') }).first().click();
   await page.locator('.map').nth(map).click();
+  // Every hero is open here, bought or not, so any of them can be shot.
+  const lobby = app.rooms.get(code);
+  lobby.profiles.mayPick = () => true;
+  [...lobby.members.values()][0].hero = hero.toLowerCase();
   for (let i = 0; i < others.length; i++) await bot(code, i, others[i]);
   await sleep(300);
   const room = app.rooms.get(code);
@@ -179,15 +182,23 @@ const scenes = {
   },
 
   async maps() {
-    for (const [index, id] of ['city', 'camp', 'farm'].entries()) {
-      const { page, world, p } = await run(`MAP${'ABC'[index]}`, 'Pella', { map: index, others: TEAM });
+    for (const [index, id] of ['city', 'camp', 'farm', 'hospital', 'railyard'].entries()) {
+      const { page, world, p } = await run(`MAP${'ABCDE'[index]}`, 'Pella', { map: index, others: TEAM });
       world.spawning = false;
       clear(world);
       for (const o of world.players) o.invulnUntil = 0;
       for (let k = 0; k < 7; k++) place(world, ['shambler', 'runner', 'spitter', 'bloater', 'brute', 'shambler', 'runner'][k], p.x + 420 + (k % 3) * 100, p.y - 270 + k * 90);
       await sleep(900);
       await shot(page, `run-${id}`);
-      console.log(id, JSON.stringify(await report(page).then((r) => ({ heroes: r.heroes, calls: r.calls, triangles: r.triangles }))));
+      console.log(id, JSON.stringify(await report(page).then((r) => ({ calls: r.calls, triangles: r.triangles }))));
+      // The places the two v4 maps are known for.
+      const sights = { hospital: { bay: [2400, 1250], yard: [3700, 3900] }, railyard: { tunnel: [4150, 2650], turntable: [1350, 3900], lanes: [2300, 1350] } }[id] ?? {};
+      for (const [name, [x, y]] of Object.entries(sights)) {
+        clear(world);
+        for (const o of world.players) Object.assign(o, { x: x + Math.random() * 200 - 100, y: y + Math.random() * 100 });
+        await sleep(1400);
+        await shot(page, `${id}-${name}`);
+      }
       await page.context().close();
     }
   },
@@ -261,6 +272,26 @@ const scenes = {
     await shot(page, 'circles-strips');
     await set([]);
     await page.context().close();
+  },
+
+  // All ten heroes up close, to set beside the color sheets in characters/maps/heroes.
+  async heroes() {
+    const groups = [['Pella', 'sivra', 'brontel', 'ombru'], ['Kestil', 'dorrum', 'veskir', 'nacreth'], ['Tullo', 'torven', 'sivra', 'ombru']];
+    for (const [index, [first, ...others]] of groups.entries()) {
+      const { page, world, p } = await run(`HER${'ABC'[index]}`, first, { others });
+      world.spawning = false;
+      clear(world);
+      for (const o of world.players) o.invulnUntil = 0;
+      const at = { x: p.x, y: p.y };
+      const hold = setInterval(() => world.players.forEach((o, k) => Object.assign(o, { x: at.x + (k - 1.5) * 140, y: at.y, hp: o.stats.maxHp })), 20);
+      await page.addStyleTag({ content: '#hud { display: none }' });
+      await page.evaluate(() => { window.gameScene.stage.distance = 11; });
+      await sleep(1500);
+      await shot(page, `heroes-${index + 1}`);
+      clearInterval(hold);
+      await page.context().close();
+      while (bots.length) bots.pop().close();
+    }
   },
 
   // A chest half open, with two heroes on it.

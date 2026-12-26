@@ -47,9 +47,11 @@ async function assemble(id: HeroId, color: number, mine: boolean) {
   };
   build.gear(fit);
   const { geometry, skeleton, unit } = mergeHero(meshes, gear, bone, (mesh) => {
-    if (build.hide && (build.hide.test(mesh.name) || build.hide.test(mesh.parent?.name ?? ''))) return null;
+    const named = (what: RegExp) => what.test(mesh.name) || what.test(mesh.parent?.name ?? '');
+    if (build.hide && named(build.hide)) return null;
     const material = mesh.material as THREE.MeshLambertMaterial;
-    const tint = build.tint[material.name];
+    const covered = build.trousers !== undefined && material.name === 'Skin' && named(/Legs/);
+    const tint = covered ? build.trousers : build.tint[material.name];
     return tint === undefined ? material.color : new THREE.Color(tint);
   });
   for (const mesh of meshes) (mesh.material as THREE.Material).dispose();
