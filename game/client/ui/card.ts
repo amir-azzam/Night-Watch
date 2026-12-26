@@ -89,7 +89,7 @@ export function cardElement(view: CardView, key: number, order: number, pick: ()
   );
   button.style.setProperty('--overlay', `url(/art/ui/frame_${view.tag}.png)`);
   // The wrapper carries the entrance, so the hover lift on the button is not overridden by it.
-  const slot = el('div', { class: `card-slot ${view.kind}` },
+  const slot = el('div', { class: `card-slot of-${view.kind}` },
     view.kind === 'evolution' ? el('span', { class: 'card-flash', ariaHidden: 'true' }) : null,
     button,
   );

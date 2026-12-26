@@ -98,6 +98,12 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .skills b { font-size: 14px; }
 .skills small { margin-left: 8px; color: var(--muted); font-size: 12px; }
 .skills p { color: var(--second); font-size: 13px; line-height: 18px; }
+/* No room for the full figure beside the text: the portrait tiles carry the look. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .lobby-body { grid-template-columns: 200px minmax(0, 1fr) 248px; }
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .figure { display: none; }
+}
 .story { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; color: var(--second); font-size: 13px; line-height: 19px; padding-right: 8px; }
 .maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .map { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border-radius: 10px; font-size: 12px; line-height: 16px; background: var(--card); }
@@ -129,7 +135,8 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 .top { top: 12px; left: 50%; transform: translateX(-50%); width: min(480px, calc(100vw - 480px)); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .timer { font-size: 28px; line-height: 32px; font-weight: 600; }
 .objective { font-size: 13px; color: var(--text); background: var(--hud); border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; }
-.boss-box { width: 100%; margin-top: 4px; }
+.boss-box { width: 100%; margin-top: 4px; text-shadow: 0 1px 4px #000; }
+.boss-box .note { width: fit-content; margin: 2px auto 0; padding: 0 10px; background: var(--hud); border-radius: 8px; }
 .note { font-size: 12px; color: var(--second); }
 .bar { position: relative; height: 8px; background: rgba(8, 9, 10, .85); border: 1px solid #000; border-radius: 3px; overflow: hidden; }
 .bar i { position: absolute; inset: 0 auto 0 0; background: #35b96f; }
@@ -184,9 +191,10 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 /* Cards. 240x336 is the art pack's 300x420 frame at four fifths, and content stays inside its
    calm area. */
 .choices { display: flex; gap: 18px; justify-content: center; align-items: center; }
+@media (max-width: 1100px), (max-height: 660px) { .choices { zoom: .8; } }
 .card-slot { position: relative; animation: card-in 380ms var(--ease) both; animation-delay: calc(var(--order) * 70ms); }
 .level .card-slot { animation-delay: calc(260ms + var(--order) * 70ms); }
-.card-slot.evolution { margin-left: 14px; }
+.card-slot.of-evolution { margin-left: 14px; }
 .card { position: relative; width: 240px; height: 336px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 24px 34px; text-align: center; border: 0; border-radius: 14px; background: var(--overlay, none) center / 100% 100% no-repeat, url(/art/ui/frame_common.png) center / 100% 100% no-repeat; --rarity: #b8b9aa; transition: transform 160ms var(--ease), filter 160ms var(--ease); }
 .card:hover:not(:disabled), .card:focus-visible { transform: translateY(-6px); filter: brightness(1.14); border: 0; background: var(--overlay, none) center / 100% 100% no-repeat, url(/art/ui/frame_common.png) center / 100% 100% no-repeat; }
 .card:active:not(:disabled) { transform: translateY(-3px) scale(.99); }
@@ -218,6 +226,8 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
 @keyframes card-edge { to { background-position-x: -1920px; } }
 @keyframes strip-once { from { background-position-x: 0; opacity: 1; } to { background-position-x: -3200px; opacity: 1; } }
 /* A level up: the world flashes around the edges and the burst on your hero shows first. */
+#end { background: rgba(11, 12, 14, .94); }
+#levelup { gap: 12px; padding-bottom: min(120px, 15vh); }
 #levelup.level { background-color: rgba(11, 12, 14, .88); animation: level-dim 420ms var(--ease) both; }
 #levelup.level::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 6px var(--accent); animation: level-edge 700ms ease-out both; }
 @keyframes level-dim { from { background-color: rgba(11, 12, 14, 0); } }
@@ -267,7 +277,7 @@ button.buy { min-width: 92px; display: flex; align-items: center; justify-conten
 .unlocks li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 10px; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .unlocks .face { width: 40px; height: 40px; object-fit: cover; object-position: top; border-radius: 6px; }
 .unlocks button { grid-column: 1 / -1; min-height: 30px; }
-.reroll { margin-top: 4px; }
+.pick-foot { display: flex; gap: 16px; align-items: center; min-height: 36px; }
 .results { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
 .payout { display: flex; flex-direction: column; gap: 8px; min-width: 260px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .payout dl > div { display: flex; justify-content: space-between; gap: 24px; font-size: 13px; }

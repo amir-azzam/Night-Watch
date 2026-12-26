@@ -73,10 +73,12 @@ export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number)
     choices
       ? el('div', { class: 'choices' }, ...choices.map((c, i) => cardElement(cardView(c), i + 1, i, () => pick(i))))
       : el('div', { class: 'muted', text: 'Card picked' }),
-    choices && rerolls > 0 && lu.source !== 'item'
-      ? el('button', { class: 'reroll', text: `Replace these cards (${rerolls} left)`, onclick: () => reroll(lu.r) })
-      : null,
-    el('div', { class: 'muted status' }),
+    // One row, so a reroll does not push the screen down over the ability bar.
+    el('div', { class: 'pick-foot' },
+      el('div', { class: 'muted status' }),
+      choices && rerolls > 0 && lu.source !== 'item'
+        ? el('button', { class: 'reroll', text: `Replace these cards (${rerolls} left)`, onclick: () => reroll(lu.r) })
+        : null),
   ]);
   const waiting = new Set(lu.waiting);
   renderWhenChanged(node.querySelector<HTMLElement>('.pickers')!, lu.waiting.join(), () => s.ps.map((p) => {

@@ -9,6 +9,7 @@ import type { HeroSelectInfo, LobbyPlayer } from '../../shared/protocol';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
 import type { LockedHero } from '../profile';
+import { icon } from '../ui/icons';
 import { codeTiles } from '../ui/parts';
 
 const root = () => document.getElementById('lobby')!;
@@ -137,7 +138,7 @@ function heroTile(id: HeroId, v: LobbyView, focus: HeroId) {
   const info = heroInfo(id);
   const locked = !!v.locked[id];
   const cls = ['hero', picked ? 'on' : '', focus === id ? 'viewing' : '', locked ? 'locked' : ''].filter(Boolean).join(' ');
-  return el('button', {
+  const tile = el('button', {
     class: cls,
     onclick: () => {
       viewing = locked ? id : null;
@@ -147,9 +148,12 @@ function heroTile(id: HeroId, v: LobbyView, focus: HeroId) {
   },
     el('img', { class: 'face', src: `art/${id}_portrait.png`, alt: '' }),
     el('b', { text: HEROES[id].name }),
-    el('small', {}, classIcon(info.classId), locked ? `${info.className}, locked` : info.className),
+    // A locked hero shows a padlock where the class icon goes, so the line never wraps.
+    el('small', {}, locked ? icon('lock', 14) : classIcon(info.classId), info.className),
     el('span', { class: 'who' }, ...dots),
   );
+  if (locked) tile.setAttribute('aria-label', `${HEROES[id].name}, ${info.className}, locked`);
+  return tile;
 }
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);

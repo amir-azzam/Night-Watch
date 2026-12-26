@@ -650,7 +650,11 @@ export class GameScene extends Phaser.Scene {
       const dx = (x - focus.x) * zoom, dy = (y - focus.y) * zoom;
       if (Math.abs(dx) < hw - 20 && Math.abs(dy) < hh - 20) return;
       const k = Math.min((hw - 40) / Math.max(1, Math.abs(dx)), (hh - 40) / Math.max(1, Math.abs(dy)));
-      out.push({ x: hw + dx * k, y: hh + dy * k, angle: Math.atan2(dy, dx), kind });
+      const ax = hw + dx * k;
+      let ay = hh + dy * k;
+      // Lifted over the item line, health and ability bar, which are 190 px tall and 500 px wide.
+      if (Math.abs(ax - hw) < 260) ay = Math.min(ay, this.scale.height - 200);
+      out.push({ x: ax, y: ay, angle: Math.atan2(dy, dx), kind });
     };
     for (const p of snap.ps) if (p.ls === 1 && p.id !== this.deps.you()) point(p.x, p.y, 'mate');
     for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card') point(x, y, 'card');
