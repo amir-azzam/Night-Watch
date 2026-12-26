@@ -8,6 +8,7 @@ import { ENEMY_TYPES, type EnemyTypeId } from '../../shared/types';
 import type { Lerped } from '../interp';
 import type { Sfx } from '../audio/cues';
 import { dirOf, easeAngle, facesLeft, type Dir } from './direction';
+import type { FxLayer } from './fx';
 import { MOTIONS, restPose } from './motion';
 import { BOSS_ANIM, ENEMY_ANIM } from './profiles';
 import { hasState, playState, rowFor, rowSeconds, sheetKey, type AnimState, type SheetDef, type Sheets } from './sheets';
@@ -24,6 +25,8 @@ interface Actor {
   flip: boolean;
   speed: number; // measured, smoothed
   cycle: number; // phase of the procedural walk
+  stride: number; // ground covered, which sets the walk frame of a sheet
+  moving: boolean;
   hp: number;
   flags: number;
   hitT: number;
@@ -69,7 +72,12 @@ export class EnemyAnimator {
   /** Counters that the screenshot check reads to confirm animation is running. */
   readonly counts = { deaths: 0, hits: 0, attacks: 0, staggers: 0 };
 
-  constructor(private scene: Phaser.Scene, private sheets: Sheets, private sound: (name: Sfx) => void = () => {}) {}
+  constructor(
+    private scene: Phaser.Scene,
+    private sheets: Sheets,
+    private effects: FxLayer,
+    private sound: (name: Sfx) => void = () => {},
+  ) {}
 
   get(id: number) {
     return this.actors.get(id)?.sprite;
@@ -86,11 +94,10 @@ export class EnemyAnimator {
     const key = sheet ? sheetKey(type) : `e_${type}`;
     const sprite = this.spare.pop() ?? this.scene.add.sprite(0, 0, key);
     sprite.anims.stop();
-    sprite.anims.timeScale = 1;
     sprite.setTexture(key).setVisible(true).setAlpha(1).setRotation(0).setFlip(false, false).clearTint();
     const actor: Actor = {
       sprite, type, sheet, baseScale: sheet ? (sheet.height ?? ENEMIES[type].radius * 2.8) / sprite.height : 1,
-      x: e.x, y: e.y, facing: 0, heading: Math.PI / 2, dir: 'down', flip: false, speed: 0, cycle: (e.id * 0.618) % 1, hp: e.extra, flags: e.flags, hitT: 1e9, attackT: 1e9, attackDur: 0, hurtShownAt: -1e9,
+      x: e.x, y: e.y, facing: 0, heading: Math.PI / 2, dir: 'down', flip: false, speed: 0, cycle: (e.id * 0.618) % 1, stride: ((e.id * 0.618) % 1) * 200, moving: false, hp: e.extra, flags: e.flags, hitT: 1e9, attackT: 1e9, attackDur: 0, hurtShownAt: -1e9,
       seed: (e.id * 0.618) % 1,
     };
     sprite.setOrigin(0.5, sheet?.originY ?? 0.5);
@@ -113,6 +120,9 @@ export class EnemyAnimator {
     const { death, fuse } = ENEMY_ANIM[a.type];
     this.counts.deaths++;
     this.sound(a.type === 'pod' ? 'chest_open' : 'zombie_death');
+    if (a.type !== 'pod') {
+      this.effects.play('death_burst', a.x, a.y, { scale: (ENEMIES[a.type].radius * 3.4) / 192, angle: a.seed * 6.3, depth: 11 + a.y / MAP_SIZE });
+    }
     if (death.size > 0) {
       const decal = this.scene.add.image(a.x, a.y, 'splat').setDepth(1.5).setTint(death.splat)
         .setRotation(a.seed * 6.3).setScale(death.size / 32);
@@ -221,10 +231,14 @@ export class EnemyAnimator {
       a.hitT = 0;
       this.counts.hits++;
       this.sound('hit');
+      const r = ENEMIES[a.type].radius;
+      this.effects.play('hit_spark', e.x + (a.seed - 0.5) * r, e.y - r * 0.5, { scale: Math.min(1.6, 0.45 + r / 90), angle: this.clock * 7 });
     }
     const moved = Math.hypot(e.x - a.x, e.y - a.y);
     a.speed += (Math.min(900, moved / Math.max(dt, 1e-3)) - a.speed) * Math.min(1, dt * 10);
-    const moving = a.speed > 20;
+    // Two thresholds, so a speed that hovers does not flicker between standing and walking.
+    const moving = (a.moving = a.speed > (a.moving ? 14 : 28));
+    a.stride += moved;
     if (moved > dt * 20) a.heading = easeAngle(a.heading, Math.atan2(e.y - a.y, e.x - a.x), dt, 10);
     // How fast it goes next to how fast its kind walks, which sets the pace of its legs.
     const pace = moving && ENEMIES[a.type].speed ? Math.max(0.4, Math.min(2.2, a.speed / ENEMIES[a.type].speed)) : 1;
@@ -292,7 +306,14 @@ export class EnemyAnimator {
       a.dir = dirOf(moving && state === 'walk' ? a.heading : angle, a.dir);
       const mirrored = this.show(s, a.type, a.sheet, state, a.dir);
       if (a.sheet.directional) s.setFlipX(mirrored && a.flip);
-      s.anims.timeScale = state === 'walk' ? pace : 1;
+      const walk = ENEMIES[a.type].speed * rowSeconds(a.sheet, 'walk');
+      if (state === 'walk' && walk > 0) {
+        // The frame follows the ground covered, so feet do not slide and the pace never jumps.
+        const cycle = (a.stride / walk) % 1;
+        s.anims.pause();
+        s.anims.setProgress(cycle);
+        s.y -= Math.abs(Math.sin(cycle * Math.PI * 2)) * ENEMIES[a.type].radius * 0.09;
+      } else if (s.anims.isPaused) s.anims.resume();
     }
 
     // The boss is under fire most of the time, so its flash is faint and it takes no status colours.

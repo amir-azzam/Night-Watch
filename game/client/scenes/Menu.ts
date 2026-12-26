@@ -1,5 +1,4 @@
 // The screens before a room: main menu, join, settings and how to play.
-import { HERO_IDS } from '../../shared/data/heroIds';
 import { HEROES } from '../../shared/data/heroes';
 import { el } from '../dom';
 import { parseInvite } from '../invite';
@@ -30,10 +29,10 @@ function nameField() {
   return { input, read };
 }
 
-/** Four of the heroes under a street lamp, standing on the road. */
+/** Four of the crew under a street lamp, standing on the road. */
 function crew() {
   return el('div', { class: 'crew', ariaHidden: 'true' },
-    ...HERO_IDS.slice(0, 4).map((id) => el('img', { src: `art/${id}_portrait.png`, alt: HEROES[id].name })));
+    ...(['sivra', 'brontel', 'torven', 'kestil'] as const).map((id) => el('img', { src: `art/full/${id}.png`, alt: HEROES[id].name })));
 }
 
 export function showMenu(actions: MenuActions) {

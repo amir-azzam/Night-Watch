@@ -1,0 +1,29 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "directional": true,
+  "rows": {
+    "walk_down": {
+      "row": 0,
+      "frames": 4,
+      "fps": 10
+    },
+    "walk_up": {
+      "row": 1,
+      "frames": 4,
+      "fps": 10
+    },
+    "walk_right": {
+      "row": 2,
+      "frames": 4,
+      "fps": 10
+    },
+    "walk_left": {
+      "row": 3,
+      "frames": 4,
+      "fps": 10
+    }
+  },
+  "height": 96,
+  "originY": 0.5
+}

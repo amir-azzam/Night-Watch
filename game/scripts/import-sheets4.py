@@ -1,4 +1,6 @@
-"""Copy the four-direction sheets from characters/sheets4 into public/art/sheets4.
+"""Copy the art from characters/ into public/art: four-direction sheets (heroes, enemies,
+evolved weapons and Tullo's robot), hero portraits and figures, and the card, icon,
+pickup and effect packs.
 
 Some attack frames were drawn at another scale than the walk frames of the same facing,
 so a hero would shrink or grow on every shot. Each attack row is measured against that
@@ -7,14 +9,22 @@ are left out of the measurement, and only the lower 70% of the body counts for a
 a raised weapon does not skew it.
 """
 import json
+import shutil
 import statistics
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT.parent / "characters" / "sheets4"
-DST = ROOT / "public" / "art" / "sheets4"
+PUBLIC = ROOT / "public" / "art"
+DST = PUBLIC / "sheets4"
+HEROES = ("pella", "sivra", "brontel", "ombru", "kestil", "dorrum", "veskir", "nacreth", "tullo", "torven")
+FIGURE_HEIGHT = 560  # of the hero select figures, in pixels
+ROBOT_FRAME = 96  # world units a 64 px robot frame is drawn at
+ALSO_USED = ("gold_coin",)  # the manifest marks it unused, but crates still drop gold
+PAPER_EDGE = 22  # how far from the paper colour still counts as its soft edge
+PAPER_SAME = 12
 
 HERO_HEIGHT = 175  # visible body in world units, client/anim/heroAnim.ts
 # radius from shared/data/enemies.ts
@@ -99,14 +109,18 @@ def resize_about_feet(sheet, size, box, cell, m, sx, sy, feet):
     sheet.paste(fresh, box)
 
 
-def normalise(name_of_sheet, sheet, spec):
-    """Resizes attack rows in place. Returns the walk measurements and what changed."""
-    size = spec["frameWidth"]
-    rows = spec["rows"]
+def walk_sizes(sheet, spec):
     walks = {}
     for d in DIRS:
-        cells = measure_row(sheet, size, rows[f"walk_{d}"])
+        cells = measure_row(sheet, spec["frameWidth"], spec["rows"][f"walk_{d}"])
         walks[d] = {k: middle(cells, k) for k in ("height", "area", "bottom", "top")}
+    return walks
+
+
+def normalise(name_of_sheet, sheet, spec, walks):
+    """Resizes attack rows in place to the walk measurements. Returns what changed."""
+    size = spec["frameWidth"]
+    rows = spec["rows"]
     changed = []
     targets = [(f"attack_{d}", d) for d in DIRS if f"attack_{d}" in rows] + ([("hurt", "down")] if "hurt" in rows else [])
     for name, d in targets:
@@ -130,20 +144,45 @@ def normalise(name_of_sheet, sheet, spec):
         box, cell, m = measure_row(sheet, size, rows[name])[k]
         resize_about_feet(sheet, size, box, cell, m, s, s, walks[name.split("_")[1]]["bottom"])
         changed.append(f"{name}[{k}] {s:.2f}")
-    return walks, changed
+    return changed
+
+
+def save(sheet, spec, out_dir, stem):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_dir / f"{stem}.png", optimize=True)
+    (out_dir / f"{stem}.json").write_text(json.dumps(spec, indent=2) + "\n")
+
+
+def load(src_json):
+    return json.loads(src_json.read_text()), Image.open(src_json.with_suffix(".png")).convert("RGBA")
 
 
 def convert(src_json, height_for, out_dir):
-    spec = json.loads(src_json.read_text())
-    sheet = Image.open(src_json.with_suffix(".png")).convert("RGBA")
-    walks, changed = normalise(src_json.stem, sheet, spec)
-    size = spec["frameWidth"]
-    height, origin = height_for(walks, size)
+    spec, sheet = load(src_json)
+    walks = walk_sizes(sheet, spec)
+    changed = normalise(src_json.stem, sheet, spec, walks)
+    height, origin = height_for(walks, spec["frameWidth"])
     out = {**spec, "height": round(height), "originY": round(origin, 3)}
-    out_dir.mkdir(parents=True, exist_ok=True)
-    sheet.save(out_dir / f"{src_json.stem}.png", optimize=True)
-    (out_dir / f"{src_json.stem}.json").write_text(json.dumps(out, indent=2) + "\n")
+    save(sheet, out, out_dir, src_json.stem)
     print(f"{src_json.stem:12} height {out['height']:4} originY {out['originY']}  {', '.join(changed) or 'unchanged'}")
+
+
+def convert_evolved(src_json):
+    """An evolved weapon strip is drawn and anchored exactly like its hero's own sheet."""
+    base_spec, base = load(SRC / src_json.name)
+    walks = walk_sizes(base, base_spec)
+    spec, sheet = load(src_json)
+    changed = normalise(f"evolved {src_json.stem}", sheet, spec, walks)
+    height, origin = hero_frame(walks, spec["frameWidth"])
+    save(sheet, {**spec, "height": round(height), "originY": round(origin, 3)}, DST / "evolved", src_json.stem)
+    print(f"{src_json.stem:12} evolved  {', '.join(changed) or 'unchanged'}")
+
+
+def convert_robot():
+    """Tullo's robot: one row of walk frames per facing, drawn about 60 units wide."""
+    spec, sheet = load(SRC / "tullo_robot.json")
+    save(sheet, {**spec, "height": ROBOT_FRAME, "originY": 0.5}, DST, "tullo_robot")
+    print("tullo_robot  copied")
 
 
 def hero_frame(walks, size):
@@ -161,11 +200,93 @@ def enemy_frame(name):
     return frame
 
 
+def cut_out(image):
+    """Turns the flat cream paper behind a concept drawing transparent.
+
+    Cream reached from the edge is background. So is any enclosed patch of that same cream
+    big enough to be a gap between an arm and the body rather than a highlight.
+    """
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    px = list(rgb.getdata())
+    paper = px[2 * w + 2]
+    near = [max(abs(p[c] - paper[c]) for c in range(3)) for p in px]
+    alpha = [255] * (w * h)
+    seen = bytearray(w * h)
+    for start in range(w * h):
+        if seen[start] or near[start] > PAPER_EDGE:
+            continue
+        seen[start] = 1
+        patch, stack, edge, exact = [], [start], False, 0
+        while stack:
+            i = stack.pop()
+            patch.append(i)
+            exact += near[i] <= PAPER_SAME
+            x, y = i % w, i // w
+            edge = edge or x in (0, w - 1) or y in (0, h - 1)
+            for j in (i - 1 if x else -1, i + 1 if x < w - 1 else -1, i - w if y else -1, i + w if y < h - 1 else -1):
+                if j >= 0 and not seen[j] and near[j] <= PAPER_EDGE:
+                    seen[j] = 1
+                    stack.append(j)
+        if edge or (len(patch) > 150 and exact > 0.7 * len(patch)):
+            for i in patch:
+                alpha[i] = 0
+    out = rgb.convert("RGBA")
+    mask = Image.new("L", (w, h))
+    mask.putdata(alpha)
+    # Pull the edge in by a pixel so no cream fringe shows on a dark screen.
+    out.putalpha(mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6)))
+    return out
+
+
+def convert_art():
+    """Portraits for the tiles and the HUD, and full figures for the hero select."""
+    art = ROOT.parent / "characters" / "art"
+    PUBLIC.mkdir(parents=True, exist_ok=True)
+    (PUBLIC / "full").mkdir(exist_ok=True)
+    for hero in HEROES:
+        full = Image.open(art / f"{hero}.png").convert("RGB")
+        full.thumbnail((900, FIGURE_HEIGHT), Image.LANCZOS)
+        figure = cut_out(full)
+        figure.crop(figure.getbbox()).save(PUBLIC / "full" / f"{hero}.png", optimize=True)
+        portrait_src = art / f"{hero}_portrait.png"
+        # Torven keeps the portrait he has.
+        if portrait_src.exists():
+            portrait = Image.open(portrait_src).convert("RGBA")
+            portrait.thumbnail((256, 256), Image.LANCZOS)
+            portrait.save(PUBLIC / f"{hero}_portrait.png", optimize=True)
+        print(f"{hero:12} art")
+
+
+def copy_pack(name):
+    """Copies a C1 art folder and keeps its manifest to the files that are copied."""
+    src = ROOT.parent / "characters" / name
+    out = PUBLIC / name
+    out.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((src / "manifest.json").read_text())
+    kept = {
+        k: v
+        for k, v in manifest["assets"].items()
+        if v["kind"] != "preview" and (not v.get("unused") or k in ALSO_USED)
+    }
+    for asset in kept.values():
+        shutil.copyfile(src / asset["file"], out / asset["file"])
+    (out / "manifest.json").write_text(json.dumps({"assets": kept}, indent=2) + "\n")
+    print(f"{name:12} {len(kept)} files")
+
+
 def main():
     for src in sorted(SRC.glob("*.json")):
-        convert(src, hero_frame, DST)
+        if src.stem != "tullo_robot":
+            convert(src, hero_frame, DST)
     for src in sorted((SRC / "enemies").glob("*.json")):
         convert(src, enemy_frame(src.stem), DST / "enemies")
+    for src in sorted((SRC / "evolved").glob("*.json")):
+        convert_evolved(src)
+    convert_robot()
+    convert_art()
+    copy_pack("ui")
+    copy_pack("fx")
 
 
 if __name__ == "__main__":

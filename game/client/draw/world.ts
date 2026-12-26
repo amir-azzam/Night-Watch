@@ -180,14 +180,7 @@ export function drawZones(g: G, zones: Snapshot['z'], toneOf: ToneOf, time: numb
         g.fillStyle(color, 0.08 * strength).fillCircle(x, y, r);
         g.lineStyle(3, color, 0.5 * strength);
         dashes(g, x, y, r, 20, time / 1500, 0.4);
-        const teethOf = ring(24, (i) => (i % 2 ? 66 : 84), x, y, time / 500);
-        g.fillStyle(0x8a6a20, 0.95).fillPoints(teethOf, true);
-        g.lineStyle(5, color, strength).strokePoints(teethOf, true);
-        for (const side of [-1, 1]) {
-          g.fillStyle(0xd9b44a, 1).fillCircle(x + side * 70, y - 62, 26);
-          g.lineStyle(5, 0x2a1d06, 1).strokeCircle(x + side * 70, y - 62, 26);
-          g.fillStyle(0x111111, 1).fillCircle(x + side * 20, y - 14, 10);
-        }
+        loader(g, x, y, time);
         break;
       }
       case 'beacon': {
@@ -209,6 +202,24 @@ export function drawZones(g: G, zones: Snapshot['z'], toneOf: ToneOf, time: numb
       }
     }
   }
+}
+
+/** Tullo's heavy loader: two tracks, a dark gray body, two steel forks and a lime lamp. */
+function loader(g: G, x: number, y: number, time: number) {
+  g.fillStyle(0x000000, 0.4).fillEllipse(x, y + 52, 178, 60);
+  for (const side of [-1, 1]) {
+    g.fillStyle(0x17181b, 1).fillRoundedRect(x - 76, y + side * 46 - 17, 134, 34, 15);
+    g.lineStyle(3, 0x55585f, 1);
+    for (let along = (time / 40) % 18; along < 120; along += 18) {
+      g.lineBetween(x - 68 + along, y + side * 46 - 13, x - 68 + along, y + side * 46 + 13);
+    }
+    g.fillStyle(0xb9bec6, 1).fillRect(x + 36, y + side * 22 - 6, 62, 12);
+    g.fillStyle(0xd9dde3, 1).fillTriangle(x + 98, y + side * 22 - 6, x + 98, y + side * 22 + 6, x + 116, y + side * 22);
+  }
+  g.fillStyle(0x3b3e44, 1).fillRoundedRect(x - 58, y - 36, 100, 72, 12);
+  g.lineStyle(4, 0x121316, 1).strokeRoundedRect(x - 58, y - 36, 100, 72, 12);
+  g.fillStyle(0xb6e03a, 1).fillRect(x - 40, y - 5, 66, 10);
+  g.fillStyle(0xb6e03a, Math.floor(time / 300) % 2 ? 1 : 0.35).fillCircle(x - 42, y - 22, 8);
 }
 
 /** A player's own delayed strike: an open mark in their colour, with no filled area. */

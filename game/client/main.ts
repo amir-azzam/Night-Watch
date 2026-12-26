@@ -98,6 +98,8 @@ function receive(msg: ServerMsg) {
       audio.music('menu');
       showLobby({
         room, you, host: msg.host, players: msg.players,
+        locked: {},
+        onUnlock: () => {},
         length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
         onMap: (id) => net.send({ t: 'map', id }),
         onHero: (id) => net.send({ t: 'hero', id }),
