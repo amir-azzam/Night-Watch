@@ -6,11 +6,170 @@ Every JSON block below is one table or more, keyed by name. No name is used twic
 
 | Block | Holds | For |
 | --- | --- | --- |
+| `newCards`, `pickRules` | 57 cards, when they can be offered, and one rule for the draw | server |
 | `propTypes`, `newMaps`, `newMapQuests` | the hospital and the rail yard | server, client, map art |
 | `circleTypes`, `circleDraw` | the look of the 14 circle types | client |
 | `circleMap`, `circleWire` | which effect uses which type, and what the server has to send | server, client |
 | `art3d` | camera, scale, light, palettes, budget | client, map art |
 | `heroModels`, `zombieModels`, `bossModel`, `clips` | how each figure is built and moves | client |
+| `music` | layers, danger levels, mix | music |
+| `rulesV4`, `autoCast` | aim modes, quest circles, chests, pause vote, unlocks | server, client |
+
+## What the code has to change
+
+**Server**
+
+- **Card ranks.** `cardOffer` reports 1 as the highest rank of every upgrade. It has to report `max`.
+- **Card needs.** `candidates` has to check `needs`, `hero` and `notFor`. For that, `Build` needs the hero, the run time as a share of `bossAt` and the number of active sets.
+- **The draw.** `rollChoices` has to apply `pickRules.guarantee` to normal picks.
+- **View height.** `VIEW_HALF_H` goes from 600 to 640, or zombies appear inside the 3D camera's view.
+- **Circle types.** `boom`, `ring`, `cone`, `beam`, `cast` and `telegraph` need the field `y`. `PlayerSnap.au` and `SelfSnap.pick` are new (`circleWire`).
+- **Map quests.** `escort` is a new step kind.
+
+**Client**
+
+- One drawing function per circle type, driven by `circleTypes`, in place of today's shared ring.
+- Gel is `#C9736B` with a `#FF5A4A` glow on every zombie and on the Hive Mother. Green is only for healing.
+- The camp's infirmary tent gets a green plus. A red cross is a protected emblem.
+
+## New cards
+
+57 new cards: 53 upgrades and 4 endgame cards. The pool grows from 100 to 157. 11 of the upgrades have ranks, so together they are worth 73 picks.
+
+| Group | Cards | What they are for |
+| --- | ---: | --- |
+| Ranked stats | 6 | Two small bonuses in one card, 3 ranks each. They need no passive slot. |
+| Build choices | 4 | Trade one thing for another, or commit to one plan. |
+| Conditions | 4 | Reward how you move and how much HP you have. |
+| Weapons | 11 | Make a weapon you already hold better. |
+| Abilities | 7 | Charges, cooldowns, size and what happens when you cast. |
+| Heroes | 10 | One for each hero, changing one of their abilities. |
+| Co-op | 6 | Only in teams of 2 or more. |
+| Quests, items and healing | 5 | Quest circles, item sets, healing and stuns. |
+| Endgame | 4 | Only in endgame picks. |
+
+A row has the fields of the v3 `cards` block plus three new ones.
+
+- **`icon`** is an `IconId`, so nothing has to be added to `BOON_ICON` by hand.
+- **`max` above 1** makes an upgrade a ranked card. `stats` apply once per rank, which `applyOps` already does. A list in `rule` is the total at rank 1, 2 and 3. The card shows "Rank 2 of 3" and the text of one more rank.
+- **`needs`** says when a card can be offered. All its keys must hold. `pickRules.needs` explains each one. `hero`, `notFor` and `minPlayers` work the same way. If a card is offered, it does something for the player who sees it.
+
+### Balance
+
+- **Ranked stats are worth about one passive rank.** Hard hitter gives +5% damage and +4% size, where More damage gives +10% and Larger attacks +11%. The gain is a free passive slot, not a bigger number.
+- **One-time upgrades follow the v3 range.** v3 pays 25 to 40% damage for a condition that is easy to miss and 20 to 32% for one that is often true. New cards that are nearly always on pay less: Keep moving 15%, Full arsenal 25% with 5 weapons, Rising power 24% after 8 minutes.
+- **Two cards cost something.** Glass cannon and Heavy build are the only cards with a downside in stats. Apply the HP multiplier of Glass cannon after everything that adds HP.
+- **Bonuses to damage multiply** in `damageBonus`, like the v3 ones. Blasts, bounces and echoes hit as `extra`, so they can't set off themselves or each other.
+- **Auras of one kind don't add up** (`stacksWithSame: false`), as with two radios in v3.
+- **Endgame cards** stay close to Triple fire rate, which adds 80 to 340 damage a second on one target, depending on the hero (level 5 class weapon, before bonuses). Drone wing adds 300. Walking storm adds 150 to each of 3 targets.
+
+### A bigger pool needs one new rule
+
+With 53 more upgrades in the draw, weapon and passive cards come up less often. In a simulation of 42 picks, a player who always takes a weapon first ended with 17.6 weapon levels in v3 and about 11 with the new cards. The class weapon would no longer reach level 5.
+
+So half of the picks that would show no weapon or passive card swap their last card for one (`pickRules.guarantee`).
+
+| 42 normal picks, team of 4, average of the 10 heroes | v3 | New cards, no rule | New cards, 50% rule |
+| --- | ---: | ---: | ---: |
+| Weapon levels, player who takes weapons first | 17.6 | 11.2 | 17.9 |
+| Passive ranks, same player | 8.9 | 6.7 | 10.8 |
+| Picks with no weapon or passive card, same player | 15.6 | 24.1 | 13.3 |
+| Weapon levels and passive ranks, player who picks at random | 16.8 | 10.2 | 13.0 |
+| Times the fallback cards were needed | 0 | 0 | 0 |
+
+A run now shows a player about 30 of the 53 new upgrades. The rarest are the two tied to a single shared weapon, Extra jumps and Second drone. Each turns up in about 1 run in 5.
+
+### Details that the short text leaves out
+
+- **Two Q charges.** One charge refills at a time. The ability bar shows a small 2.
+- **Q echo** repeats at the same spot and aim as the first cast. It repeats damage and pushes, not heals. Sivra and Brontel never see it, because their Q deals no damage.
+- **Wider abilities** scales radius, width and cone range, not the length of lines and dashes.
+- **Keep moving and Stand your ground.** Dashes and dodges count as moving.
+- **Circle keeper** adds one more player to the count in every quest circle, so one hero fills at 1.5 times the rate. Two of them in a circle with one more player count as 5, which is a rate of 3.
+- **Set piece** gives the item at once, without a second pick. It takes the first item `rollItems` would offer, so it continues a set you have started.
+- **Shared healing** passes on heals only, not regeneration, and a shared heal is not shared again. **Overflow** also ignores regeneration.
+- **Side by side** works for both of you as long as one other hero is within 250 units.
+- **Hot steps.** The ground stays under Ombru, so a Burning charge always crosses it and resets Q.
+- **Deep winter** slows the Hive Mother by 30% for 3 seconds instead of freezing her.
+- **Longer Red sky** keeps one strike a second, so R lasts 4 seconds.
+
+```json
+{
+  "newCards": [
+    {"id": "hard_hitter", "kind": "upgrade", "name": "Hard hitter", "rarity": "common", "tag": "offense", "icon": "damage", "max": 3, "effect": "+5% damage and +4% attack size.", "stats": [{"stat": "damage", "op": "mul", "value": 1.05}, {"stat": "area", "op": "mul", "value": 1.04}]},
+    {"id": "steady_aim", "kind": "upgrade", "name": "Steady aim", "rarity": "rare", "tag": "offense", "icon": "crit", "max": 3, "effect": "+5% critical hit chance and +10% critical damage.", "stats": [{"stat": "crit", "op": "add", "value": 0.05}, {"stat": "critMult", "op": "add", "value": 0.1}]},
+    {"id": "tough_frame", "kind": "upgrade", "name": "Tough frame", "rarity": "common", "tag": "defense", "icon": "heart", "max": 3, "effect": "+80 maximum HP and +4 armor.", "stats": [{"stat": "maxHp", "op": "add", "value": 80}, {"stat": "armor", "op": "add", "value": 4}]},
+    {"id": "quick_feet", "kind": "upgrade", "name": "Quick feet", "rarity": "common", "tag": "utility", "icon": "boot", "max": 3, "effect": "+4% move speed and +15% pickup range.", "stats": [{"stat": "moveSpeed", "op": "mul", "value": 1.04}, {"stat": "pickup", "op": "mul", "value": 1.15}]},
+    {"id": "fast_recovery", "kind": "upgrade", "name": "Fast recovery", "rarity": "common", "tag": "defense", "icon": "regen", "max": 3, "effect": "Recover 2 HP every second, and +6% healing received.", "stats": [{"stat": "regen", "op": "add", "value": 2}, {"stat": "healing", "op": "add", "value": 0.06}]},
+    {"id": "quick_reset", "kind": "upgrade", "name": "Quick reset", "rarity": "common", "tag": "utility", "icon": "haste", "max": 3, "effect": "+5 haste, and timed effects last 6% longer.", "stats": [{"stat": "haste", "op": "add", "value": 5}, {"stat": "duration", "op": "mul", "value": 1.06}]},
+    {"id": "glass_cannon", "kind": "upgrade", "name": "Glass cannon", "rarity": "epic", "tag": "offense", "icon": "damage", "max": 1, "effect": "+35% damage, but 25% less maximum HP.", "stats": [{"stat": "damage", "op": "mul", "value": 1.35}, {"stat": "maxHp", "op": "mul", "value": 0.75}]},
+    {"id": "heavy_build", "kind": "upgrade", "name": "Heavy build", "rarity": "rare", "tag": "defense", "icon": "armor", "max": 1, "effect": "+300 maximum HP and +12 armor, but you move 8% slower.", "stats": [{"stat": "maxHp", "op": "add", "value": 300}, {"stat": "armor", "op": "add", "value": 12}, {"stat": "moveSpeed", "op": "mul", "value": 0.92}]},
+    {"id": "specialist", "kind": "upgrade", "name": "Specialist", "rarity": "epic", "tag": "offense", "icon": "star", "max": 1, "effect": "Your class weapon deals 40% more damage, your other weapons 25% less.", "rule": {"on": "hit", "classWeapon": 1.4, "otherWeapons": 0.75}},
+    {"id": "arsenal", "kind": "upgrade", "name": "Full arsenal", "rarity": "rare", "tag": "offense", "icon": "blades", "max": 1, "effect": "+5% damage for each weapon you carry.", "rule": {"perWeapon": {"damage": 0.05}}},
+    {"id": "keep_moving", "kind": "upgrade", "name": "Keep moving", "rarity": "common", "tag": "offense", "icon": "boot", "max": 1, "effect": "After 1 second of running, +15% damage until you stop.", "rule": {"while": "moving", "afterSeconds": 1, "damageBonus": 0.15}},
+    {"id": "stand_ground", "kind": "upgrade", "name": "Stand your ground", "rarity": "rare", "tag": "offense", "icon": "shield", "max": 1, "effect": "After 1 second standing still, +30% damage and +20 armor.", "rule": {"while": "still", "afterSeconds": 1, "damageBonus": 0.3, "armor": 20}},
+    {"id": "rising_power", "kind": "upgrade", "name": "Rising power", "rarity": "rare", "tag": "offense", "icon": "star", "max": 1, "effect": "+3% damage each minute from now, up to 24%.", "rule": {"perMinute": 0.03, "cap": 0.24, "from": "taken", "clock": "runMinutes"}, "needs": {"before": 0.6}},
+    {"id": "wounded_fury", "kind": "upgrade", "name": "Wounded fury", "rarity": "rare", "tag": "offense", "icon": "heart", "max": 1, "effect": "+5% damage for every 10% HP you are missing, up to 35%.", "rule": {"perMissingHp": 0.1, "damageBonus": 0.05, "cap": 0.35}},
+    {"id": "weapon_training", "kind": "upgrade", "name": "Class weapon training", "rarity": "common", "tag": "offense", "icon": "damage", "max": 3, "effect": "Your class weapon deals 12% more damage.", "rule": {"on": "hit", "source": "classWeapon", "damageBonus": [0.12, 0.24, 0.36]}},
+    {"id": "faster_attacks", "kind": "upgrade", "name": "Faster attacks", "rarity": "rare", "tag": "offense", "icon": "haste", "max": 3, "effect": "All your weapons attack 8% faster.", "rule": {"weaponRate": [1.08, 1.16, 1.24]}},
+    {"id": "sidearm_training", "kind": "upgrade", "name": "Second weapon training", "rarity": "common", "tag": "offense", "icon": "round", "max": 3, "effect": "Weapons other than your class weapon deal 15% more damage.", "rule": {"on": "hit", "source": "otherWeapons", "damageBonus": [0.15, 0.3, 0.45]}, "needs": {"otherWeapons": 1}},
+    {"id": "wider_swings", "kind": "upgrade", "name": "Wider swings", "rarity": "common", "tag": "offense", "icon": "blades", "max": 1, "effect": "Swings and sprays are 25% larger and push enemies 30 units.", "rule": {"weaponKind": ["cone"], "area": 1.25, "push": 30}, "needs": {"weaponAny": ["sig_brontel", "sig_kestil", "sig_dorrum", "salt_spray"]}},
+    {"id": "piercing_shots", "kind": "upgrade", "name": "Piercing shots", "rarity": "rare", "tag": "offense", "icon": "projectiles", "max": 1, "effect": "Your arrows, rounds and rivets pierce 2 more enemies.", "rule": {"proj": ["arrow", "round", "rivet"], "pierce": 2}, "needs": {"weaponAny": ["sig_veskir", "sig_torven", "rivet_gun"], "notEvolved": ["sig_veskir"]}},
+    {"id": "bigger_blasts", "kind": "upgrade", "name": "Bigger blasts", "rarity": "rare", "tag": "offense", "icon": "mine", "max": 1, "effect": "Your weapon blasts are 25% larger.", "rule": {"weapons": ["sig_pella", "sig_sivra", "sig_nacreth", "mines"], "area": 1.25}, "needs": {"weaponAny": ["sig_pella", "sig_sivra", "sig_nacreth", "mines"]}},
+    {"id": "burning_blasts", "kind": "upgrade", "name": "Burning blasts", "rarity": "rare", "tag": "offense", "icon": "flame", "max": 1, "effect": "Weapon blasts burn enemies for 25 damage a second for 3 seconds.", "rule": {"weapons": ["sig_pella", "sig_sivra", "sig_nacreth", "mines"], "burnPerSecond": 25, "seconds": 3, "stacks": false, "keepStrongerBurn": true}, "needs": {"weaponAny": ["sig_pella", "sig_sivra", "sig_nacreth", "mines"]}},
+    {"id": "stronger_pulses", "kind": "upgrade", "name": "Stronger pulses", "rarity": "rare", "tag": "offense", "icon": "ring", "max": 1, "effect": "Your pulses and auras deal 25% more damage.", "rule": {"weaponKind": ["nova", "aura"], "damageBonus": 0.25}, "needs": {"weaponAny": ["sig_ombru", "damage_aura", "harbor_bell"]}},
+    {"id": "ricochet", "kind": "upgrade", "name": "Ricochet", "rarity": "epic", "tag": "offense", "icon": "bolt", "max": 1, "effect": "Your shots bounce to 1 more enemy for 60% damage.", "rule": {"weapons": ["sig_veskir", "sig_torven", "rivet_gun", "scrap_drone"], "targets": 1, "radius": 260, "damage": 0.6, "procs": false}, "needs": {"weaponAny": ["sig_veskir", "sig_torven", "rivet_gun", "scrap_drone"]}},
+    {"id": "extra_jumps", "kind": "upgrade", "name": "Extra jumps", "rarity": "common", "tag": "offense", "icon": "bolt", "max": 1, "effect": "Chain lightning jumps to 3 more enemies.", "rule": {"weapons": ["chain_lightning"], "count": 3}, "needs": {"weaponAny": ["chain_lightning"]}},
+    {"id": "twin_drone", "kind": "upgrade", "name": "Second drone", "rarity": "epic", "tag": "offense", "icon": "crit", "max": 1, "effect": "A second gun drone joins you, with 70% of the damage.", "rule": {"weapons": ["scrap_drone"], "drones": 1, "damage": 0.7}, "needs": {"weaponAny": ["scrap_drone"]}},
+    {"id": "two_charges", "kind": "upgrade", "name": "Two Q charges", "rarity": "epic", "tag": "utility", "icon": "ping", "max": 1, "effect": "Q stores 2 uses instead of 1.", "rule": {"slot": 0, "charges": 2, "rechargeOneAtATime": true}},
+    {"id": "quick_e_f", "kind": "upgrade", "name": "Quick E and F", "rarity": "common", "tag": "utility", "icon": "haste", "max": 2, "effect": "E and F cooldowns are 15% shorter.", "rule": {"slots": [1, 2], "cooldown": [0.85, 0.72]}},
+    {"id": "wider_abilities", "kind": "upgrade", "name": "Wider abilities", "rarity": "rare", "tag": "offense", "icon": "area", "max": 2, "effect": "Your abilities are 12% larger.", "rule": {"slots": [0, 1, 2, 3], "size": [1.12, 1.25], "applies": ["radius", "width", "cone range"]}},
+    {"id": "casting_shield", "kind": "upgrade", "name": "Casting shield", "rarity": "common", "tag": "defense", "icon": "shield", "max": 1, "effect": "Casting an ability gives you a 60 HP shield for 3 seconds.", "rule": {"on": "cast", "slots": [0, 1, 2, 3], "shield": 60, "seconds": 3}},
+    {"id": "q_echo", "kind": "upgrade", "name": "Q echo", "rarity": "epic", "tag": "offense", "icon": "ring", "max": 1, "effect": "Q hits again 0.6 seconds later for half the damage.", "rule": {"on": "cast", "slot": 0, "repeatAfter": 0.6, "damage": 0.5, "healsAgain": false}, "notFor": ["sivra", "brontel"]},
+    {"id": "dodge_reset", "kind": "upgrade", "name": "Dodge reset", "rarity": "rare", "tag": "utility", "icon": "boot", "max": 1, "effect": "Dodging cuts Q, E and F cooldowns by 1 second.", "rule": {"on": "dodge", "slots": [0, 1, 2], "cutSeconds": 1}},
+    {"id": "kill_charge", "kind": "upgrade", "name": "Kills charge R", "rarity": "rare", "tag": "utility", "icon": "star", "max": 1, "effect": "Every 12 kills cut the R cooldown by 1 second.", "rule": {"on": "kill", "every": 12, "slot": 3, "cutSeconds": 1}, "needs": {"teamLevel": 6}},
+    {"id": "longer_red_sky", "kind": "upgrade", "name": "Longer Red sky", "rarity": "rare", "tag": "offense", "icon": "shell", "max": 1, "effect": "Red sky calls 5 strikes instead of 3.", "rule": {"slot": 3, "strikes": 5}, "hero": "pella", "needs": {"teamLevel": 6}},
+    {"id": "second_patch", "kind": "upgrade", "name": "Second patch", "rarity": "rare", "tag": "defense", "icon": "seed", "max": 1, "effect": "Patch up heals 40% more and also heals a second ally.", "rule": {"slot": 0, "heal": 1.4, "targets": 2}, "hero": "sivra"},
+    {"id": "strong_brace", "kind": "upgrade", "name": "Strong brace", "rarity": "rare", "tag": "defense", "icon": "shield", "max": 1, "effect": "Brace lasts 2 seconds longer and sends back double the damage.", "rule": {"slot": 0, "addSeconds": 2, "reflect": 2}, "hero": "brontel"},
+    {"id": "hot_steps", "kind": "upgrade", "name": "Hot steps", "rarity": "rare", "tag": "offense", "icon": "flame", "max": 1, "effect": "Burning ground follows you and lasts 2 seconds longer.", "rule": {"slot": 2, "zoneFollows": "caster", "addSeconds": 2}, "hero": "ombru", "needs": {"teamLevel": 4}},
+    {"id": "dash_cut_kills", "kind": "upgrade", "name": "Dash cut kills", "rarity": "rare", "tag": "utility", "icon": "blades", "max": 1, "effect": "Dash cut kills cut its cooldown by 1 second, 4 at most.", "rule": {"on": "kill", "source": {"slot": 1}, "slot": 1, "cutSeconds": 1, "capPerCast": 4}, "hero": "kestil"},
+    {"id": "broken_ground", "kind": "upgrade", "name": "Broken ground", "rarity": "rare", "tag": "utility", "icon": "damage", "max": 1, "effect": "Bring it down leaves ground that slows enemies 40% for 6 seconds.", "rule": {"slot": 3, "zone": {"kind": "broken", "radius": 370, "seconds": 6, "slow": 0.4}}, "hero": "dorrum", "needs": {"teamLevel": 6}},
+    {"id": "full_marks", "kind": "upgrade", "name": "Full marks", "rarity": "rare", "tag": "offense", "icon": "projectiles", "max": 1, "effect": "Marking arrow marks every enemy it hits for 15% more damage.", "rule": {"slot": 1, "marks": "all", "damageTaken": 1.15, "seconds": 5}, "hero": "veskir"},
+    {"id": "stronger_sink", "kind": "upgrade", "name": "Stronger sink", "rarity": "rare", "tag": "utility", "icon": "duration", "max": 1, "effect": "Cold sink pulls twice as hard and slows enemies by 30%.", "rule": {"slot": 1, "pull": 2, "slow": 0.3}, "hero": "nacreth"},
+    {"id": "crew_blast", "kind": "upgrade", "name": "Crew blast", "rarity": "rare", "tag": "offense", "icon": "mine", "max": 1, "effect": "Send the crew ends in a blast of 100 damage per robot.", "rule": {"slot": 2, "perRobot": {"damage": 100}, "radius": 140, "at": "end of the lane"}, "hero": "tullo", "needs": {"teamLevel": 4}},
+    {"id": "lead_the_pack", "kind": "upgrade", "name": "Lead the pack", "rarity": "rare", "tag": "utility", "icon": "round", "max": 1, "effect": "Wolf call follows you, and allies inside attack 20% faster.", "rule": {"slot": 3, "zoneFollows": "caster", "weaponRate": 1.2, "includesYou": true}, "hero": "torven", "needs": {"teamLevel": 6}},
+    {"id": "shared_healing", "kind": "upgrade", "name": "Shared healing", "rarity": "rare", "tag": "defense", "icon": "regen", "max": 1, "effect": "Allies within 300 units get 40% of every heal you receive.", "rule": {"on": "healed", "share": 0.4, "radius": 300, "regen": false, "chains": false}, "minPlayers": 2},
+    {"id": "side_by_side", "kind": "upgrade", "name": "Side by side", "rarity": "common", "tag": "defense", "icon": "armor", "max": 1, "effect": "Near an ally, you both take 10% less damage.", "rule": {"aura": 250, "damageTaken": 0.9, "includesYou": true, "needsAlly": true, "stacksWithSame": false}, "minPlayers": 2},
+    {"id": "avenger", "kind": "upgrade", "name": "Avenger", "rarity": "rare", "tag": "offense", "icon": "damage", "max": 1, "effect": "While an ally is down, +35% damage and +15% move speed.", "rule": {"while": "allyDowned", "damageBonus": 0.35, "moveSpeed": 1.15}, "minPlayers": 2},
+    {"id": "called_target", "kind": "upgrade", "name": "Called target", "rarity": "rare", "tag": "offense", "icon": "ping", "max": 1, "effect": "Enemies you hit take 8% more from allies for 3 seconds.", "rule": {"on": "hit", "damageFromAllies": 0.08, "seconds": 3, "stacksWithSame": false}, "minPlayers": 2},
+    {"id": "lone_wolf", "kind": "upgrade", "name": "Lone wolf", "rarity": "rare", "tag": "offense", "icon": "star", "max": 1, "effect": "+25% damage while no ally is within 500 units.", "rule": {"while": "noAllyWithin", "radius": 500, "damageBonus": 0.25}, "minPlayers": 2},
+    {"id": "rescue_blast", "kind": "upgrade", "name": "Rescue blast", "rarity": "common", "tag": "utility", "icon": "ring", "max": 1, "effect": "Reviving an ally stuns enemies within 350 units for 2 seconds.", "rule": {"on": "revive", "stun": 2, "radius": 350}, "minPlayers": 2},
+    {"id": "circle_keeper", "kind": "upgrade", "name": "Circle keeper", "rarity": "common", "tag": "utility", "icon": "ring", "max": 1, "effect": "You count as 2 players in a quest circle.", "rule": {"questCircleCount": 2}, "needs": {"before": 0.75}},
+    {"id": "set_piece", "kind": "upgrade", "name": "Set piece", "rarity": "rare", "tag": "build", "icon": "coin", "max": 1, "effect": "Get an item from one of your class sets now.", "rule": {"on": "taken", "giveItem": "the first item rollItems would offer"}, "needs": {"freeItemSlots": 1}},
+    {"id": "set_mastery", "kind": "upgrade", "name": "Set mastery", "rarity": "epic", "tag": "build", "icon": "coin", "max": 1, "effect": "+12% damage and +12 armor for each item set you complete.", "rule": {"perActiveSet": {"damage": 0.12, "armor": 12}}, "needs": {"activeSets": 1}},
+    {"id": "overflow", "kind": "upgrade", "name": "Overflow", "rarity": "rare", "tag": "defense", "icon": "shield", "max": 1, "effect": "Healing above full HP becomes a shield, up to 200 HP.", "rule": {"on": "healed", "excessToShield": 1, "cap": 200, "seconds": 5, "regen": false}},
+    {"id": "cold_finish", "kind": "upgrade", "name": "Cold finish", "rarity": "rare", "tag": "offense", "icon": "crit", "max": 1, "effect": "+30% damage to stunned and frozen enemies.", "rule": {"on": "hit", "target": "stunned", "damageBonus": 0.3}, "needs": {"heroAny": ["sivra", "dorrum", "nacreth", "torven"]}},
+    {"id": "deep_winter", "kind": "endgame", "name": "Deep winter", "rarity": "broken", "tag": "utility", "icon": "duration", "max": 1, "effect": "Every 15 seconds, freeze enemies within 700 units for 3 seconds.", "rule": {"every": 15, "radius": 700, "stun": 3, "boss": {"slow": 0.3, "seconds": 3}}},
+    {"id": "drone_wing", "kind": "endgame", "name": "Drone wing", "rarity": "broken", "tag": "offense", "icon": "crit", "max": 1, "effect": "4 gun drones follow you and hit for 30 damage each.", "rule": {"drones": 4, "damage": 30, "every": 0.4, "range": 600, "isWeapon": false}},
+    {"id": "walking_storm", "kind": "endgame", "name": "Walking storm", "rarity": "broken", "tag": "offense", "icon": "bolt", "max": 1, "effect": "Every second, lightning strikes 3 enemies near you for 150.", "rule": {"every": 1, "targets": 3, "damage": 150, "radius": 600}},
+    {"id": "shared_power", "kind": "endgame", "name": "Shared power", "rarity": "broken", "tag": "offense", "icon": "star", "max": 1, "effect": "You and allies within 400 units deal 25% more damage.", "rule": {"aura": 400, "damageBonus": 0.25, "includesYou": true, "stacksWithSame": false}, "minPlayers": 2}
+  ],
+  "pickRules": {
+    "guarantee": {"kinds": ["weapon", "passive"], "chance": 0.5, "in": "normalPick", "when": "none of the 3 cards is a weapon or passive card and one could be offered", "do": "replace the last card with one, drawn with the same rarity odds"},
+    "needs": {
+      "weaponAny": "holds at least one of these weapons",
+      "notEvolved": "these weapons stop counting for weaponAny once they are evolved",
+      "otherWeapons": "holds at least this many weapons besides the class weapon",
+      "heroAny": "plays one of these heroes",
+      "teamLevel": "the team is at least this level",
+      "before": "run time is below this share of bossAt",
+      "activeSets": "has at least this many item sets active",
+      "freeItemSlots": "has at least this many free item slots"
+    },
+    "fields": {"hero": "only this hero", "notFor": "never these heroes", "minPlayers": "as in v3", "ruleArrays": "a list in a rule is the total at rank 1, 2, 3"}
+  }
+}
+```
 
 ## New maps
 
@@ -27,7 +186,7 @@ Two maps, both 4800 by 4800 like the first three, with x to the right and y down
 
 In the pictures, cream circles are the map quest (Q1 first, then Q2), blue is a capture zone, purple a flag or its base, gold a crate and pink the boss arena.
 
-**Why 150.** The kickoff asks for gaps of at least 2.5 hero bodies. A hero body is 60 wide, so every gap between two props, or between a prop and the map edge, is either 0 or at least 150. Nothing needs `closeGaps`, and a hero can walk through every gap you can see.
+**Why 150.** No gap may be narrower than 2.5 hero bodies. A body is 60 wide, so every gap between two props, or between a prop and the map edge, is either 0 or at least 150. Nothing needs `closeGaps`, and a hero can walk through every gap you can see.
 
 **How to load a map.** `propTypes` holds each prop's footprint once, and a map lists where they stand. `r: 90` swaps width and depth. The numbers become the existing `MapDef` like this:
 
@@ -372,9 +531,9 @@ They follow the rules of the v3 map quests: open from 0:10, no time limit, over 
 
 ### Art brief: Varrow General
 
-The city hospital, 94 days after ward 3 stood up. It is night and it has just stopped raining. The backup generators still run a few lights. Somebody set up a triage camp on the lawn and somebody else parked the dead in white trailers, and both ran out of time.
+The city hospital on day 94. It is night and it has just stopped raining. The backup generators still run a few lights. Somebody set up a triage camp on the lawn and somebody else parked the dead in white trailers, and both ran out of time.
 
-- **Mood.** Quiet, cold and very clean in the places where it isn't. Wet ground that picks up window light.
+- **Mood.** Quiet and cold. White walls and white tents, with the damage low down: mud, drag marks, wet paper. The wet ground picks up window light.
 - **Palette.** Ground `#343B3E`, walls `#D9DDDA`, window light `#BFE6DA`, hospital green `#2F8F6B`. The only warm colors are the orange barriers, the teal and cream bus and the gel.
 - **Ground textures**, tileable, 1024 by 1024, no baked shadows and no single feature that shows the repeat: `wet_asphalt` (dark, fine grain, thin cracks), `dead_lawn` (flattened yellow-green grass and mud), `pale_paving` (60-unit slabs, dirty joints), `stained_concrete` (drain stains, faint tire marks). Average luminance under 5%, so circles stay readable.
 - **Decals**, transparent PNG: `bay_lines`, `parking_lines`, `green_plus`, `puddle`, `gel_drag`, `tire_marks`, `wet_papers`.
@@ -426,7 +585,7 @@ Every circle in the game has one of 14 types, and each type has its own edge, it
 - **Red and orange always mean danger to you.** Your team's own damage is yellow with teeth. Green is only healing. The one place green and lime meet, the Aura, has open arrow heads where Heal has closed lines.
 - **The two warnings move in opposite directions.** Enemy warnings fill outward. Boss warnings close inward. The hit lands when the movement ends, so the timing can be read without a number.
 - **Size is honest.** The outer edge is the real radius from the server. Glow, teeth and spikes don't count, so teeth start at the edge and point out.
-- **An effect that does two things** uses the look of its main type and shows the second type as a small icon at the lower right (`also` in `circleMap`). Sivra's Healing garden is Heal with a small burst.
+- **An effect that does two things** uses the look of its main type and shows the second type as a small icon at the lower right (`also` in `circleMap`). Sivra's Triage ring is Heal with a small burst.
 - **Yours and theirs.** Circles from teammates are drawn at 45% strength with 4 short ticks in the owner's seat color. Warnings, enemy ground, quests, chests and revives are always at full strength.
 - **Strips** (lines, dashes and beams) use the same edge, fill and icon, laid along the strip.
 - **Marks.** When your own ability is still on its way (`telegraph` from a hero), show only the edge and a clock hand. Never use the warning looks for it.
@@ -473,7 +632,7 @@ Every circle in the game has one of 14 types, and each type has its own edge, it
 
 Most effects arrive as `boom`, `ring`, `cone`, `beam`, `cast` or `telegraph` with a position, a radius and an owner. That isn't enough to know what they do, so the server has to send the type. `circleWire` has the change: one small number `y`, the index in `circleTypes`. Zones need nothing new, because their kind already says it.
 
-Six auras are not sent at all today, so players can't see where a set bonus works. `PlayerSnap.au` is a bit mask for them. `SelfSnap.pick` gives the client your pickup range.
+Four auras are not sent at all today, so players can't see where a set bonus works. `PlayerSnap.au` is a bit mask for them and for the 3 new co-op auras. `SelfSnap.pick` gives the client your pickup range.
 
 ```json
 {
@@ -568,6 +727,13 @@ Six auras are not sent at all today, so players can't see where a set bonus work
     {"from": "crate quest won", "wire": "ring", "radius": 260, "type": "buff"},
     {"from": "item chest", "wire": "ChestSnap", "radius": 100, "type": "chest"},
     {"from": "downed teammate", "wire": "PlayerSnap.ls = 1", "radius": 160, "type": "revive"},
+    {"from": "new card deep_winter", "wire": "ring", "radius": 700, "type": "slow", "note": "frozen look"},
+    {"from": "new card rescue_blast", "wire": "ring", "radius": 350, "type": "slow", "note": "stun look"},
+    {"from": "new card broken_ground", "wire": "zone broken", "radius": 370, "type": "slow"},
+    {"from": "new card crew_blast", "wire": "boom", "radius": 140, "type": "damage"},
+    {"from": "new card side_by_side", "wire": "PlayerSnap.au", "radius": 250, "type": "shield", "note": "aura, only while an ally is inside"},
+    {"from": "new card shared_healing", "wire": "PlayerSnap.au", "radius": 300, "type": "heal", "note": "aura"},
+    {"from": "new card shared_power", "wire": "PlayerSnap.au", "radius": 400, "type": "buff", "note": "aura"},
     {"from": "pickup range", "wire": "SelfSnap, new field pick", "radius": 100, "type": "pickup", "note": "base value, grows with the pickup stat"}
   ],
   "circleWire": {
@@ -576,7 +742,7 @@ Six auras are not sent at all today, so players can't see where a set bonus work
     "on": ["boom", "cone", "ring", "beam", "cast", "telegraph"],
     "zones": "no new field, look the zone kind up in circleMap",
     "second": "`also` stays on the client, looked up by source where the kind is enough",
-    "auras": {"field": "PlayerSnap.au", "bits": ["wall", "bodyguard", "field_command", "field_radio", "side_by_side", "shared_healing"], "radii": [300, 320, 350, 350, 250, 300]},
+    "auras": {"field": "PlayerSnap.au", "bits": ["wall", "bodyguard", "field_command", "field_radio", "side_by_side", "shared_healing", "shared_power"], "radii": [300, 320, 350, 350, 250, 300, 400]},
     "pickup": {"field": "SelfSnap.pick", "value": "stats.pickup"}
   }
 }
@@ -675,7 +841,7 @@ One sun with shadows, one sky light, and at most 6 small lights near lamps, fire
 
 ### Heroes
 
-Each hero is one of the packed CC0 bodies (Quaternius, listed by file name in `base`), recolored, with gear built in code and pinned to bones. `size` is width, height and depth in sim units. Bone names are the ones in the files, such as `Wrist.R`.
+Each hero is one of the packed CC0 bodies (Quaternius, listed by file name in `base`), recolored, with gear built in code and pinned to bones. `size` is width, height and depth in sim units. Bone names are the ones in the files, such as `Wrist.R`. three.js drops the dot when it loads them, so look for `WristR`.
 
 | Hero | Base | Height | Width | Reads as |
 | --- | --- | ---: | ---: | --- |
@@ -980,3 +1146,154 @@ Clip names in `from` are the ones in the packed files. A `mask` means only that 
   }
 }
 ```
+
+## Music
+
+The complaint was that the music was repetitive and noisy. So the music has to change with the danger, leave gaps, and stay under the effects. It is made in code from layers that share one tempo and one key, which lets any layer fade in at any bar.
+
+| Setting | Value |
+| --- | --- |
+| Tempo | 96 beats a minute in every scene. Danger adds layers and never speed. |
+| Key | D minor. The boss adds the half step above the root, which is what makes her sound wrong. |
+| Phrase | 8 bars, 20 seconds. Chords change every 2 bars. |
+
+| Layer | You hear | In calm | In a fight | In a horde | At the boss |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Bed | low drone, soft pad, some wind | 1 | 0.75 | 0.65 | 0.6 |
+| Calm | one lead instrument with rests, quiet picked notes | 1 | 0.45 | 0 | 0 |
+| Fight | bass, soft kick, rim, shaker | 0 | 1 | 0.9 | 0 |
+| Horde | toms, off-beat bass, short low brass | 0 | 0 | 1.5 | 0 |
+| Boss | big low drums, held brass, tremolo strings, a bell | 0 | 0 | 0 | 1 |
+
+- **Danger** is a number from 0 to 1. It counts the zombies within 650 units of standing heroes, weighted by type, and adds a little for hurt and downed heroes. A fight starts at 0.24 and ends at 0.14, a horde starts at 0.65 and ends at 0.45. It rises in about 1 second and falls in about 5. A scene lasts at least 10 seconds before the music may calm down.
+- **Variation.** 10 chord progressions, plus 5 for the boss, never the same one twice in a row. The lead changes every 2 phrases. A melody comes back once, 4 bars later and slightly changed. No 8-bar phrase may repeat exactly within 2 minutes.
+- **Level.** Music sits about 8 dB below the effects. Its treble is cut by 6 dB above 3.5 kHz and it has nothing above 6 kHz. No hats, no crash cymbals, no saw leads.
+- **Room for warnings.** Music drops 4 dB for half a second at a boss warning, when an ally goes down and when your own HP falls below 35%.
+- **Paused** runs keep only the bed at half level. During card picks the scene stays and drops 6 dB.
+- **Each map leans on one lead**, twice as likely as the others: plucked string in the city, reed in the camp, bowed string on the farm, bell at the hospital, metal clank in the rail yard.
+
+Tempo, layers, levels and danger numbers are the ones of the wave 1 music, so they need no change. The 4 dB drop, the paused and card scenes and the lead per map are new.
+
+```json
+{
+  "music": {
+    "tempo": 96,
+    "beatsPerBar": 4,
+    "key": "D minor",
+    "phraseBars": 8,
+    "chordBars": 2,
+    "layers": [
+      {"id": "bed", "plays": ["low drone", "soft pad", "wind now and then"], "role": "always on, so there is never a hole"},
+      {"id": "calm", "plays": ["plucked string, bell, reed or bowed string as the lead", "quiet picked notes", "distant metal clank"], "role": "a melody with rests"},
+      {"id": "fight", "plays": ["low bass", "soft kick", "rim", "shaker"], "role": "a steady pulse, no melody"},
+      {"id": "horde", "plays": ["toms", "off-beat bass", "short low brass", "snare on beat 4"], "role": "pressure"},
+      {"id": "boss", "plays": ["big low drums", "driving bass", "held brass", "tremolo strings", "one bell"], "role": "replaces fight and horde"}
+    ],
+    "scenes": {"menu": {"bed": 1, "calm": 0.8}, "calm": {"bed": 1, "calm": 1}, "fight": {"bed": 0.75, "calm": 0.45, "fight": 1}, "horde": {"bed": 0.65, "fight": 0.9, "horde": 1.5}, "boss": {"bed": 0.6, "boss": 1}, "paused": {"bed": 0.5}, "cards": "keeps the scene, 6 dB lower"},
+    "danger": {"nearUnits": 650, "fight": {"enter": 0.24, "leave": 0.14}, "horde": {"enter": 0.65, "leave": 0.45}, "boss": "while she is alive", "riseSeconds": 1.2, "fallSeconds": 5, "holdSeconds": 10},
+    "fades": {"inSeconds": 2, "outSeconds": 4},
+    "variation": {"progressions": 10, "bossProgressions": 5, "sameProgressionTwice": false, "leadChangesEveryPhrases": 2, "motifReturns": "once, 4 bars later, slightly changed", "restShare": 0.15, "minSecondsBeforeAnExactRepeat": 120},
+    "mix": {"musicBelowEffectsDb": 8, "musicHighShelf": {"hz": 3500, "db": -6}, "musicLowpassHz": 6000, "effectsHighShelf": {"hz": 5000, "db": -4}, "limiterDb": -12, "duckForWarnings": {"db": -4, "seconds": 0.5, "on": ["boss warning", "ally down", "own HP below 35%"]}},
+    "mapLead": {"city": "plucked string", "camp": "reed", "farm": "bowed string", "hospital": "bell", "railyard": "metal clank"}
+  }
+}
+```
+
+## Fixed numbers
+
+These are the decisions of [plan-v4.md](plan-v4.md) as data. The wave 1 server already follows `questCircle`, `standToOpen`, `pauseVote` and `heroUnlocks`.
+
+**Aim modes.** C goes through the three modes in this order. New players start in Auto attack.
+
+| Mode | Weapon | Abilities | HUD text |
+| --- | --- | --- | --- |
+| Full auto (`auto`) | fires at the nearest enemy | cast themselves when they are of use | Weapons and abilities fire by themselves. |
+| Auto attack (`cursor`) | fires at the nearest enemy | you cast them toward the mouse | Your weapon fires by itself. You cast abilities at the mouse. |
+| Full manual (`manual`) | fires toward the mouse | you cast them toward the mouse | Your weapon and your abilities follow the mouse. |
+
+**When full auto casts.** An ability needs a number of enemies in its reach. R needs 6, or the Hive Mother. Today Q, E and F go off for a single zombie, which wastes a 10-second cooldown on one shambler. `autoCast` sets a number per ability instead. Sivra heals when an ally is below 75% HP, Nacreth returns after losing 25% of her HP in 3 seconds, and Kestil cuts back only when an enemy is on the way. A list means any of the entries is enough.
+
+**Quest circles.** 1.5 times the old radius. They fill at 1, 1.5, 2 or 2.5 times the rate for 1 to 4 players inside. Zombies inside change nothing. An empty circle waits and keeps its progress.
+
+| Circle | Was | Now |
+| --- | ---: | ---: |
+| Crate quest capture zone | 180 | 270 |
+| City, search a wreck | 190 | 285 |
+| City, repair the bus | 320 | 480 |
+| Camp, hold the radio | 260 | 390 |
+| Hospital, hold the bay | new | 390 |
+| Rail yard, track switch | new | 285 |
+| Rail yard, powder car | new | 300 |
+
+**Chests and crates.** Stand on the item chest for 0.5 seconds, or in the ring of a quest crate for 1 second. No key. Leaving starts it over. A crate takes longer because it starts a quest for the whole team, and a hero running through its ring is inside for about 0.4 seconds.
+
+**Pause vote.** P or the Esc menu calls it. It needs more than half of the connected players: 1 of 1, 2 of 2, 2 of 3 or 3 of 4. The caller counts as a yes, and the vote closes after 10 seconds. Each player can call 3 per run, and a vote that fails counts too. Resuming takes the same vote, uses no call, and starts with the usual 3-second countdown.
+
+**Hero unlocks.** Gold only, 300 each, the price v3 already had. All 4 cost 1,200.
+
+```json
+{
+  "rulesV4": {
+    "aimModes": {
+      "key": "C",
+      "cycle": ["auto", "cursor", "manual"],
+      "default": "cursor",
+      "list": [
+        {"id": "auto", "name": "Full auto", "text": "Weapons and abilities fire by themselves.", "weaponAim": "nearest enemy", "casts": "auto", "castAim": "nearest enemy, the boss first for R"},
+        {"id": "cursor", "name": "Auto attack", "text": "Your weapon fires by itself. You cast abilities at the mouse.", "weaponAim": "nearest enemy", "casts": "player", "castAim": "mouse"},
+        {"id": "manual", "name": "Full manual", "text": "Your weapon and your abilities follow the mouse.", "weaponAim": "mouse", "casts": "player", "castAim": "mouse"}
+      ]
+    },
+    "questCircle": {"radiusScale": 1.5, "scaled": ["search", "hold", "escort", "crate quest capture zone"], "notScaled": ["carry pickup", "carry deliver", "flag", "flag base", "crate", "chest"], "rateByPlayers": [1, 1.5, 2, 2.5], "perExtraPlayer": 0.5, "whenEmpty": "keeps its progress", "enemiesInside": "no effect", "downedPlayersCount": false},
+    "standToOpen": {"key": null, "chest": {"seconds": 0.5, "radius": 100}, "crate": {"seconds": 1, "radius": 100}, "whenEmpty": "starts over", "morePlayers": "no faster"},
+    "pauseVote": {
+      "keys": ["P", "Esc menu"],
+      "windowSeconds": 10,
+      "passes": "yes votes >= floor(connected / 2) + 1",
+      "needed": {"1": 1, "2": 2, "3": 2, "4": 3},
+      "callerCountsAsYes": true,
+      "closesEarly": "when a majority can no longer be reached",
+      "callsPerPlayerPerRun": 3,
+      "failedCallsCount": true,
+      "resume": {"sameVote": true, "usesACall": false, "countdownSeconds": 3},
+      "notDuring": ["lobby", "result screen"],
+      "frozen": "everything in the run, open card picks and the seats of dropped players included"
+    },
+    "heroUnlocks": {"by": "gold only", "tasks": null, "free": ["torven", "pella", "sivra", "brontel", "kestil", "dorrum"], "prices": {"ombru": 300, "veskir": 300, "nacreth": 300, "tullo": 300}, "keep": "heroes a profile already owns stay owned"}
+  },
+  "autoCast": {
+    "order": ["R", "F", "E", "Q"],
+    "retrySeconds": 0.1,
+    "reach": "the ability's own reach, or 250 units when it has none",
+    "counts": "zombies and the boss, not pods",
+    "bossCounts": "she is always enough on her own",
+    "dashSafety": "no dash that would end inside an enemy or boss warning",
+    "byHero": [
+      {"hero": "pella", "Q": {"enemies": 2}, "E": {"enemies": 3}, "F": {"enemies": 4, "within": 200}, "R": {"enemies": 6}},
+      {"hero": "sivra", "Q": {"allyBelowHp": 0.75}, "E": [{"allyBelowHp": 0.75}, {"enemies": 4}], "F": {"enemies": 3}, "R": [{"enemies": 6}, {"allyBelowHp": 0.4}]},
+      {"hero": "brontel", "Q": {"enemies": 3, "within": 200}, "E": {"enemies": 3}, "F": {"enemies": 3}, "R": {"enemies": 6}},
+      {"hero": "ombru", "Q": {"enemies": 3}, "E": {"enemies": 3}, "F": {"enemies": 3}, "R": {"enemies": 6}},
+      {"hero": "kestil", "Q": {"enemies": 2}, "E": {"enemies": 2}, "F": {"enemiesOnTheWayBack": 1}, "R": {"enemies": 6}},
+      {"hero": "dorrum", "Q": {"enemies": 2}, "E": {"enemies": 4}, "F": {"enemies": 1}, "R": {"enemies": 6}},
+      {"hero": "veskir", "Q": {"enemies": 1}, "E": {"enemies": 1}, "F": {"enemies": 1}, "R": {"enemies": 6}},
+      {"hero": "nacreth", "Q": {"enemies": 2}, "E": {"enemies": 4}, "F": {"lostHpIn3s": 0.25}, "R": {"enemies": 6}},
+      {"hero": "tullo", "Q": {"enemies": 2}, "E": {"enemies": 3}, "F": {"enemies": 3}, "R": {"enemies": 6}},
+      {"hero": "torven", "Q": {"enemies": 2}, "E": {"enemies": 4}, "F": {"enemies": 3}, "R": {"enemies": 6}}
+    ]
+  }
+}
+```
+
+## What was checked
+
+- **Maps.** Both layouts were loaded into the game's own map code and passed its map and terrain tests: every zone and the boss arena can be reached from the start, zombies walk around the props, and a hero who walks into any prop keeps moving or can step away. A separate script measured every gap.
+- **Circles.** Contrast and color blindness were calculated. The sheet was looked at in color and in gray.
+- **Cards.** Ids and names don't clash with cards, items, sets, evolutions or abilities. Every effect is at most 12 words and 70 characters. The pick numbers come from a simulation of the card draw, not from the game.
+- **This file.** Every JSON block parses, and no block name is used twice here or in `design-v3.md`.
+
+### Not checked
+
+- No new card, map quest or `autoCast` rule has been played or built yet. The balance is reasoned from the v3 numbers, and win rates have to be measured again with the bots once the cards are in.
+- Nobody has seen the hospital, the rail yard or the circles in 3D. Building heights and what they hide are calculated from the camera angle.
+- The bases of the figures were chosen from the packed models. The Quaternius zombie pack's page allows commercial use but doesn't say CC0, so `LICENSES.md` has to quote the license file that came with the download.
+- Color-blind players were simulated, not asked.
