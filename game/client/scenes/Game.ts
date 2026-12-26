@@ -1,44 +1,29 @@
 // The Phaser scene: reads the interpolated world each frame and draws it, and reads the controls.
 import Phaser from 'phaser';
-import { MAPS, MAP_SIZE, VIEW_HALF_H, VIEW_HALF_W } from '../../shared/data/map';
+import { MAP_SIZE, VIEW_HALF_H, VIEW_HALF_W } from '../../shared/data/map';
 import { REVIVE_RADIUS } from '../../shared/data/rules';
 import { HERO_IDS } from '../../shared/data/heroIds';
-import { DODGE_BIT, slotBit } from '../../shared/data/abilityBar';
-import { PICKUP_KINDS, PROJ_KINDS, PROJ_STRIDE, type Fx, type PlayerSnap, type Snapshot } from '../../shared/protocol';
-import { AIM_MODES, ENEMY_TYPES, type AimMode } from '../../shared/types';
+import { PROJ_KINDS, type Fx, type PlayerSnap, type Snapshot } from '../../shared/protocol';
+import { ENEMY_TYPES, type AimMode } from '../../shared/types';
 import { dirOf, easeAngle } from '../anim/direction';
-import { Predictor } from '../predict';
 import { EnemyAnimator } from '../anim/enemyAnim';
 import { HeroAnimator, HERO_HEIGHT } from '../anim/heroAnim';
 import { HERO_ANIM } from '../anim/profiles';
 import { FxLayer, createStripAnims, loadStrips, stripKey } from '../anim/fx';
 import { PickupLayer } from '../anim/pickups';
 import { ROBOT_ID, createSheetAnims, evolvedId, loadSheets, sheetKey, type Sheets } from '../anim/sheets';
-import { SHOT_SOUND, castSound, type Sfx } from '../audio/cues';
+import { Controls, ShotWatch, arrows, type GameDeps as Deps, type Renderer } from '../controls';
 import { MapLayer } from '../draw/map';
-import { drawMapQuest, drawQuest, mapQuestPoints, questPoints } from '../draw/quest';
+import { drawMapQuest, drawQuest } from '../draw/quest';
 import { drawAura, drawFx, drawTelegraphs, drawZones, fxLife, plus, type LiveFx } from '../draw/world';
 import type { Interpolator, Lerped } from '../interp';
-import type { Net } from '../net';
-import { placeMarker, type Box } from '../markers';
 import { HAZARD, HEAL, slotColor, toneFor, type Tone } from '../palette';
-import { changeSettings, settings } from '../settings';
 import { buildTextures } from '../textures';
 
-export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal' }
-
-export interface GameDeps {
-  net: Net;
-  interp: Interpolator;
-  you: () => number;
+export interface GameDeps extends Deps {
   sheets: Sheets;
-  onFrame: (info: { arrows: Arrow[]; fps: number; entities: number }) => void;
-  /** The parts of the screen the HUD covers. */
-  hudBoxes: () => Box[];
-  sound: (name: Sfx, loudness?: number) => void;
 }
 
-const CAST_KEYS: Record<string, number> = { KeyQ: 0, KeyE: 1, KeyF: 2, KeyR: 3 };
 const TRAIL_UNITS = 100;
 const EVOLVED = 0xedc264; // the gold of the evolution card
 const GROAN_EVERY = 5; // seconds, on average
@@ -87,11 +72,11 @@ class Pool {
   }
 }
 
-export class GameScene extends Phaser.Scene {
+export class GameScene extends Phaser.Scene implements Renderer {
   private deps!: GameDeps;
   private zombies!: EnemyAnimator;
-  private shotIds = new Set<number>();
-  private muzzleCount = 0;
+  private controls!: Controls;
+  private watch!: ShotWatch;
   private shots!: Pool;
   private effects!: FxLayer;
   private pickups!: PickupLayer;
@@ -102,22 +87,10 @@ export class GameScene extends Phaser.Scene {
   private over!: Phaser.GameObjects.Graphics;
   private views = new Map<number, PlayerView>();
   private fx: LiveFx[] = [];
-  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
-  private aim: AimMode = settings.aim;
-  private casts = 0; // ability keys pressed since the last input message
   private toneOf: (owner: number) => Tone = () => ({ color: slotColor(0), strength: 1 });
   private trails = new Map<number, { path: { x: number; y: number }[]; angle: number; flashUntil: number }>(); // boomerang id
   private seats = new Map<number, number>(); // player id to colour slot
   private groanIn = GROAN_EVERY;
-  private seq = 0;
-  private sendIn = 0;
-  private predictor = new Predictor();
-  private predictedFrom: Snapshot | null = null; // the last snapshot the prediction took in
-  private sentAt = new Map<number, number>(); // input number to when it was sent
-  private sentMove = '';
-  private facing = { x: 1, y: 0 };
-  private wantsDodge = false;
-  private dodgedAt = -1e9;
   private cursorAngle = 0;
   private lean = { x: 0, y: 0 }; // how far the camera sits from your hero, toward the boss
   private entityCount = 0;
@@ -131,6 +104,11 @@ export class GameScene extends Phaser.Scene {
 
   init(deps: GameDeps) {
     this.deps = deps;
+    this.controls = new Controls(deps);
+    this.watch = new ShotWatch(deps, (p, angle) => {
+      this.views.get(p.id)?.anim.fire(angle);
+      this.muzzleFlash(p, angle);
+    }, (owner, angle) => this.views.get(owner)?.anim.fire(angle));
   }
 
   preload() {
@@ -152,88 +130,28 @@ export class GameScene extends Phaser.Scene {
     this.shots = new Pool(this, 15);
     this.crate = this.add.sprite(0, 0, stripKey('quest_crate')).setScale(1.9).setVisible(false).play(stripKey('quest_crate'));
     this.chest = this.add.sprite(0, 0, stripKey('chest')).setScale(1.9).setVisible(false).play(stripKey('chest'));
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT,G', false) as Record<string, Phaser.Input.Keyboard.Key>;
     this.cameras.main.setBackgroundColor('#101214');
     this.cameras.main.centerOn(MAP_SIZE / 2, MAP_SIZE / 2);
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat || e.target instanceof HTMLInputElement) return;
-      if (e.code === 'KeyC') {
-        this.aim = AIM_MODES[(AIM_MODES.indexOf(this.aim) + 1) % AIM_MODES.length];
-        changeSettings({ aim: this.aim });
-      }
-      if (e.code === 'Space') {
-        this.wantsDodge = true;
-        e.preventDefault();
-      }
-      const slot = CAST_KEYS[e.code];
-      if (slot !== undefined) {
-        this.casts |= slotBit(slot);
-        e.preventDefault();
-      }
-    });
     this.ready = true;
   }
 
   get aimMode() {
-    return this.aim;
+    return this.controls?.aim ?? 'auto';
   }
 
   set aimMode(mode: AimMode) {
-    this.aim = mode;
+    if (this.controls) this.controls.aim = mode;
   }
 
   addFx(list: Fx[]) {
     this.pendingFx.push(...list);
     // A hidden tab stops drawing but keeps receiving, so keep only the newest.
     if (this.pendingFx.length > 200) this.pendingFx.splice(0, this.pendingFx.length - 200);
-    // A melee signature weapon shows itself as a swing centred on its owner.
-    for (const f of list) {
-      if (f.k === 'cone') {
-        this.deps?.sound('shot_cannon', this.loudness(f.o));
-        this.fired(f.x, f.y, f.a, (h) => 'cone' in HERO_ANIM[h].fire);
-      } else if (f.k === 'ring') {
-        this.fired(f.x, f.y, 0, (h) => 'ring' in HERO_ANIM[h].fire);
-      } else if (f.k === 'chain') this.deps?.sound('shot_magic', this.loudness(f.o));
-      else if (f.k === 'beam') this.deps?.sound('shot_bow', this.loudness(f.o));
-      else if (f.k === 'cast') {
-        this.deps?.sound(castSound(f), this.loudness(f.o));
-        this.views.get(f.o)?.anim.fire(f.a);
-      }
-    }
+    this.watch?.fx(list);
   }
 
-  /** Allies are heard more quietly than you. */
-  private loudness(owner: number) {
-    return owner === this.deps.you() ? 1 : 0.5;
-  }
-
-  /** New projectiles next to a hero mean that hero's weapon just fired. */
   watchShots(snap: NonNullable<Interpolator['latest']>) {
-    if (!this.ready) return;
-    const seen = new Set<number>();
-    for (let i = 0; i < snap.pr.length; i += PROJ_STRIDE) {
-      const id = snap.pr[i];
-      seen.add(id);
-      if (id < 0 || this.shotIds.has(id)) continue;
-      const kind = PROJ_KINDS[snap.pr[i + 1]];
-      const sound = SHOT_SOUND[kind];
-      if (sound) this.deps.sound(sound, this.loudness(snap.pr[i + 6]));
-      this.fired(snap.pr[i + 2], snap.pr[i + 3], snap.pr[i + 4], (h) => {
-        const signal = HERO_ANIM[h].fire;
-        return 'proj' in signal && signal.proj === kind;
-      });
-    }
-    this.shotIds = seen;
-  }
-
-  private fired(x: number, y: number, angle: number, matches: (hero: PlayerSnap['h']) => boolean) {
-    for (const p of this.deps?.interp.latest?.ps ?? []) {
-      if (p.ls !== 0 || !matches(p.h) || Math.hypot(p.x - x, p.y - y) > 220) continue;
-      this.views.get(p.id)?.anim.fire(angle);
-      this.muzzleFlash(p, angle);
-      this.muzzleCount++;
-      return;
-    }
+    if (this.ready) this.watch.shots(snap);
   }
 
   private muzzleFlash(p: PlayerSnap, angle: number) {
@@ -256,7 +174,7 @@ export class GameScene extends Phaser.Scene {
         const me = this.deps.interp.latest!.ps.find((o) => o.id === this.deps.you())!;
         return { dx: p.x - me.x, dy: p.y - me.y };
       }),
-      shots: this.muzzleCount,
+      shots: this.watch.count,
       effects: { ...this.effects.counts },
       heroes: [...this.views.values()].map((v) => ({
         state: v.anim.state,
@@ -270,16 +188,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   reset() {
-    this.predictor.reset();
-    this.predictedFrom = null;
-    this.sentAt.clear();
-    this.wantsDodge = false;
-    this.aim = settings.aim;
-    this.casts = 0;
+    this.controls?.reset();
+    this.watch?.reset();
     this.trails.clear();
     this.fx = [];
     this.pendingFx = [];
-    this.shotIds.clear();
     for (const v of this.views.values()) {
       v.anim.destroy();
       v.name.destroy();
@@ -311,20 +224,8 @@ export class GameScene extends Phaser.Scene {
     const latest = this.deps.interp.latest!;
     const you = this.deps.you();
 
-    const move = {
-      x: Number(this.keys.D.isDown || this.keys.RIGHT.isDown) - Number(this.keys.A.isDown || this.keys.LEFT.isDown),
-      y: Number(this.keys.S.isDown || this.keys.DOWN.isDown) - Number(this.keys.W.isDown || this.keys.UP.isDown),
-    };
-    const fighting = latest.ph === 'running' || latest.ph === 'boss';
     this.mapLayer.show(latest.map);
-    const now = performance.now();
-    if (move.x || move.y) {
-      const len = Math.hypot(move.x, move.y);
-      this.facing = { x: move.x / len, y: move.y / len };
-    }
-    this.dodge(now, latest, move, fighting);
-    const mine = this.predict(now, latest, move, fighting ? dt : 0);
-    const drawn = players.map((p) => (p.id === you && mine ? { ...p, x: mine.x, y: mine.y } : p));
+    const drawn = this.controls.players(performance.now(), dt, latest, players);
 
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
@@ -332,7 +233,10 @@ export class GameScene extends Phaser.Scene {
     if (focus) this.look(cam, focus, boss, dt);
     this.mapLayer.reveal(me && me.ls !== 2 ? me : undefined);
 
-    this.sendInput(deltaMs, me, move);
+    const pointer = this.input.activePointer;
+    const at = cam.getWorldPoint(pointer.x, pointer.y);
+    this.cursorAngle = me ? Math.atan2(at.y - me.y, at.x - me.x) : 0;
+    this.controls.send(deltaMs, at);
 
     this.under.clear();
     this.over.clear();
@@ -355,7 +259,11 @@ export class GameScene extends Phaser.Scene {
     this.groan(dt);
 
     this.entityCount = enemies.length + projectiles.length + latest.pk.length;
-    this.deps.onFrame({ arrows: focus ? this.arrows(latest, { x: focus.x + this.lean.x, y: focus.y + this.lean.y }, zoom) : [], fps: this.game.loop.actualFps, entities: this.entityCount });
+    const center = focus && { x: focus.x + this.lean.x, y: focus.y + this.lean.y };
+    const pointers = center
+      ? arrows(latest, you, (x, y) => [(x - center.x) * zoom, (y - center.y) * zoom], this.scale.width, this.scale.height, this.deps.hudBoxes)
+      : [];
+    this.deps.onFrame({ arrows: pointers, fps: this.game.loop.actualFps, entities: this.entityCount });
   }
 
   /** Follows your hero, and leans toward the boss so the HUD does not sit over her. */
@@ -382,55 +290,6 @@ export class GameScene extends Phaser.Scene {
       this.under.arc(x, y, r + 40, from, from + 0.08);
       this.under.strokePath();
     }
-  }
-
-  /** Sends the dodge to the server, and starts it on screen at once when it is ready. */
-  private dodge(now: number, latest: Snapshot, move: { x: number; y: number }, fighting: boolean) {
-    if (!this.wantsDodge) return;
-    this.wantsDodge = false;
-    const me = latest.ps.find((p) => p.id === this.deps.you());
-    if (!fighting || !me || me.ls !== 0) return;
-    this.casts |= DODGE_BIT;
-    // The snapshot does not know about a dodge sent a moment ago, so that one is remembered here.
-    if (latest.me?.dodge === 0 && !me.dsh && now - this.dodgedAt > 500) {
-      this.dodgedAt = now;
-      this.predictor.dodge(now, move, this.facing);
-    }
-  }
-
-  /** Moves your own hero at once, and folds in what the server says as it arrives. */
-  private predict(now: number, latest: Snapshot, move: { x: number; y: number }, dt: number) {
-    const server = latest.ps.find((p) => p.id === this.deps.you());
-    if (!server || server.ls !== 0 || !latest.me) {
-      this.predictor.reset();
-      return null;
-    }
-    if (latest !== this.predictedFrom) {
-      this.predictedFrom = latest;
-      const sentAt = this.sentAt.get(latest.me.ack) ?? now - Math.max(0, server.pg);
-      this.predictor.correct(now, { x: server.x, y: server.y, sentAt, dashing: server.dsh });
-    }
-    return this.predictor.step(server, { now, dt, move, speed: latest.me.speed, map: MAPS[latest.map], arena: latest.boss?.arena });
-  }
-
-  private sendInput(deltaMs: number, me: PlayerSnap | undefined, move: { x: number; y: number }) {
-    this.sendIn -= deltaMs;
-    const pointer = this.input.activePointer;
-    const at = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    this.cursorAngle = me ? Math.atan2(at.y - me.y, at.x - me.x) : 0;
-    // A change of direction or a key press does not wait for the next slot.
-    const moving = `${move.x},${move.y}`;
-    if (this.sendIn > 0 && !this.casts && moving === this.sentMove) return;
-    this.sentMove = moving;
-    this.sendIn = 1000 / 30;
-    this.sentAt.set(++this.seq, performance.now());
-    this.sentAt.delete(this.seq - 120);
-    this.deps.net.send({
-      t: 'in', s: this.seq, mx: move.x, my: move.y,
-      ax: Math.round(at.x), ay: Math.round(at.y), am: this.aim, k: this.casts,
-      u: this.keys.G.isDown,
-    });
-    this.casts = 0;
   }
 
   /** The quest crate and the item chest, with the ring that fills as one is opened. */
@@ -550,7 +409,7 @@ export class GameScene extends Phaser.Scene {
       } else {
         if (p.away) v.note.setText('Away').setPosition(p.x, p.y - 60);
         // Your own manual aim is where the mouse is now, not where the server last had it.
-        v.aim = mine && this.aim === 'manual' ? this.cursorAngle : easeAngle(v.aim, p.aim, dt, 18);
+        v.aim = mine && this.controls.aim === 'manual' ? this.cursorAngle : easeAngle(v.aim, p.aim, dt, 18);
         const a = v.aim;
         const tip = 108;
         this.over.fillStyle(own, mine ? 0.95 : 0.35).fillTriangle(
@@ -679,24 +538,5 @@ export class GameScene extends Phaser.Scene {
     if (this.groanIn > 0) return;
     this.groanIn = GROAN_EVERY * (0.5 + Math.random());
     if (this.zombies.countIn(this.cameras.main.worldView) > 0) this.deps.sound('zombie_groan');
-  }
-
-  /** Screen positions for pointers to downed teammates, loot and quest marks. `center` is the middle of the view. */
-  private arrows(snap: NonNullable<Interpolator['latest']>, center: { x: number; y: number }, zoom: number): Arrow[] {
-    const out: Arrow[] = [];
-    const { width, height } = this.scale;
-    let boxes: Box[] | null = null; // measured only when something is off screen
-    const point = (x: number, y: number, kind: Arrow['kind']) => {
-      const dx = (x - center.x) * zoom, dy = (y - center.y) * zoom;
-      if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
-      boxes ??= this.deps.hudBoxes();
-      out.push({ ...placeMarker(width, height, dx, dy, boxes), angle: Math.atan2(dy, dx), kind });
-    };
-    for (const p of snap.ps) if (p.ls === 1 && p.id !== this.deps.you()) point(p.x, p.y, 'mate');
-    for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card' || PICKUP_KINDS[kind] === 'item') point(x, y, 'loot');
-    if (snap.q) for (const [x, y] of questPoints(snap.q, this.deps.you())) point(x, y, 'goal');
-    if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, this.deps.you())) point(x, y, 'goal');
-    if (snap.chest) point(snap.chest.x, snap.chest.y, 'loot');
-    return out;
   }
 }
