@@ -173,7 +173,7 @@ export class ShotWatch {
   constructor(
     private deps: Pick<GameDeps, 'interp' | 'you' | 'sound'>,
     private fired: (p: PlayerSnap, angle: number) => void,
-    private cast: (owner: number, angle: number) => void,
+    private cast: (owner: number, angle: number, heavy?: boolean) => void,
   ) {}
 
   reset() {
@@ -197,7 +197,7 @@ export class ShotWatch {
       else if (f.k === 'beam') this.deps.sound('shot_bow', this.loudness(f.o));
       else if (f.k === 'cast') {
         this.deps.sound(castSound(f), this.loudness(f.o));
-        this.cast(f.o, f.a);
+        this.cast(f.o, f.a, f.s === 3);
       }
     }
   }

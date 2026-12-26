@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ENEMIES } from '../../shared/data/enemies';
 import { HEROES } from '../../shared/data/heroes';
-import { DIFFICULTY, hpGrowth } from '../../shared/data/rules';
+import { DIFFICULTY, REVIVE_RADIUS, hpGrowth } from '../../shared/data/rules';
 import { ZONE_KINDS, type Fx, type PlayerSnap, type Snapshot } from '../../shared/protocol';
 import { ENEMY_TYPES, type AimMode, type EnemyTypeId } from '../../shared/types';
 import { easeAngle } from '../anim/direction';
@@ -93,7 +93,7 @@ export class Renderer3D implements Renderer {
     this.watch = new ShotWatch(deps, (p, angle) => {
       this.heroes.get(p.id)?.view.fire(angle);
       this.muzzle(p, angle);
-    }, (owner, angle) => this.heroes.get(owner)?.view.cast(angle));
+    }, (owner, angle, heavy) => this.heroes.get(owner)?.view.cast(angle, heavy));
     window.addEventListener('mousemove', (e) => {
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
@@ -481,7 +481,8 @@ export class Renderer3D implements Renderer {
         this.heroes.set(p.id, held);
       }
       const mine = p.id === this.deps.you();
-      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won');
+      const helping = p.ls === 0 && players.some((o) => o.id !== p.id && o.ls === 1 && Math.hypot(o.x - p.x, o.y - p.y) <= REVIVE_RADIUS);
+      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won', { helping });
       // Streaks behind a hero the moment a dodge or a dash starts.
       const moved = Math.hypot(p.x - held.x, p.y - held.y);
       if (p.dsh && !held.dashing && p.ls === 0) {
