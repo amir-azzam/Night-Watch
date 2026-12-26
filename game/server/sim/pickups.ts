@@ -62,6 +62,7 @@ const COLLECT: Record<PickupKind, (world: World, p: Player, value: number) => vo
     world.vacuumTo = p.id;
   },
   gold: (world) => { world.team.gold += 50; },
+  item: (world) => void world.pickQueue.push('item'),
 };
 
 function collectXp(world: World, p: Player, value: number) {

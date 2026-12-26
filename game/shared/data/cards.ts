@@ -1,20 +1,23 @@
-// The card pool. Weapon, passive and evolution cards come from their own tables. Everything
-// else is a row in BOONS, so a new card is a new row.
-import type { Choice, Rarity, Stats, WeaponId } from '../types';
+// The card pool. Names, text and numbers come from the design data (design.ts). This file adds
+// an icon to each card and turns a choice into what a card shows.
+import type { Choice, HeroId, Rarity, Stats, WeaponId } from '../types';
+import { CARD_ROWS, EVOLUTIONS, ITEMS, RULES, applyOps, type CardRow, type CardTag } from './design';
 import { PASSIVES } from './passives';
 import type { LevelRow } from './heroes';
+import { PASSIVE_MAX, WEAPON_MAX } from './rules';
+import type { CardOffer, SetProgress } from '../protocol';
 import { WEAPONS } from './weapons';
 
 /**
- * Odds of each rarity for one card slot (docs/design-v2.md). A rarity with nothing left to offer
- * is skipped and the others keep their proportions. Late means level 16 or the boss is out.
+ * Odds of each rarity for one card slot. A rarity with nothing left to offer is skipped and the
+ * others keep their proportions. Endgame cards ('broken') only come up in endgame picks.
  */
 export const RARITY_ODDS: Record<'early' | 'late', Record<Rarity, number>> = {
-  early: { common: 60, rare: 30, epic: 10, broken: 0 },
-  late: { common: 35, rare: 30, epic: 20, broken: 15 },
+  early: { ...RULES.picks.rarityOdds.early, broken: 0 },
+  late: { ...RULES.picks.rarityOdds.late, broken: 0 },
 };
-export const LATE_LEVEL = 16;
-export const RARITY_LABEL: Record<Rarity, string> = { common: 'Common', rare: 'Rare', epic: 'Epic', broken: 'Broken' };
+export const LATE_LEVEL = RULES.picks.rarityOdds.lateFromLevel;
+export const RARITY_LABEL: Record<Rarity, string> = { common: 'Common', rare: 'Rare', epic: 'Epic', broken: 'Endgame' };
 export const EVOLVE_RARITY: Rarity = 'epic';
 
 export type IconId =
@@ -35,95 +38,67 @@ export const PASSIVE_ICON: Record<string, IconId> = {
   field_kit: 'regen', steel_toes: 'boot', trophy_belt: 'star', spare_parts: 'shield', heavy_rounds: 'round', sharp_edges: 'blades',
 };
 
-const WEAPON_SUMMARY: Record<WeaponId, [use: string, evolved: string]> = {
-  sig_pella: ['Lob shells that blast groups.', 'Every blast drops a second spark.'],
-  sig_sivra: ['Fire seeds that splash on impact.', 'Seeds also heal a hurt friend.'],
-  sig_brontel: ['Swing a shield at close zombies.', 'Swing all around, then swing again.'],
-  sig_torven: ['Fire fast rounds at one target.', 'Rounds pass through slowed zombies.'],
-  sig_ombru: ['Pulse heat around you.', 'Kills from the pulse burst.'],
-  sig_kestil: ['Slash through nearby enemies.', 'Each cut throws a piercing gust.'],
-  sig_dorrum: ['Knock enemies back.', 'A second wave follows each sweep.'],
-  sig_veskir: ['Pierce a line of enemies.', 'Arrows pierce everything.'],
-  sig_nacreth: ['Hit enemies with trapped seawater.', 'Drops leave slowing pools.'],
-  sig_tullo: ['Send crabs after enemies.', 'Every second bite hits twice.'],
-  orbit_blades: ['Spin blades around you.', 'Larger blades that never stop.'],
-  chain_lightning: ['Shock the toughest enemy, then jump.', 'Longer chains that stun.'],
-  fire_arrows: ['Burn the ground under enemies.', 'Larger fires that burn longer.'],
-  hook_blade: ['Cut outward, then steer the return by moving.', 'Six blades fly out in every direction.'],
-  damage_aura: ['Burn nearby enemies.', 'Wider burn, and the dead explode.'],
-  mines: ['Leave traps behind you.', 'Many more mines, each far stronger.'],
-  rivet_gun: ['Pin a row of zombies.', ''],
-  salt_spray: ['Slow enemies in a cone.', ''],
-  tripwire: ['Stretch a wire across your path.', ''],
-  scrap_drone: ['Send a drone after the toughest enemy.', ''],
-  harbor_bell: ['Push crowds away with a shockwave.', ''],
-  rail_spike: ['Pierce enemies along the longest firing lane.', ''],
-};
-
 export interface BoonDef {
   name: string;
+  kind: 'upgrade' | 'endgame' | 'fallback';
+  tag: CardTag;
   rarity: Rarity;
   icon: IconId;
-  /** Ten words at most. A function gets the number of this pick, counting from 1. */
+  /** Twelve words at most. A function gets the number of this pick, counting from 1. */
   summary: string | ((n: number) => string);
   details: string;
   /** How many times one player can take it. Infinity for the fallback cards. */
   max: number;
+  /** Offered only in teams of at least this size. */
+  minPlayers?: number;
+  /** Offered only to a player who carries this many items. */
+  needsItems?: number;
   /** Lasting change. `n` is the number of stacks held. */
   apply?: (s: Stats, n: number) => void;
   /** A fallback card is only offered when the other cards cannot fill the offer. */
   scaling?: boolean;
 }
 
+/** Every upgrade, endgame and fallback card of the design data, with its icon. */
+const BOON_ICON = {
+  first_strike: 'damage', last_stand: 'armor', hot_barrel: 'flame', quick_draw: 'haste', second_wind: 'heart',
+  fuse_box: 'bolt', deadeye: 'crit', shrapnel: 'mine', rescue_flare: 'flame', salvage: 'regen', cold_snap: 'duration',
+  long_shot: 'projectiles', close_quarters: 'area', overdrive: 'haste', blood_trail: 'crit',
+  static_rounds: 'bolt', dodge_strike: 'boot', finisher: 'damage', crowd_breaker: 'area', heavy_abilities: 'damage',
+  team_fire: 'star', shielded_dodge: 'shield', thick_skin: 'armor', kill_heal: 'heart', field_medic: 'regen',
+  fast_dodge: 'boot', kill_sprint: 'boot', orb_pull: 'magnet', extra_pocket: 'coin', set_expert: 'star',
+  treasure_nose: 'coin', matched_gear: 'shield', spare_plan: 'ping',
+  double_shift: 'projectiles', borrowed_time: 'heart', chain_reaction: 'mine', permanent_watch: 'duration',
+  giant_killer: 'damage', bottomless_magazine: 'round', rapid_abilities: 'haste', huge_attacks: 'area',
+  iron_body: 'armor', blast_dodge: 'boot', life_steal: 'heart', loaded_kit: 'coin',
+  muscle: 'damage', padding: 'heart', plating: 'armor', springs: 'haste', rations: 'regen', reach: 'area',
+  stride: 'boot', focus: 'crit', satchel: 'magnet',
+} satisfies Record<string, IconId>;
+
+export type BoonId = keyof typeof BOON_ICON;
+
 /** The nth pick of a fallback card is worth n steps, so n picks are worth this many. */
 const steps = (n: number) => (n * (n + 1)) / 2;
 
-const scaling = (
-  name: string, icon: IconId, details: string, summary: (n: number) => string, apply: (s: Stats, steps: number) => void,
-): BoonDef => ({
-  name, icon, details, summary, rarity: 'common', max: Infinity, scaling: true,
-  apply: (s, n) => apply(s, steps(n)),
-});
+/** "+{40n} maximum HP." reads "+80 maximum HP." on the second pick. */
+const filled = (text: string, n: number) => text.replace(/\{(\d+)n\}/g, (_, k) => String(Number(k) * n));
 
-/** A card held once. What it does is in the sim, under its id. */
-const once = (name: string, rarity: Rarity, icon: IconId, summary: string, details: string): BoonDef =>
-  ({ name, rarity, icon, summary, details, max: 1 });
+function boon(c: CardRow): BoonDef {
+  const icon = (BOON_ICON as Record<string, IconId>)[c.id];
+  if (!icon) throw new Error(`no icon for the card "${c.id}"`);
+  const fallback = c.kind === 'fallback';
+  return {
+    name: c.name, kind: c.kind as BoonDef['kind'], tag: c.tag, rarity: c.rarity, icon,
+    summary: fallback ? (n) => filled(c.effect, n) : c.effect,
+    details: fallback ? 'Each pick is worth more than the last' : c.effect,
+    max: c.max ?? Infinity, minPlayers: c.minPlayers, needsItems: c.needsItems, scaling: fallback || undefined,
+    apply: c.stats && ((s, n) => applyOps(s, c.stats!, fallback ? steps(n) : n)),
+  };
+}
 
-export const BOONS = {
-  first_strike: once('First strike', 'common', 'damage', 'Hit healthy enemies harder.', '40% more damage above 90% HP'),
-  last_stand: once('Last stand', 'rare', 'armor', 'Gain armor at low health.', '35 armor while below 35% HP'),
-  hot_barrel: once('Hot barrel', 'rare', 'flame', 'Speed up signature fire after kills.', '30 haste for 4 s after every 10 kills'),
-  quick_draw: once('Quick draw', 'common', 'haste', 'Shorten Q cooldown.', 'Q cools down 25% faster'),
-  second_wind: once('Second wind', 'rare', 'heart', 'Heal when you cast E.', '6% of maximum HP, once every 8 s'),
-  fuse_box: once('Fuse box', 'epic', 'bolt', 'Casting F resets Q.', 'At most once every 12 s'),
-  deadeye: once('Deadeye', 'epic', 'crit', 'Guarantee critical hits after casting R.', 'Weapons only, for 4 s'),
-  shrapnel: once('Shrapnel', 'rare', 'mine', 'Kills scatter fragments into nearby enemies.', 'Every fifth kill throws 5 fragments for 50 within 300'),
-  rescue_flare: once('Rescue flare', 'common', 'flame', 'Blast enemies when you take damage.', '120 damage within 220, once every 8 s'),
-  salvage: once('Salvage', 'common', 'regen', 'Orb pickups restore health.', '15 HP for every 8 orbs'),
-  cold_snap: once('Cold snap', 'rare', 'duration', 'Freeze enemies when you drop below half health.', 'Radius 300 for 2 s, once every 25 s'),
-  long_shot: once('Long shot', 'common', 'projectiles', 'Hit distant targets harder.', '30% more damage beyond 450'),
-  close_quarters: once('Close quarters', 'common', 'area', 'Hit nearby targets harder.', '25% more damage within 180'),
-  overdrive: once('Overdrive', 'epic', 'haste', 'Double every fifth signature volley.', 'The repeat follows 0.15 s later'),
-  blood_trail: once('Blood trail', 'rare', 'crit', 'Critical hits cause bleeding.', '25 damage each second for 3 s'),
-  double_shift: once('Double shift', 'broken', 'projectiles', 'Repeat every weapon volley.', 'One full repeat 0.2 s later'),
-  borrowed_time: once('Borrowed time', 'broken', 'heart', 'Survive a lethal hit and restore health.', 'Full HP and 4 s of immunity, once every 60 s'),
-  chain_reaction: once('Chain reaction', 'broken', 'mine', 'Explode every enemy you kill.', '350 damage within 250, without chaining'),
-  permanent_watch: once('Permanent watch', 'broken', 'duration', 'Cut ultimate cooldown and extend its effects.', 'R cools down in 40% of the time and lasts 50% longer'),
-  giant_killer: once('Giant killer', 'broken', 'damage', 'Strip health from bosses and elites on hit.', '2% of maximum HP, once a second per target'),
-  bottomless_magazine: once('Bottomless magazine', 'broken', 'round', 'Triple signature fire rate.', 'Your signature weapon fires three times as often'),
-  muscle: scaling('Muscle', 'damage', 'Each pick adds more damage than the last.', (n) => `+${3 * n}% damage`, (s, k) => { s.damage += 0.03 * k; }),
-  padding: scaling('Padding', 'heart', 'Each pick adds more health than the last.', (n) => `+${40 * n} max HP`, (s, k) => { s.maxHp += 40 * k; }),
-  plating: scaling('Plating', 'armor', 'Each pick adds more armor than the last.', (n) => `+${2 * n} armor`, (s, k) => { s.armor += 2 * k; }),
-  springs: scaling('Springs', 'haste', 'Each pick shortens cooldowns more than the last.', (n) => `+${3 * n} ability haste`, (s, k) => { s.haste += 3 * k; }),
-  rations: scaling('Rations', 'regen', 'Each pick heals faster than the last.', (n) => `+${n} HP per second`, (s, k) => { s.regen += k; }),
-  reach: scaling('Reach', 'area', 'Each pick widens attacks more than the last.', (n) => `+${3 * n}% area`, (s, k) => { s.area += 0.03 * k; }),
-  stride: scaling('Stride', 'boot', 'Each pick adds more speed than the last.', (n) => `+${5 * n} move speed`, (s, k) => { s.moveSpeed += 5 * k; }),
-  focus: scaling('Focus', 'crit', 'Each pick adds more critical chance than the last.', (n) => `+${n}% critical chance`, (s, k) => { s.crit += 0.01 * k; }),
-  satchel: scaling('Satchel', 'magnet', 'Each pick pulls gems from further than the last.', (n) => `+${15 * n} pickup radius`, (s, k) => { s.pickup += 15 * k; }),
-} satisfies Record<string, BoonDef>;
-
-export type BoonId = keyof typeof BOONS;
-export const BOON_TABLE: Record<string, BoonDef> = BOONS;
+export const BOON_TABLE: Record<string, BoonDef> = Object.fromEntries(
+  CARD_ROWS.filter((c) => c.kind === 'upgrade' || c.kind === 'endgame' || c.kind === 'fallback').map((c) => [c.id, boon(c)]),
+);
 
 export interface CardFace {
   key: string;
@@ -135,56 +110,70 @@ export interface CardFace {
   details: string[];
 }
 
-/** Identity of a card whatever its level, used to stop repeats. A weapon keeps it when it evolves. */
-export const cardKey = (c: Choice) => `${c.t === 'evolve' ? 'weapon' : c.t}:${c.id}`;
+export type CardKind = CardRow['kind'] | 'item';
+
+export function cardKind(c: Choice): CardKind {
+  switch (c.t) {
+    case 'weapon': return 'weapon';
+    case 'passive': return 'passive';
+    case 'evolve': return 'evolution';
+    case 'item': return 'item';
+    case 'boon': return BOON_TABLE[c.id]?.kind ?? 'upgrade';
+  }
+}
+
+/** Identity of a card whatever its level. An evolution and its weapon share an id, not a kind. */
+export const cardKey = (c: Choice) => `${cardKind(c)}:${c.id}`;
 
 const round = (n: number) => Math.round(n * 10) / 10;
 const stats = (row: LevelRow) =>
-  [`${round(row.damage)} damage`, `${row.count} per cast`, `every ${row.cooldown} s`, `size ${row.area}`, row.duration ? `lasts ${row.duration} s` : '']
+  [`${round(row.damage)} damage`, `${row.count} per cast`, `every ${round(row.cooldown)} s`, `size ${round(row.area)}`, row.duration ? `lasts ${row.duration} s` : '']
     .filter(Boolean).join(', ');
 
-/** What gets better between two weapon levels, in a few words. */
-function gain(from: LevelRow, to: LevelRow) {
-  const parts = [
-    to.count > from.count ? `+${to.count - from.count} per cast` : '',
-    to.damage > from.damage ? `+${round(to.damage - from.damage)} damage` : '',
-    to.cooldown < from.cooldown ? 'fires faster' : '',
-    to.area > from.area ? 'larger' : '',
-  ].filter(Boolean).slice(0, 3);
-  const line = parts.join(', ');
-  return line ? line[0].toUpperCase() + line.slice(1) : 'Stronger';
-}
+const rowOfCard = (kind: CardRow['kind'], id: string) => CARD_ROWS.find((c) => c.kind === kind && c.id === id)!;
+const heroOf = (id: WeaponId) => (id.startsWith('sig_') ? (id.slice(4) as HeroId) : null);
+
+/** The text of what one evolution does. Class weapons and shared weapons keep it apart. */
+const evolveText = (id: WeaponId) => {
+  const hero = heroOf(id);
+  return hero ? EVOLUTIONS[hero].effect : rowOfCard('evolution', id).effect;
+};
 
 export function cardFace(c: Choice): CardFace {
   const key = cardKey(c);
   switch (c.t) {
     case 'weapon': {
       const def = WEAPONS[c.id];
-      const row = def.levels[c.level - 1];
+      const card = rowOfCard('weapon', c.id);
       const first = c.level === 1;
       return {
         key, name: def.name, icon: WEAPON_ICON[c.id], rarity: def.rarity,
         tag: first ? 'New weapon' : `Level ${c.level}`,
-        summary: first ? WEAPON_SUMMARY[c.id][0] : gain(def.levels[c.level - 2], row),
-        details: [def.desc, stats(row), ...(def.paired ? [`Evolves with ${PASSIVES[def.paired].name} at level 5`] : [])],
+        summary: first ? card.effect : card.ranks![c.level - 2],
+        details: [def.desc, stats(def.levels[c.level - 1]), ...(def.paired ? [`Evolves with ${PASSIVES[def.paired].name} at level 5`] : [])],
       };
     }
     case 'evolve': {
       const def = WEAPONS[c.id];
       return {
         key, name: def.evolution?.name ?? def.name, icon: WEAPON_ICON[c.id], rarity: EVOLVE_RARITY,
-        tag: 'Evolution', summary: WEAPON_SUMMARY[c.id][1],
+        tag: 'Evolution', summary: evolveText(c.id),
         details: [`Replaces ${def.name}`, ...(def.evolution ? [stats(def.evolution)] : [])],
       };
     }
     case 'passive': {
       const def = PASSIVES[c.id];
-      const paired = Object.values(WEAPONS).filter((w) => w.paired === c.id && !w.id.startsWith('sig_')).map((w) => w.name);
+      const card = rowOfCard('passive', c.id);
+      const paired = Object.values(WEAPONS).filter((w) => w.paired === c.id).map((w) => w.name);
       return {
         key, name: def.name, icon: PASSIVE_ICON[c.id], rarity: def.rarity,
-        tag: c.stacks === 1 ? 'New passive' : `Stack ${c.stacks}`, summary: def.summary,
+        tag: c.stacks === 1 ? 'New passive' : `Stack ${c.stacks}`, summary: card.ranks?.[c.stacks - 1] ?? card.effect,
         details: [def.desc, ...paired.map((n) => `Needed to evolve ${n}`)],
       };
+    }
+    case 'item': {
+      const def = ITEMS[c.id];
+      return { key, name: def.name, icon: 'coin', rarity: 'common', tag: 'Item', summary: def.effect, details: [def.effect] };
     }
     case 'boon': {
       const def = BOON_TABLE[c.id];
@@ -195,4 +184,24 @@ export function cardFace(c: Choice): CardFace {
       };
     }
   }
+}
+
+/** A choice with everything its card shows. `set` is for item cards. */
+export function cardOffer(c: Choice, set: SetProgress | null = null): CardOffer {
+  const face = cardFace(c);
+  const kind = cardKind(c);
+  const boon = c.t === 'boon' ? BOON_TABLE[c.id] : null;
+  const rank = c.t === 'weapon' ? c.level : c.t === 'passive' || c.t === 'boon' ? c.stacks : 1;
+  const maxRank = c.t === 'weapon' ? WEAPON_MAX : c.t === 'passive' ? PASSIVE_MAX : boon && boon.max === Infinity ? 0 : 1;
+  return {
+    ...c, key: face.key, kind, name: face.name, effect: face.summary, rarity: face.rarity, tag: cardTag(c),
+    rank, maxRank, endgame: kind === 'endgame', evolution: kind === 'evolution', set,
+  };
+}
+
+/** The tag of the card behind a choice. */
+export function cardTag(c: Choice): CardTag {
+  if (c.t === 'item') return ITEMS[c.id].tag;
+  if (c.t === 'boon') return BOON_TABLE[c.id].tag;
+  return rowOfCard(c.t === 'evolve' ? (heroOf(c.id) ? 'weapon' : 'evolution') : c.t, c.id).tag;
 }

@@ -52,15 +52,18 @@ export interface WeaponSlot { id: WeaponId; level: number; evolved: boolean }
 export interface PassiveSlot { id: PassiveId; stacks: number }
 /** A card from the BOONS table that a player holds. */
 export interface BoonSlot { id: string; stacks: number }
+/** A build item from the design data, like 'plate_carrier'. */
+export type ItemId = string;
 
 export type Choice =
   | { t: 'weapon'; id: WeaponId; level: number } // level after picking
   | { t: 'passive'; id: PassiveId; stacks: number } // stacks after picking
   | { t: 'evolve'; id: WeaponId }
-  | { t: 'boon'; id: string; stacks: number };
+  | { t: 'boon'; id: string; stacks: number }
+  | { t: 'item'; id: ItemId };
 
 /** Why the sim is paused for a pick. 'boss' is the extra draft when the boss arrives. */
-export type PickSource = 'level' | 'card' | 'boss';
+export type PickSource = 'level' | 'card' | 'boss' | 'item';
 
 export type QuestKind = 'domination' | 'flag' | 'defend' | 'hunt';
 

@@ -86,7 +86,7 @@ describe('the card offer', () => {
   });
 
   it('takes a new card from the table with no other change, and broken ones only late', () => {
-    BOON_TABLE.test_card = { name: 'Test card', rarity: 'broken', icon: 'star', summary: 'Test', details: 'Test', max: 1 };
+    BOON_TABLE.test_card = { name: 'Test card', kind: 'upgrade', tag: 'offense', rarity: 'broken', icon: 'star', summary: 'Test', details: 'Test', max: 1 };
     const seen = (build: Build) => picks(build, 300).flat().some((c) => c.id === 'test_card');
     expect(seen({ ...maxed, level: 15 })).toBe(false);
     expect(seen({ ...maxed, level: 16 })).toBe(true);

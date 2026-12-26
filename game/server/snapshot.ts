@@ -1,4 +1,5 @@
 // Turns the world into what one player needs to draw. Pure, no sockets.
+import { cardOffer } from '../shared/data/cards';
 import { WEAPONS } from '../shared/data/weapons';
 import { abilityBar } from '../shared/data/abilityBar';
 import { REVIVE_SECONDS, xpToNext } from '../shared/data/rules';
@@ -37,6 +38,8 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
     c: p.slot,
     pg: ping,
     dsh: p.dash !== null,
+    ev: false,
+    away: false,
   };
 }
 
@@ -153,6 +156,7 @@ export function snapshotFor(
             * (world.zones.some((z) => z.speed && inStrip(z, me.x, me.y)) ? 1.25 : 1)),
           dodge: r2(Math.max(0, me.dodgeReadyAt - world.time)),
           ack: me.input.s ?? 0,
+          items: [], slots: 6, sets: [], evo: { n: 0, need: 1, state: 'working' as const }, rerolls: 0, revives: 0,
         }
       : null,
     e,
@@ -171,12 +175,14 @@ export function snapshotFor(
     lu: s.kind === 'levelup'
       ? {
           r: s.round, source: s.source, left: r2(Math.max(0, s.timeLeft)),
-          choices: me?.choices ?? null,
+          choices: me?.choices?.map((c) => cardOffer(c)) ?? null,
           waiting: world.players.filter((p) => p.choices).map((p) => p.id),
         }
       : null,
     cd: s.kind === 'countdown' ? r2(s.timeLeft) : 0,
     q: questSnap(world),
+    mq: null,
+    chest: null,
     map,
     lost: s.kind === 'lost' ? s.reason : null,
     host,
