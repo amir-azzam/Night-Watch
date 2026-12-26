@@ -32,7 +32,8 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
   const aura = p.weapons.find((w) => WEAPONS[w.id].kind === 'aura');
   return {
     id: p.id, n: p.name, h: p.hero,
-    x: r(p.x), y: r(p.y),
+    // To the hundredth: the browser predicts from this, and half a unit can decide which way round a prop.
+    x: r2(p.x), y: r2(p.y),
     hp: r(p.hp), mhp: r(p.stats.maxHp), sh: r(p.shield),
     ls: life.kind === 'alive' ? 0 : life.kind === 'downed' ? 1 : 2,
     lt: life.kind === 'downed' ? r2(life.timeLeft) : life.kind === 'dead' ? r2(Math.max(0, life.respawnIn)) : 0,
@@ -184,7 +185,7 @@ export function snapshotFor(
           p: me.passives.map((x) => [x.id, x.stacks]),
           ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel ? r2(me.cd[i]) : -1)),
           // What the client predicts with: carrying the flag is slower, a slip seam faster.
-          speed: r(moveSpeedOf(world, me)),
+          speed: r2(moveSpeedOf(world, me)),
           dodge: r2(Math.max(0, me.dodgeReadyAt - world.time)),
           ack: me.input.s ?? 0,
           items: me.items,

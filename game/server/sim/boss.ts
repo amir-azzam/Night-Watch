@@ -247,14 +247,15 @@ function aimLane(world: World, b: BossState, lane: Telegraph, target: Player) {
   lane.len = Math.hypot(target.x - x, target.y - y) + BOSS.chargeOvershoot;
 }
 
-/** Heroes cannot leave the arena while she stands. */
-function leash(b: BossState, players: Player[]) {
+/** Heroes cannot leave the arena while she stands. A prop on the edge wins over the leash. */
+export function leash(world: World, b: BossState, players: Player[]) {
   for (const p of players) {
     const dx = p.x - b.arena.x, dy = p.y - b.arena.y;
     const d = Math.hypot(dx, dy);
     if (d <= BOSS.leash) continue;
     p.x = b.arena.x + (dx / d) * BOSS.leash;
     p.y = b.arena.y + (dy / d) * BOSS.leash;
+    collide(world.map, p.x, p.y, BODY, p);
   }
 }
 
@@ -279,7 +280,7 @@ export function updateBoss(world: World, dt: number) {
   if (!b || !pool.alive[b.idx]) return;
   const players = world.players.filter(isAlive);
   b.age += dt;
-  leash(b, players);
+  leash(world, b, players);
 
   if (!b.enraged && b.age >= b.enrageAfter) b.enraged = true;
   if (b.age >= b.enrageAfter + b.enrageDuration) {
