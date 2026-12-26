@@ -115,10 +115,10 @@ describe('aim modes', () => {
     }
   });
 
-  it('casts the way the hero faces on full auto, whatever is near or under the mouse', () => {
+  it('casts at the nearest zombie on full auto, wherever the mouse is', () => {
     const { dx, dy } = castQ('auto');
-    expect(dx).toBeCloseTo(0, -1);
-    expect(dy).toBeCloseTo(300, -1);
+    expect(dx).toBeCloseTo(-300, -1);
+    expect(dy).toBeCloseTo(0, -1);
   });
 
   it('fires the weapon by itself at the nearest zombie on mouse aim', () => {
@@ -131,10 +131,10 @@ describe('aim modes', () => {
     expect(Math.abs(p.aim)).toBeCloseTo(Math.PI);
   });
 
-  it('never casts on its own', () => {
+  it('never casts on its own with manual abilities', () => {
     const world = arena(['pella']);
     spawnEnemy(world, 'shambler', world.players[0].x + 200, world.players[0].y);
-    for (const am of ['manual', 'auto', 'cursor'] as const) {
+    for (const am of ['manual', 'cursor'] as const) {
       input(world, { am });
       run(world, 0.5);
     }

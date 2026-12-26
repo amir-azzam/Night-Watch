@@ -5,7 +5,7 @@ import { abilityBar } from '../shared/data/abilityBar';
 import { REVIVE_SECONDS, xpToNext } from '../shared/data/rules';
 import {
   EF, PICKUP_KINDS, PROJ_KINDS,
-  type BossSnap, type Fx, type MapQuestSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
+  type BossSnap, type Fx, type MapQuestSnap, type PauseSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
 } from '../shared/protocol';
 import { BOSS } from '../shared/data/boss';
 import type { MapId } from '../shared/data/map';
@@ -19,6 +19,7 @@ import { chestOpenSeconds } from './sim/loot';
 import { isKept } from './sim/pickups';
 import { bladePositions, rowOf } from './sim/weapons';
 import type { World } from './sim/world';
+import { pausesLeft, votesNeeded } from './sim/pause';
 
 // Half extents of what a client can see, plus a margin so nothing pops in at the edge.
 const CULL_X = 1300;
@@ -32,7 +33,8 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
   const aura = p.weapons.find((w) => WEAPONS[w.id].kind === 'aura');
   return {
     id: p.id, n: p.name, h: p.hero,
-    x: r(p.x), y: r(p.y),
+    // To the hundredth: the browser predicts from this, and half a unit can decide which way round a prop.
+    x: r2(p.x), y: r2(p.y),
     hp: r(p.hp), mhp: r(p.stats.maxHp), sh: r(p.shield),
     ls: life.kind === 'alive' ? 0 : life.kind === 'downed' ? 1 : 2,
     lt: life.kind === 'downed' ? r2(life.timeLeft) : life.kind === 'dead' ? r2(Math.max(0, life.respawnIn)) : 0,
@@ -138,6 +140,16 @@ const chestSnap = (world: World): Snapshot['chest'] => (world.chest
   ? { x: r(world.chest.x), y: r(world.chest.y), left: Math.ceil(world.chest.left), hold: r2(Math.min(1, world.chest.hold / chestOpenSeconds)) }
   : null);
 
+function pauseSnap(world: World): PauseSnap | null {
+  const { paused, voted, vote } = world.pause;
+  if (!paused && !vote) return null;
+  return {
+    paused,
+    voted,
+    vote: vote ? { yes: [...vote.yes], no: [...vote.no], need: votesNeeded(world), left: Math.ceil(vote.left) } : null,
+  };
+}
+
 /** Effects with a length are kept while any part of them could be on screen. */
 const fxReach = (f: Extract<Fx, { x: number }>) => (f.k === 'beam' ? f.len : f.k === 'cast' ? Math.max(f.r, f.len) : f.r);
 
@@ -184,8 +196,9 @@ export function snapshotFor(
           p: me.passives.map((x) => [x.id, x.stacks]),
           ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel ? r2(me.cd[i]) : -1)),
           // What the client predicts with: carrying the flag is slower, a slip seam faster.
-          speed: r(moveSpeedOf(world, me)),
-          dodge: r2(Math.max(0, me.dodgeReadyAt - world.time)),
+          // While paused: no speed and no dodge, so the browser does not predict a walk.
+          speed: world.pause.paused ? 0 : r2(moveSpeedOf(world, me)),
+          dodge: r2(Math.max(world.pause.paused ? 0.1 : 0, me.dodgeReadyAt - world.time)),
           ack: me.input.s ?? 0,
           items: me.items,
           slots: slotsOf(me),
@@ -193,6 +206,7 @@ export function snapshotFor(
           evo: evoSnap(world, me),
           rerolls: me.rerolls,
           revives: me.revives,
+          pauses: pausesLeft(world, me.id),
         }
       : null,
     e,
@@ -219,6 +233,7 @@ export function snapshotFor(
     q: questSnap(world),
     mq: mapQuestSnap(world),
     chest: chestSnap(world),
+    pause: pauseSnap(world),
     map,
     lost: s.kind === 'lost' ? s.reason : null,
     host,

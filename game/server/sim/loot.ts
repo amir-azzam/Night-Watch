@@ -55,7 +55,7 @@ export function updateChest(world: World, dt: number) {
     return;
   }
   chest.left -= dt;
-  const working = world.players.some((p) => isAlive(p) && p.input.u && dist2(p.x, p.y, chest.x, chest.y) <= CHEST.openRadius ** 2);
+  const working = world.players.some((p) => isAlive(p) && dist2(p.x, p.y, chest.x, chest.y) <= CHEST.openRadius ** 2);
   chest.hold = working ? chest.hold + dt : 0;
   if (chest.hold >= CHEST.openSeconds - 1e-9) {
     world.pickQueue.push('item');

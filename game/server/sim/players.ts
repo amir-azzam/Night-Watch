@@ -80,7 +80,6 @@ export interface Player {
   lifeBank: number; // Life steal still to be paid out
   lastDashAt: number;
   shieldFrom: number; // player whose Q or E made the current shield, 0 = none
-  run: { crits: number; peakHp: number; evolutions: number }; // for hero unlock tasks
   away: boolean; // disconnected, the seat is held for a rejoin
   slot: number; // picks the player's colour
   cd: number[]; // one cooldown per ability slot
@@ -109,17 +108,17 @@ export const newWeapon = (id: WeaponId): WeaponState =>
 export function newPlayer(id: number, name: string, hero: HeroId, x: number, y: number): Player {
   const stats = computeStats(hero, []);
   return {
-    id, name, hero, x, y, faceX: 1, faceY: 0, aim: 0, aimDist: 300, aimMode: 'auto', dodgeReadyAt: 0,
+    id, name, hero, x, y, faceX: 1, faceY: 0, aim: 0, aimDist: 300, aimMode: 'cursor', dodgeReadyAt: 0,
     hp: stats.maxHp, shield: 0, shieldUntil: 0, reflectUntil: 0, hasteUntil: 0, hasteBonus: 0,
     damageUntil: 0, hotUntil: 0, deadeyeUntil: 0,
     stats, weapons: [newWeapon(signatureOf(hero))], passives: [], boons: [],
     items: [], sets: new Set(), bonus: [], ranks: {}, revives: 0, rerolls: 0, evo: 0, counters: {}, until: {},
     momentum: false, crowd: 0, lifeBank: 0, lastDashAt: -10, shieldFrom: 0,
-    run: { crits: 0, peakHp: stats.maxHp, evolutions: 0 }, away: false,
+    away: false,
     slot: 0, cd: [0, 0, 0, 0], queued: 0, recent: [],
     kills: 0, volleys: 0, orbs: 0, ready: {}, travel: 0, dash: null, dashFrom: null, past: [], beacon: null,
     life: { kind: 'alive' }, invulnUntil: 0, deaths: 0, choices: null,
-    input: { mx: 0, my: 0, ax: x, ay: y, am: 'auto', k: 0 },
+    input: { mx: 0, my: 0, ax: x, ay: y, am: 'cursor', k: 0 },
     trail: [],
   };
 }
@@ -146,7 +145,6 @@ export function refreshStats(p: Player) {
   p.stats = computeStats(p.hero, p.passives, { haste: p.hasteBonus }, p.boons, { items: p.items, bonus: p.bonus });
   if (p.stats.maxHp > before && isAlive(p)) p.hp += p.stats.maxHp - before;
   p.hp = Math.min(p.hp, p.stats.maxHp);
-  p.run.peakHp = Math.max(p.run.peakHp, p.stats.maxHp);
 }
 
 /** `by` is set for a heal from a hero's weapon or ability, which sets and tasks count. */

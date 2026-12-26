@@ -1,9 +1,7 @@
-// What a run pays, and what it unlocks. The formula is the `shop.payout` block of docs/design-v3.md.
+// What a run pays. The formula is the `shop.payout` block of docs/design-v3.md.
 import { SHOP } from '../../shared/data/design';
 import { FULL_RUN_SECONDS } from '../../shared/data/rules';
 import type { PayoutParts } from '../../shared/protocol';
-import type { HeroId } from '../../shared/types';
-import type { Player } from './players';
 import type { World } from './world';
 
 /** The share of the boss's health the team has taken off. */
@@ -44,15 +42,4 @@ export function payoutFor(world: World, goldRank = 0): { parts: PayoutParts; tot
   const total = Math.floor(sum * (1 + rate * goldRank) + 1e-9);
   parts.bonus = total - Math.floor(sum + 1e-9);
   return { parts, total };
-}
-
-/** Which locked heroes this player's run has earned. */
-export function earnedHeroes(world: World, p: Player): HeroId[] {
-  const earned: Partial<Record<HeroId, boolean>> = {
-    ombru: p.run.peakHp >= 1800,
-    veskir: p.run.crits >= 300,
-    nacreth: world.map.id === 'camp' && world.boss !== null,
-    tullo: p.run.evolutions >= 2,
-  };
-  return SHOP.heroes.locked.map((l) => l.id).filter((id) => earned[id]);
 }

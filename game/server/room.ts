@@ -9,7 +9,7 @@ import type { HeroId } from '../shared/types';
 import { snapshotEncoder } from '../shared/wire';
 import { PingTracker } from './ping';
 import { ProfileStore } from './profiles';
-import { payoutFor, earnedHeroes, leftTooEarly } from './sim/payout';
+import { payoutFor, leftTooEarly } from './sim/payout';
 import { sharedFrame, snapshotFor } from './snapshot';
 import { World } from './sim/world';
 
@@ -148,8 +148,8 @@ export class Room {
     const run = payoutFor(world, player.ranks.gold_gain ?? 0);
     const parts = nothing ? Object.fromEntries(Object.keys(run.parts).map((k) => [k, 0])) as unknown as PayoutParts : run.parts;
     const earned = nothing ? 0 : run.total;
-    const { gold, starter, unlocked } = this.profiles.pay(member.pid, earned, earnedHeroes(world, player));
-    member.payout = { t: 'payout', parts, total: earned + starter, gold, unlocked, ...(starter ? { starter } : {}) };
+    const { gold, starter } = this.profiles.pay(member.pid, earned);
+    member.payout = { t: 'payout', parts, total: earned + starter, gold, unlocked: [], ...(starter ? { starter } : {}) };
     this.sendTo(member, member.payout);
   }
 
@@ -186,6 +186,9 @@ export class Room {
         break;
       case 'in':
         this.world?.setInput(id, msg);
+        break;
+      case 'vote':
+        this.world?.vote(id, msg.v);
         break;
       case 'choose':
         this.world?.choose(id, msg.r, msg.i);
@@ -238,7 +241,8 @@ export class Room {
     if (members.some((m) => !m.away)) world.step(dt);
     if (world.state.kind === 'won' || world.state.kind === 'lost') for (const m of members) this.pay(m);
     for (const m of members) {
-      if (!m.away) continue;
+      // A paused team is waiting, so a dropped player's seat waits with it.
+      if (!m.away || world.pause.paused) continue;
       m.away -= dt;
       if (m.away <= 0) this.leave(m.id);
     }

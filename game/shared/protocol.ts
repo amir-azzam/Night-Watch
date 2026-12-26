@@ -16,7 +16,7 @@ export interface InputMsg {
   ax: number; ay: number; // the cursor, world units
   am: AimMode;
   k: number; // ability keys pressed, as slotBit bits, and DODGE_BIT
-  u: boolean; // interact key held
+  u: boolean; // interact key held. Unused since v4: chests and crates open by standing on them
 }
 
 /**
@@ -45,6 +45,8 @@ export type ClientMsg =
   | { t: 'map'; id: MapId } // host only
   | { t: 'pong'; n: number } // answer to ping
   | InputMsg
+  // A yes or no on pausing, or on resuming while paused. A yes with no vote open calls one.
+  | { t: 'vote'; v: boolean }
   | { t: 'choose'; r: number; i: number } // r: pick round, so a late double click cannot spill over. i: 0 to 3
   | { t: 'again' };
 
@@ -110,7 +112,7 @@ export interface HeroSelectInfo {
   // evoTaskText(id, evoNeedFor(id, seconds, players)) from data/goals.ts.
   evolution: { name: string; effect: string; task: string; taskTemplate: string };
   sets: { id: string; name: string; items: ItemId[]; bonus: string }[];
-  locked: { gold: number; task: string } | null; // null for the heroes free from the start
+  locked: { gold: number; task: string } | null; // null for the heroes free from the start. task is a stock line, not a task
 }
 
 export interface PlayerSnap {
@@ -146,6 +148,7 @@ export interface SelfSnap {
   evo: { n: number; need: number; state: 'working' | 'ready' | 'evolved' };
   rerolls: number; // pick rerolls left
   revives: number; // self revives left, from Second chance
+  pauses: number; // pause votes you may still call this run. Playing alone there is no limit, and this stays full
 }
 
 export interface BossSnap {
@@ -184,7 +187,17 @@ export interface MapQuestSnap {
   cans: [x: number, y: number, carrier: number][]; // carry step: cans not delivered yet. carrier 0 = on the ground
 }
 
-/** The item chest. Hold the interact key next to it to open it. */
+/**
+ * Set while the run is paused or a vote is open. A vote asks to pause, or to resume when paused.
+ * It passes at `need` yes votes and closes by itself after `left` seconds.
+ */
+export interface PauseSnap {
+  paused: boolean;
+  voted: number[]; // player ids who voted for the pause in force
+  vote: { yes: number[]; no: number[]; need: number; left: number } | null;
+}
+
+/** The item chest. Stand on it to open it: `hold` fills the ring. */
 export interface ChestSnap {
   x: number; y: number;
   left: number; // seconds before it is gone
@@ -254,6 +267,7 @@ export interface Snapshot {
   q: QuestSnap | null;
   mq: MapQuestSnap | null;
   chest: ChestSnap | null;
+  pause: PauseSnap | null;
   map: MapId;
   lost: 'wiped' | 'enrage' | null;
   host: number;
@@ -268,7 +282,8 @@ export type ServerMsg =
   | { t: 'ping'; n: number }
   | { t: 'profile'; profile: ProfileView; error?: string } // error says why a buy or unlock was refused
   // Sent once when the run ends, or on leaving. gold is the new balance. total is the sum of parts
-  // and starter, the one-time top up of a profile's first paid run.
+  // and starter, the one-time top up of a profile's first paid run. unlocked is always empty since
+  // v4: heroes are only bought.
   | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[]; starter?: number }
   | Snapshot
   | { t: 'err'; msg: string };
@@ -315,6 +330,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case 'leave':
       return { t: 'leave' };
+    case 'vote':
+      return { t: 'vote', v: m.v === true };
     case 'reroll': {
       const r = num(m.r, 0, 1e9);
       return r === null ? null : { t: 'reroll', r };

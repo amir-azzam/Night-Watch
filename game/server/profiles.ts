@@ -9,7 +9,7 @@ import type { HeroId } from '../shared/types';
 export interface Profile {
   gold: number;
   ranks: Record<string, number>;
-  unlocked: HeroId[]; // locked heroes bought or earned
+  unlocked: HeroId[]; // locked heroes bought (or earned before v4)
   starter?: boolean; // the one-time first run award is spent
 }
 
@@ -108,16 +108,15 @@ export class ProfileStore {
   }
 
   /**
-   * Adds a run's gold and the heroes it earned. The first run that pays anything is topped up
-   * so the balance buys the cheapest upgrade. Returns the balance, the top up and the new unlocks.
+   * Adds a run's gold. The first run that pays anything is topped up so the balance buys the
+   * cheapest upgrade. Returns the balance and the top up.
    */
-  pay(pid: string, gold: number, earned: readonly HeroId[]): { gold: number; starter: number; unlocked: HeroId[] } {
+  pay(pid: string, gold: number): { gold: number; starter: number } {
     const p = this.read(pid);
-    const unlocked = earned.filter((h) => locked(h) && !p.unlocked.includes(h));
     const first = !p.starter && gold > 0;
     const starter = first ? Math.max(0, STARTER_GOLD - p.gold - gold) : 0;
-    const next = { ...p, gold: p.gold + gold + starter, unlocked: [...p.unlocked, ...unlocked], starter: p.starter || first };
+    const next = { ...p, gold: p.gold + gold + starter, starter: p.starter || first };
     this.write(pid, next);
-    return { gold: next.gold, starter, unlocked };
+    return { gold: next.gold, starter };
   }
 }

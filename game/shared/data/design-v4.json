@@ -1,0 +1,303 @@
+{
+  "rulesV4": {
+    "aimModes": {
+      "key": "C",
+      "cycle": [
+        "auto",
+        "cursor",
+        "manual"
+      ],
+      "default": "cursor",
+      "list": [
+        {
+          "id": "auto",
+          "name": "Full auto",
+          "text": "Weapons and abilities fire by themselves.",
+          "weaponAim": "nearest enemy",
+          "casts": "auto",
+          "castAim": "nearest enemy, the boss first for R"
+        },
+        {
+          "id": "cursor",
+          "name": "Auto attack",
+          "text": "Your weapon fires by itself. You cast abilities at the mouse.",
+          "weaponAim": "nearest enemy",
+          "casts": "player",
+          "castAim": "mouse"
+        },
+        {
+          "id": "manual",
+          "name": "Full manual",
+          "text": "Your weapon and your abilities follow the mouse.",
+          "weaponAim": "mouse",
+          "casts": "player",
+          "castAim": "mouse"
+        }
+      ]
+    },
+    "questCircle": {
+      "radiusScale": 1.5,
+      "scaled": [
+        "search",
+        "hold",
+        "escort",
+        "crate quest capture zone"
+      ],
+      "notScaled": [
+        "carry pickup",
+        "carry deliver",
+        "flag",
+        "flag base",
+        "crate",
+        "chest"
+      ],
+      "rateByPlayers": [
+        1,
+        1.5,
+        2,
+        2.5
+      ],
+      "perExtraPlayer": 0.5,
+      "whenEmpty": "keeps its progress",
+      "enemiesInside": "no effect",
+      "downedPlayersCount": false
+    },
+    "standToOpen": {
+      "key": null,
+      "chest": {
+        "seconds": 0.5,
+        "radius": 100
+      },
+      "crate": {
+        "seconds": 1,
+        "radius": 100
+      },
+      "whenEmpty": "starts over",
+      "morePlayers": "no faster"
+    },
+    "pauseVote": {
+      "keys": [
+        "P",
+        "Esc menu"
+      ],
+      "windowSeconds": 10,
+      "passes": "yes votes >= floor(connected / 2) + 1",
+      "needed": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3
+      },
+      "callerCountsAsYes": true,
+      "closesEarly": "when a majority can no longer be reached",
+      "callsPerPlayerPerRun": 3,
+      "failedCallsCount": true,
+      "resume": {
+        "sameVote": true,
+        "usesACall": false,
+        "countdownSeconds": 3
+      },
+      "notDuring": [
+        "lobby",
+        "result screen"
+      ],
+      "frozen": "everything in the run, open card picks and the seats of dropped players included"
+    },
+    "heroUnlocks": {
+      "by": "gold only",
+      "tasks": null,
+      "free": [
+        "torven",
+        "pella",
+        "sivra",
+        "brontel",
+        "kestil",
+        "dorrum"
+      ],
+      "prices": {
+        "ombru": 300,
+        "veskir": 300,
+        "nacreth": 300,
+        "tullo": 300
+      },
+      "keep": "heroes a profile already owns stay owned"
+    }
+  },
+  "autoCast": {
+    "order": [
+      "R",
+      "F",
+      "E",
+      "Q"
+    ],
+    "retrySeconds": 0.1,
+    "reach": "the ability's own reach, or 250 units when it has none",
+    "counts": "zombies and the boss, not pods",
+    "bossCounts": "she is always enough on her own",
+    "dashSafety": "no dash that would end inside an enemy or boss warning",
+    "byHero": [
+      {
+        "hero": "pella",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 3
+        },
+        "F": {
+          "enemies": 4,
+          "within": 200
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "sivra",
+        "Q": {
+          "allyBelowHp": 0.75
+        },
+        "E": [
+          {
+            "allyBelowHp": 0.75
+          },
+          {
+            "enemies": 4
+          }
+        ],
+        "F": {
+          "enemies": 3
+        },
+        "R": [
+          {
+            "enemies": 6
+          },
+          {
+            "allyBelowHp": 0.4
+          }
+        ]
+      },
+      {
+        "hero": "brontel",
+        "Q": {
+          "enemies": 3,
+          "within": 200
+        },
+        "E": {
+          "enemies": 3
+        },
+        "F": {
+          "enemies": 3
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "ombru",
+        "Q": {
+          "enemies": 3
+        },
+        "E": {
+          "enemies": 3
+        },
+        "F": {
+          "enemies": 3
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "kestil",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 2
+        },
+        "F": {
+          "enemiesOnTheWayBack": 1
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "dorrum",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 4
+        },
+        "F": {
+          "enemies": 1
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "veskir",
+        "Q": {
+          "enemies": 1
+        },
+        "E": {
+          "enemies": 1
+        },
+        "F": {
+          "enemies": 1
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "nacreth",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 4
+        },
+        "F": {
+          "lostHpIn3s": 0.25
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "tullo",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 3
+        },
+        "F": {
+          "enemies": 3
+        },
+        "R": {
+          "enemies": 6
+        }
+      },
+      {
+        "hero": "torven",
+        "Q": {
+          "enemies": 2
+        },
+        "E": {
+          "enemies": 4
+        },
+        "F": {
+          "enemies": 3
+        },
+        "R": {
+          "enemies": 6
+        }
+      }
+    ]
+  }
+}

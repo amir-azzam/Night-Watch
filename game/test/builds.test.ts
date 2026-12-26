@@ -184,7 +184,7 @@ describe('what a snapshot carries for the screens', () => {
     world.time = 900 * ENDGAME_FROM;
     levelUp(world);
     // A chest nobody is working on loses its hold, so set it after the steps.
-    world.chest!.hold = 0.75;
+    world.chest!.hold = 0.25;
     const snap = snapshotFor(world, p.id, p.id, sharedFrame(world), 0);
     expect(snap.me!.items).toEqual(['plate_carrier']);
     expect(snap.me!.slots).toBe(6);

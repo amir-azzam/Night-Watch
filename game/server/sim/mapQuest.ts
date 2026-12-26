@@ -1,7 +1,7 @@
 // The quest of the map itself: open from the first seconds until the boss arrives, next to the
 // crate quests, with a reward that lasts the rest of the run.
 import { MAP_QUESTS, type MapQuestRow, type Point, type QuestStep } from '../../shared/data/design';
-import { ENEMY_SOFT_CAP, FULL_RUN_SECONDS, hpGrowth } from '../../shared/data/rules';
+import { ENEMY_SOFT_CAP, FULL_RUN_SECONDS, QUEST_CIRCLE, hpGrowth, questFillRate } from '../../shared/data/rules';
 import { addTelegraph } from './effects';
 import { forEachInCircle, hurtEnemy, isOrdinary, ringPoint, runMinutes, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
@@ -53,7 +53,7 @@ function startStep(world: World, q: MapQuest, index: number) {
   Object.assign(q, { step: index, kind: step.kind, count: 0, spawnIn: 0, cans: [], points: [] });
   const point = (p: Point, r: number, need: number): QuestPoint => ({ x: p.x, y: p.y, r, need, progress: 0, done: false });
   if (step.kind === 'search' || step.kind === 'hold') {
-    q.points = points.map((p) => point(p, step.radius!, secondsOf(world, q.row, step.seconds!)));
+    q.points = points.map((p) => point(p, step.radius! * QUEST_CIRCLE.scale, secondsOf(world, q.row, step.seconds!)));
     q.need = q.points.length;
   } else if (step.kind === 'carry') {
     q.cans = take(step.from!).map((c) => ({ x: c.x, y: c.y, carrier: 0 }));
@@ -149,12 +149,9 @@ function carryStep(world: World, q: MapQuest, step: QuestStep) {
 function timedStep(world: World, q: MapQuest, step: QuestStep, dt: number) {
   for (const p of q.points) {
     if (p.done) continue;
-    const inside = world.players.some((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2);
-    if (!inside) {
-      if (step.progressWhenEmpty !== 'kept') p.progress = Math.max(0, p.progress - dt);
-      continue;
-    }
-    p.progress += dt;
+    const inside = world.players.filter((o) => isAlive(o) && dist2(o.x, o.y, p.x, p.y) <= p.r ** 2).length;
+    if (!inside) continue;
+    p.progress += dt * questFillRate(inside);
     if (p.progress >= p.need - 1e-9) {
       p.done = true;
       q.count++;
