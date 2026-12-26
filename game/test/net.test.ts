@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, OPEN_MAP } from '../shared/data/map';
+import { DODGE } from '../shared/data/rules';
 import type { Snapshot } from '../shared/protocol';
 import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { dirOf, easeAngle, facesLeft } from '../client/anim/direction';
@@ -104,26 +105,41 @@ describe('interpolation', () => {
 });
 
 /** The server moves your hero with what you pressed, `lag` ms after, and reports it `lag` ms later. */
-function walk(lag: number) {
+function walk(lag: number, dodgeAt = Infinity) {
   const predictor = new Predictor();
   const speed = 300, frame = 1000 / 60;
-  const inputs: { at: number; mx: number; seq: number }[] = [];
-  const reports: { at: number; x: number; ack: number }[] = [];
+  const inputs: { at: number; mx: number; seq: number; dodge: boolean }[] = [];
+  const reports: { at: number; x: number; ack: number; dashing: boolean }[] = [];
+  let dash = 0, dodged = false;
   let server = 1000, ack = 0, held = 0, next = 0, sent = 0, nextTick = 0;
   const drawn: number[] = [];
   for (let n = 0; n < 240; n++) {
     const now = n * frame;
     const mx = now < 2000 ? 1 : 0;
-    if (n % 2 === 0) inputs.push({ at: now, mx, seq: ++sent });
+    const press = !dodged && now >= dodgeAt;
+    if (press) {
+      dodged = true;
+      predictor.dodge(now, { x: mx, y: 0 }, { x: 1, y: 0 });
+    }
+    if (n % 2 === 0 || press) inputs.push({ at: now, mx, seq: ++sent, dodge: press });
     while (now >= nextTick) {
-      while (next < inputs.length && inputs[next].at + lag <= nextTick) { held = inputs[next].mx; ack = inputs[next].seq; next++; }
-      server += held * speed * DT;
-      reports.push({ at: nextTick + lag, x: server, ack });
+      while (next < inputs.length && inputs[next].at + lag <= nextTick) {
+        held = inputs[next].mx;
+        ack = inputs[next].seq;
+        if (inputs[next].dodge) dash = DODGE.seconds;
+        next++;
+      }
+      const dashing = dash > 1e-9;
+      if (dashing) {
+        server += (DODGE.distance / DODGE.seconds) * Math.min(DT, dash);
+        dash -= DT;
+      } else server += held * speed * DT;
+      reports.push({ at: nextTick + lag, x: server, ack, dashing });
       nextTick += 1000 / 30;
     }
     while (reports.length && reports[0].at <= now) {
       const r = reports.shift()!;
-      predictor.correct(now, { x: r.x, y: 1000, sentAt: inputs[r.ack - 1]?.at ?? now, dashing: false });
+      predictor.correct(now, { x: r.x, y: 1000, sentAt: inputs[r.ack - 1]?.at ?? now, dashing: r.dashing });
     }
     drawn.push(predictor.step({ x: 1000, y: 1000 }, { now, dt: frame / 1000, move: { x: mx, y: 0 }, speed, map: OPEN_MAP }).x);
   }
@@ -139,6 +155,20 @@ describe('prediction', () => {
       expect(Math.abs(drawn.at(-1)! - server)).toBeLessThan(5);
       // Moves from the first frame, whatever the ping.
       expect(drawn[1]).toBeGreaterThan(drawn[0]);
+    }
+  });
+});
+
+describe('a predicted dodge', () => {
+  it('goes out at once and never snaps back while the server catches up', () => {
+    for (const lag of [10, 75, 150]) {
+      const { drawn, server } = walk(lag, 500);
+      const k = Math.ceil(500 / (1000 / 60));
+      // Most of the dodge is on screen 0.2 s after the press.
+      expect(drawn[k + 12] - drawn[k], `one way ${lag} ms`).toBeGreaterThan(180);
+      const back = Math.max(...drawn.slice(1).map((x, i) => drawn[i] - x));
+      expect(back, `one way ${lag} ms`).toBeLessThan(15);
+      expect(Math.abs(drawn.at(-1)! - server)).toBeLessThan(10);
     }
   });
 });

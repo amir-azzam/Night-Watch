@@ -44,7 +44,7 @@ function bot(index, deflate) {
     ws.binaryType = 'nodebuffer';
     const send = (m) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
     const brain = makeBrain(index);
-    const stats = { ws, deflate, you: 0, payload: 0, snaps: 0, wireFrom: 0, wire: 0, keys: {}, arrive: [], skew: [], counts: { e: 0, pr: 0, pk: 0 }, max: 0 };
+    const stats = { ws, deflate, you: 0, payload: 0, json: 0, snaps: 0, wireFrom: 0, wire: 0, keys: {}, arrive: [], skew: [], counts: { e: 0, pr: 0, pk: 0 }, max: 0 };
     let seq = 0, picked = 0, last = null;
     const unpack = wire?.snapshotDecoder();
     const input = setInterval(() => {
@@ -73,6 +73,7 @@ function bot(index, deflate) {
       if (!measuring || msg.ph !== 'running') { last = null; return; }
       const size = isBinary ? raw.length : Buffer.byteLength(String(raw));
       stats.payload += size;
+      stats.json += JSON.stringify(msg).length;
       stats.max = Math.max(stats.max, size);
       stats.snaps++;
       for (const [k, v] of Object.entries(msg)) stats.keys[k] = (stats.keys[k] ?? 0) + JSON.stringify(v).length + k.length + 4;
@@ -82,7 +83,8 @@ function bot(index, deflate) {
       if (last) {
         stats.arrive.push(now - last.now);
         // How far the server stamp strays from the sim time it describes.
-        stats.skew.push(msg.st - last.st - (msg.time - last.time) * 1000);
+        // time is rounded to 10 ms, so it is read back as a whole number of 30 Hz ticks.
+        stats.skew.push(msg.st - last.st - Math.round((msg.time - last.time) * 30) * (1000 / 30));
       }
       last = { now, st: msg.st, time: msg.time };
     });
@@ -180,6 +182,7 @@ console.log(`on screen           ${(a.counts.e / a.snaps).toFixed(0)} zombies, $
 console.log(`snapshots per s     ${(a.snaps / span).toFixed(1)}`);
 console.log(`snapshot size       mean ${(a.payload / a.snaps).toFixed(0)} B, max ${a.max} B`);
 console.log(`payload per client  ${kb(a.payload / span)} KB/s before compression`);
+console.log(`same frames as JSON ${kb(a.json / span)} KB/s`);
 for (const c of clients) console.log(`wire per client     ${kb(c.wire / span)} KB/s ${c.deflate ? 'deflate' : 'no compression'}`);
 console.log(`as JSON by field    ${Object.entries(a.keys).map(([k, v]) => [k, v / a.snaps]).filter(([, v]) => v > 60).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}`);
 console.log(`arrival gap         p50 ${q(a.arrive, 0.5).toFixed(1)}, p99 ${q(a.arrive, 0.99).toFixed(1)}, max ${q(a.arrive, 1).toFixed(1)} ms`);

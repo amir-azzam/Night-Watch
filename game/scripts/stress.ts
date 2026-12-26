@@ -6,6 +6,7 @@ import { World } from '../server/sim/world';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { ENEMY_SOFT_CAP, SNAP_HZ, TICK_HZ } from '../shared/data/rules';
 import { SHARED_WEAPON_IDS } from '../shared/data/weapons';
+import { snapshotEncoder } from '../shared/wire';
 
 const world = new World({ seed: 5, runSeconds: 1e9 });
 HERO_IDS.forEach((hero, i) => world.addPlayer(i + 1, hero, hero));
@@ -17,6 +18,7 @@ world.players.forEach((p, i) => {
   for (const w of p.weapons) Object.assign(w, { level: 5, evolved: true });
 });
 
+const encoders = world.players.map(() => snapshotEncoder());
 const ticks = TICK_HZ * 60;
 const times: number[] = [];
 let snapOwed = 0;
@@ -40,7 +42,7 @@ for (let t = 0; t < ticks; t++) {
   if (snapOwed >= 1) {
     snapOwed -= 1;
     const shared = sharedFrame(world);
-    for (const p of world.players) JSON.stringify(snapshotFor(world, p.id, 1, shared, 0));
+    world.players.forEach((p, i) => encoders[i](snapshotFor(world, p.id, 1, shared, 0)));
     world.fx = [];
   }
   times.push(performance.now() - began);
