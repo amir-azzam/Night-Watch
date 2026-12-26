@@ -226,6 +226,43 @@ const scenes = {
     await page.context().close();
   },
 
+  // Every type side by side, in colour and in grey, then the one off pulses and the strips.
+  async circles() {
+    const { page, world, p } = await run('CIRC', 'Pella', {});
+    world.spawning = false;
+    clear(world);
+    const centre = { x: p.x, y: p.y };
+    const slot = (i) => ({ x: centre.x + ((i % 5) - 2) * 300, y: centre.y + (Math.floor(i / 5) - 1) * 270 });
+    const types = ['heal', 'damage', 'hazard', 'slow', 'shield', 'pull', 'warnEnemy', 'warnBoss', 'quest', 'chest', 'pickup', 'revive', 'buff', 'arena'];
+    const set = (list) => page.evaluate((circles) => window.gameScene.gallery.splice(0, 999, ...circles), list);
+    // The middle slot holds the player.
+    const at = (i) => slot(i >= 7 ? i + 1 : i);
+    await set(types.map((type, i) => ({ type, ...at(i), r: 120, progress: 0.6, inside: 2, frozen: type === 'slow' })));
+    await sleep(900);
+    await shot(page, 'circles');
+    const grey = await page.addStyleTag({ content: 'canvas { filter: grayscale(1) }' });
+    await shot(page, 'circles-grey');
+    await grey.evaluate((el) => el.remove());
+    await set(types.slice(0, 13).map((type, i) => ({ type, ...at(i), r: 120, pulse: 0.3 })));
+    await sleep(400);
+    await shot(page, 'circles-pulses');
+    await set([
+      ...['damage', 'slow', 'warnEnemy', 'warnBoss', 'buff'].map((type, i) => (
+        { type, x: centre.x - 700, y: centre.y - 380 + i * 140, r: 45, len: 520, angle: 0, progress: 0.5 }
+      )),
+      { type: 'warnBoss', x: centre.x + 150, y: centre.y - 380, r: 45, len: 640, angle: 0, progress: 0.4, gap: 380 },
+      { type: 'damage', x: centre.x + 300, y: centre.y - 90, r: 220, angle: 0, arc: 1.4, progress: 0.5 },
+      { type: 'warnBoss', x: centre.x + 300, y: centre.y + 260, r: 300, angle: 0.2, arc: 2.1, progress: 0.6 },
+      { type: 'damage', x: centre.x - 450, y: centre.y + 400, r: 120, mark: true, progress: 0.6 },
+      { type: 'heal', x: centre.x - 130, y: centre.y + 400, r: 120, seat: 0x6fb7ff, also: 'damage' },
+      { type: 'shield', x: centre.x + 150, y: centre.y + 130, r: 110, seat: 0xff8ad1, also: 'pull' },
+    ]);
+    await sleep(900);
+    await shot(page, 'circles-strips');
+    await set([]);
+    await page.context().close();
+  },
+
   async quests() {
     const { page, world, p } = await run('QEST', 'Brontel', { others: ['kestil'] });
     world.spawning = false;
