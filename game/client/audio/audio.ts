@@ -1,27 +1,48 @@
-// Plays audio/manifest.json when it exists: {sfx: {name: [files]}, music: {menu, run, boss}}.
-// A missing manifest or file means silence, never an error.
+// Effects come from audio/manifest.json: {sfx: {name: [files]}}. Music is composed in code, see
+// score.ts. A missing manifest or file means that sound is silent, never an error.
 import { onSettings, settings } from '../settings';
-import { SOUND_RULES, Throttle, type Music, type Sfx } from './cues';
+import type { Snapshot } from '../../shared/protocol';
+import { SOUND_RULES, Throttle, Voices, type Music, type Sfx } from './cues';
+import { mood } from './danger';
+import { MusicEngine, type Scene } from './engine';
+import { buses, type Buses } from './mix';
 
-const FADE_SECONDS = 1.5;
 const ROOT = 'audio/';
+/** Music is booked this far ahead, which covers the slow timers of a background tab. */
+const AHEAD_SECONDS = 1.5;
+const TICK_MS = 200;
 
-interface Manifest { sfx?: Record<string, string[] | string>; music?: Partial<Record<Music, string>> }
+interface Manifest { sfx?: Record<string, string[] | string> }
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
-  private sfxGain!: GainNode;
-  private musicGain!: GainNode;
-  private masterGain!: GainNode;
+  private out: Buses | null = null;
+  private engine: MusicEngine | null = null;
   private sounds = new Map<string, AudioBuffer[]>();
-  private tracks = new Map<Music, AudioBuffer>();
-  private playing: { name: Music; source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wanted: Music = 'menu';
   private throttle = new Throttle();
+  private voices = new Voices();
   /** How many times each sound has started, for the screenshot check. */
   readonly counts: Record<string, number> = {};
 
   async load() {
+    let ctx: AudioContext;
+    try {
+      ctx = this.ctx = new AudioContext();
+    } catch {
+      return;
+    }
+    this.out = buses(ctx);
+    this.engine = new MusicEngine(ctx, this.out.music, Math.floor(Math.random() * 2 ** 31));
+    this.applyVolume();
+    onSettings(() => this.applyVolume());
+    // Browsers keep audio silent until the player does something.
+    const unlock = () => void ctx.resume().catch(() => {});
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    unlock();
+    setInterval(() => this.tick(), TICK_MS);
+
     let manifest: Manifest;
     try {
       const res = await fetch(`${ROOT}manifest.json`);
@@ -31,34 +52,12 @@ export class GameAudio {
     } catch {
       return;
     }
-    const ctx = (this.ctx = new AudioContext());
-    this.masterGain = ctx.createGain();
-    this.masterGain.connect(ctx.destination);
-    this.sfxGain = ctx.createGain();
-    this.sfxGain.connect(this.masterGain);
-    this.musicGain = ctx.createGain();
-    this.musicGain.connect(this.masterGain);
-    this.applyVolume();
-    onSettings(() => this.applyVolume());
-    // Browsers keep audio silent until the player does something.
-    const unlock = () => void ctx.resume().catch(() => {});
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
-    unlock();
-
     for (const [name, files] of Object.entries(manifest.sfx ?? {})) {
       for (const file of [files].flat()) {
         void this.buffer(file).then((b) => {
           if (b) this.sounds.set(name, [...(this.sounds.get(name) ?? []), b]);
         });
       }
-    }
-    for (const [name, file] of Object.entries(manifest.music ?? {}) as [Music, string][]) {
-      void this.buffer(file).then((b) => {
-        if (!b) return;
-        this.tracks.set(name, b);
-        if (name === this.wanted) this.startMusic();
-      });
     }
   }
 
@@ -73,59 +72,56 @@ export class GameAudio {
   }
 
   private applyVolume() {
-    this.masterGain.gain.value = settings.master;
-    this.sfxGain.gain.value = settings.sfx;
-    this.musicGain.gain.value = settings.music;
+    this.out?.volume(settings.master, settings.music, settings.sfx);
   }
 
   play(name: Sfx, loudness = 1) {
     const ctx = this.ctx;
     const takes = this.sounds.get(name);
-    if (!ctx || ctx.state !== 'running' || !takes) return;
+    if (!ctx || !this.out || ctx.state !== 'running' || !takes) return;
     const rule = SOUND_RULES[name];
-    if (!this.throttle.ok(name, ctx.currentTime, rule.gap)) return;
+    if (!this.voices.free(name, rule.voices) || !this.throttle.ok(name, ctx.currentTime, rule.gap)) return;
     const source = ctx.createBufferSource();
     source.buffer = takes[Math.floor(Math.random() * takes.length)];
     source.playbackRate.value = 1 + (Math.random() * 2 - 1) * rule.vary;
     const gain = ctx.createGain();
-    gain.gain.value = rule.gain * loudness;
-    source.connect(gain).connect(this.sfxGain);
+    gain.gain.value = rule.gain * loudness * (1 - Math.random() * rule.varyGain);
+    source.connect(gain).connect(this.out.sfx);
+    source.onended = this.voices.take(name);
     source.start();
     this.counts[name] = (this.counts[name] ?? 0) + 1;
   }
 
-  /** Crossfades to the track for this state. */
+  /** Which part of the game the music is for. */
   music(name: Music) {
-    if (name === this.wanted && this.playing) return;
+    if (name === 'menu') mood.reset();
     this.wanted = name;
-    this.startMusic();
+    this.tick();
   }
 
-  get track() {
-    return this.playing?.name ?? null;
+  /**
+   * How much danger the crew is in: a number from 0 to 1, or a snapshot to read it from. musicFor()
+   * already does this for every snapshot, so only other callers need it.
+   */
+  intensity(danger: number | Snapshot) {
+    if (typeof danger === 'number') mood.set(danger, performance.now() / 1000);
+    else mood.observe(danger);
   }
 
-  private startMusic() {
+  get track(): Music | null {
+    return this.engine ? this.wanted : null;
+  }
+
+  /** The layers now playing. */
+  get scene(): Scene {
+    return this.wanted === 'menu' ? 'menu' : this.wanted === 'boss' ? 'boss' : mood.mood;
+  }
+
+  private tick() {
     const ctx = this.ctx;
-    const buffer = this.tracks.get(this.wanted);
-    if (!ctx || this.playing?.name === this.wanted) return;
-    const old = this.playing;
-    if (old) {
-      old.gain.gain.setValueAtTime(old.gain.gain.value, ctx.currentTime);
-      old.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + FADE_SECONDS);
-      old.source.stop(ctx.currentTime + FADE_SECONDS);
-      this.playing = null;
-    }
-    if (!buffer) return;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_SECONDS);
-    source.connect(gain).connect(this.musicGain);
-    source.start();
-    this.playing = { name: this.wanted, source, gain };
+    if (!ctx || !this.engine || ctx.state !== 'running') return;
+    this.engine.set(this.scene);
+    if (settings.master > 0 && settings.music > 0) this.engine.schedule(ctx.currentTime + AHEAD_SECONDS);
   }
 }
 
