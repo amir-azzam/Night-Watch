@@ -2,6 +2,7 @@
 import { MAP_SIZE, type EventZone } from '../../shared/data/map';
 import { QUEST_CIRCLE, questFillRate, questScale } from '../../shared/data/rules';
 import type { QuestKind } from '../../shared/types';
+import { circleType } from '../../shared/protocol';
 import { ringPoint, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
 import { collide, dist2 } from './geometry';
@@ -166,7 +167,7 @@ export function endQuest(world: World, success: boolean) {
   if (!success) { world.questStats.failed++; return; }
   world.questStats.succeeded++;
   if (CRATE_ITEM_QUESTS.includes(DROPS.indexOf(q.drop) + 1)) world.pickQueue.push('item');
-  world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0 });
+  world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0, ct: circleType('buff') });
   if (q.drop.reward === 'card') world.pickQueue.push('card');
   for (const p of world.players) {
     if (q.drop.reward === 'heal') heal(world, p, p.stats.maxHp * 0.25);

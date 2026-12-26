@@ -6,6 +6,7 @@ import type { AbilityData } from '../../shared/data/heroes';
 import { MAP_SIZE } from '../../shared/data/map';
 import { WEAPONS } from '../../shared/data/weapons';
 import type { HeroId } from '../../shared/types';
+import { circleType, type CircleType } from '../../shared/protocol';
 import { blastBonus } from './builds';
 import { addTelegraph, addZone, later, type Zone } from './effects';
 import {
@@ -70,10 +71,25 @@ function strike(c: Cast, x: number, y: number, r: number, damage: number, stun =
   return caught.length;
 }
 
-const boom = (c: Cast, x: number, y: number, r: number) => c.world.fx.push({ k: 'boom', x, y, r, o: c.p.id });
+/** What each ability does, Q, E, F and R, for the look of its circles. */
+const LOOKS: Record<HeroId, [CircleType, CircleType, CircleType, CircleType]> = {
+  pella: ['damage', 'damage', 'damage', 'damage'],
+  sivra: ['heal', 'heal', 'slow', 'heal'],
+  brontel: ['shield', 'shield', 'damage', 'shield'],
+  ombru: ['damage', 'damage', 'damage', 'damage'],
+  kestil: ['damage', 'buff', 'damage', 'damage'],
+  dorrum: ['damage', 'damage', 'pull', 'damage'],
+  veskir: ['damage', 'damage', 'buff', 'damage'],
+  nacreth: ['slow', 'pull', 'buff', 'slow'],
+  tullo: ['damage', 'pull', 'damage', 'damage'],
+  torven: ['slow', 'slow', 'damage', 'shield'],
+};
+const look = (c: Cast) => circleType(LOOKS[c.p.hero][c.slot]);
+
+const boom = (c: Cast, x: number, y: number, r: number, ct = look(c)) => c.world.fx.push({ k: 'boom', x, y, r, o: c.p.id, ct });
 
 function lane(c: Cast, x: number, y: number, a: number, len: number, width: number, damage: number, each?: (i: number) => void) {
-  c.world.fx.push({ k: 'beam', x, y, a, len, w: width, o: c.p.id });
+  c.world.fx.push({ k: 'beam', x, y, a, len, w: width, o: c.p.id, ct: look(c) });
   forEachInLane(c.world, x, y, a, len, width, (i) => {
     each?.(i);
     hit(c, i, damage);
@@ -84,7 +100,7 @@ function lane(c: Cast, x: number, y: number, a: number, len: number, width: numb
 const after = (c: Cast, seconds: number, fn: () => void) => later(c.world, seconds, () => { if (isAlive(c.p)) fn(); });
 
 /** The mark a player's own delayed strike leaves on the ground. */
-const warn = (c: Cast, t: number, shape: { x: number; y: number; r: number; len?: number; a?: number }) =>
+const warn = (c: Cast, t: number, shape: { x: number; y: number; r: number; len?: number; a?: number; ct?: number }) =>
   addTelegraph(c.world, { ...shape, t, owner: c.p.id });
 
 /** A zone that acts at time zero and then every `every` seconds, stopping before it expires. */
@@ -271,7 +287,7 @@ const brontel: CastFn[] = [
   (c) => {
     addShield(c.world, c.p, 55 + 5 * c.level + c.p.stats.armor, c.duration, c.p.id);
     c.p.reflectUntil = c.world.time + c.duration;
-    c.world.fx.push({ k: 'ring', x: c.p.x, y: c.p.y, r: 130, o: c.p.id });
+    c.world.fx.push({ k: 'ring', x: c.p.x, y: c.p.y, r: 130, o: c.p.id, ct: look(c) });
     return true;
   },
   // Gate crew.
@@ -321,7 +337,7 @@ const ombru: CastFn[] = [
     const { p } = c;
     for (let k = 0; k < Math.ceil(c.duration); k++) {
       const pulse = () => {
-        c.world.fx.push({ k: 'ring', x: p.x, y: p.y, r: c.radius, o: p.id });
+        c.world.fx.push({ k: 'ring', x: p.x, y: p.y, r: c.radius, o: p.id, ct: look(c) });
         strike(c, p.x, p.y, c.radius, c.power + p.stats.maxHp * 0.02, 0, -45);
       };
       if (k === 0) pulse();
@@ -338,7 +354,7 @@ const kestil: CastFn[] = [
     const spin = p.travel >= 750;
     if (spin) p.travel = 0;
     const arc = spin ? TAU : c.arc;
-    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc, o: p.id });
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc, o: p.id, ct: look(c) });
     forEachInCone(world, p.x, p.y, c.dir, c.range, arc, (i) => hit(c, i));
     return true;
   },
@@ -383,7 +399,7 @@ const kestil: CastFn[] = [
     p.invulnUntil = Math.max(p.invulnUntil, c.world.time + c.duration);
     for (let k = 0; k < 5; k++) {
       const cross = () => {
-        c.world.fx.push({ k: 'ring', x: home.x, y: home.y, r: c.radius, o: p.id });
+        c.world.fx.push({ k: 'ring', x: home.x, y: home.y, r: c.radius, o: p.id, ct: look(c) });
         strike(c, home.x, home.y, c.radius, c.power);
       };
       if (k === 0) cross();
@@ -397,7 +413,7 @@ const dorrum: CastFn[] = [
   // Hard berth: what hits a wall is stunned and takes it again, with its neighbours.
   (c) => {
     const { world, p } = c;
-    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id, ct: look(c) });
     const walls: { x: number; y: number; i: number }[] = [];
     forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => {
       const stopped = pushEnemy(world, i, p.x, p.y, 260);
@@ -544,11 +560,11 @@ const nacreth: CastFn[] = [
       stunEnemy(world, i, c.duration, p);
       caught.push([i, pool.id[i]]);
     });
-    warn(c, c.duration, { x: p.x, y: p.y, r: c.radius });
+    warn(c, c.duration, { x: p.x, y: p.y, r: c.radius, ct: look(c) });
     later(world, c.duration, () => {
       for (const [i, id] of caught) {
         if (!pool.alive[i] || pool.id[i] !== id) continue;
-        boom(c, pool.x[i], pool.y[i], 60);
+        boom(c, pool.x[i], pool.y[i], 60, circleType('damage'));
         hit(c, i);
       }
     });
@@ -560,7 +576,7 @@ const tullo: CastFn[] = [
   // Beachcomber: rake, gather the orbs and patch up.
   (c) => {
     const { world, p } = c;
-    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+    world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id, ct: look(c) });
     forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => hit(c, i));
     const orbs = grabPickups(world, p, (x, y) => {
       const off = Math.atan2(y - p.y, x - p.x) - c.dir;
@@ -608,7 +624,7 @@ const tullo: CastFn[] = [
         pulseIn -= dt;
         if (pulseIn <= 1e-9 && pulses-- > 0) {
           pulseIn += 1;
-          world.fx.push({ k: 'ring', x: z.x, y: z.y, r: z.r, o: p.id });
+          world.fx.push({ k: 'ring', x: z.x, y: z.y, r: z.r, o: p.id, ct: look(c) });
           strike(c, z.x, z.y, z.r, c.power);
         }
       },
@@ -622,7 +638,7 @@ const torven: CastFn[] = [
   (c) => {
     const { world, p } = c;
     const volley = () => {
-      world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id });
+      world.fx.push({ k: 'cone', x: p.x, y: p.y, r: c.range, a: c.dir, arc: c.arc, o: p.id, ct: look(c) });
       forEachInCone(world, p.x, p.y, c.dir, c.range, c.arc, (i) => {
         slowEnemy(world, i, 0.35, c.duration, 0.1, p);
         hit(c, i);
@@ -796,7 +812,7 @@ export function cast(world: World, p: Player, slot: number): boolean {
     a: data.shape === 'dash' && p.hero === 'pella' ? c.dir + Math.PI : c.dir,
     len: c.length, w: c.width,
     r: data.shape === 'cone' ? c.range : data.shape === 'self' ? 140 : data.shape === 'ally' ? 80 : c.radius,
-    arc: c.arc, o: p.id,
+    arc: c.arc, o: p.id, ct: look(c),
   });
 
   let wait = cooldownFor(data.cooldown, p.stats);

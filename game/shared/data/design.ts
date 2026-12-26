@@ -89,7 +89,8 @@ export interface EvolutionRow {
 export interface Point { x: number; y: number }
 
 export interface QuestStep {
-  kind: 'search' | 'hold' | 'carry' | 'destroy';
+  kind: 'search' | 'hold' | 'carry' | 'destroy' | 'escort';
+  path?: Point[]; // escort: the circle rolls along this as it fills
   points?: Point[];
   from?: Point[];
   to?: Point[];
@@ -117,7 +118,11 @@ export interface MapQuestRow {
   goalTemplate: string; // goal with {count} and {seconds}, filled by mapQuestTargets()
   availableFrom: number;
   steps: QuestStep[];
-  reward: { text: string; stats?: StatOp[]; rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number } };
+  reward: {
+    text: string;
+    stats?: StatOp[];
+    rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number; selfRevives?: number };
+  };
   testRun: { points: number; timeScale: number };
 }
 
@@ -180,7 +185,9 @@ export const ITEM_DROPS = data.itemDrops;
 const LOCKED_LINE = 'Earn gold in runs';
 export const SHOP = { ...data.shop, heroes: { ...data.shop.heroes, locked: data.shop.heroes.locked.map((h) => ({ ...h, task: LOCKED_LINE })) } };
 export const EVOLUTIONS = Object.fromEntries(data.evolutions.map((e) => [e.hero, e])) as Record<HeroId, EvolutionRow>;
-export const MAP_QUESTS = Object.fromEntries(data.mapQuests.map((q) => [q.map, q])) as Record<MapId, MapQuestRow>;
+export const MAP_QUESTS = Object.fromEntries(
+  [...data.mapQuests, ...(designV4.newMapQuests as unknown as MapQuestRow[])].map((q) => [q.map, q]),
+) as Record<MapId, MapQuestRow>;
 
 export function cardRow(kind: CardRow['kind'], id: string): CardRow {
   const row = CARD_ROWS.find((c) => c.kind === kind && c.id === id);
