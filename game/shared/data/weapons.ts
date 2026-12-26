@@ -2,6 +2,7 @@
 // evolution with its paired passive.
 import type { HeroId, PassiveId, Rarity, SharedWeaponId, WeaponId, WeaponKind } from '../types';
 import type { ProjKind } from '../protocol';
+import { CARD_ROWS, EVOLUTIONS, type EvolutionRow } from './design';
 import { HEROES, type LevelRow } from './heroes';
 import { HERO_IDS } from './heroIds';
 
@@ -40,8 +41,11 @@ export interface WeaponDef {
   range: number;
   color: number;
   levels: LevelRow[];
+  /** For a class weapon this is level 5 evolved. Lower levels scale the same way, see evolvedRow. */
   evolution?: LevelRow & { name: string };
+  /** The passive a shared weapon needs to evolve. Class weapons evolve through a task instead. */
   paired?: PassiveId;
+  scale?: EvolutionRow['scale'];
   params: WeaponParams;
   evoParams: WeaponParams;
 }
@@ -68,67 +72,67 @@ const rows = (cooldown: number[], count: number[], damage: number[], area: numbe
 const ranked = (cooldown: number, count: number, damage: number, area: number, duration?: number): LevelRow[] =>
   [0, 1, 2, 3, 4].map((i) => ({ cooldown, count, damage: damage * (1 + 0.25 * i), area, duration }));
 
-type Shared = Omit<WeaponDef, 'id' | 'evoParams'> & { evoParams?: WeaponParams };
+type Shared = Omit<WeaponDef, 'id' | 'name' | 'desc' | 'evoParams' | 'evolution'> & { evolution?: LevelRow; evoParams?: WeaponParams };
 
 const SHARED: Record<SharedWeaponId, Shared> = {
   orbit_blades: {
-    name: 'Orbit blades', desc: 'Spin blades around you.', rarity: 'common', kind: 'orbit', range: 0, color: 0xd8e6ff,
+    rarity: 'common', kind: 'orbit', range: 0, color: 0xd8e6ff,
     levels: rows([5, 4.8, 4.6, 4.4, 4.2], [2, 3, 3, 4, 5], [22, 26, 30, 34, 40], [150, 160, 170, 180, 190], [3, 3.5, 4, 4.5, 5]),
-    evolution: { name: 'Endless saws', cooldown: 1, count: 6, damage: 55, area: 250, duration: 5 },
+    evolution: { cooldown: 1, count: 6, damage: 55, area: 250, duration: 5 },
     paired: 'duration', params: {}, evoParams: { permanent: true },
   },
   chain_lightning: {
-    name: 'Chain lightning', desc: 'Shock the toughest enemy, then jump.', rarity: 'rare', kind: 'chain', range: 600, color: 0x9ad8ff,
+    rarity: 'rare', kind: 'chain', range: 600, color: 0x9ad8ff,
     levels: rows([3, 2.8, 2.6, 2.3, 2], [3, 4, 5, 6, 7], [35, 42, 50, 58, 68], [240, 250, 260, 270, 280]),
-    evolution: { name: 'Storm cage', cooldown: 1.5, count: 14, damage: 100, area: 320 },
+    evolution: { cooldown: 1.5, count: 14, damage: 100, area: 320 },
     paired: 'crit', params: {}, evoParams: { stun: 0.5 },
   },
   fire_arrows: {
-    name: 'Fire arrows', desc: 'Burn the ground under enemies.', rarity: 'common', kind: 'zone', range: 650, color: 0xff7030,
+    rarity: 'common', kind: 'zone', range: 650, color: 0xff7030,
     levels: rows([3.5, 3.3, 3, 2.8, 2.5], [1, 1, 2, 2, 3], [10, 13, 14, 17, 20], [90, 100, 110, 120, 130], [2.5, 2.75, 3, 3.25, 3.5]),
-    evolution: { name: 'Wildfire', cooldown: 2.2, count: 5, damage: 30, area: 170, duration: 4 },
+    evolution: { cooldown: 2.2, count: 5, damage: 30, area: 170, duration: 4 },
     paired: 'area', params: {}, evoParams: {},
   },
   hook_blade: {
-    name: 'Hook blade', desc: 'Cut outward, then steer the return by moving.', rarity: 'rare', kind: 'hook', range: 650, color: 0xf0d070,
+    rarity: 'rare', kind: 'hook', range: 650, color: 0xf0d070,
     levels: rows([2.4, 2.2, 2.1, 1.9, 1.7], [1, 1, 2, 2, 3], [40, 54, 54, 66, 76], [35, 40, 45, 50, 55]),
-    evolution: { name: 'Razor halo', cooldown: 1.5, count: 6, damage: 90, area: 65 },
+    evolution: { cooldown: 1.5, count: 6, damage: 90, area: 65 },
     paired: 'haste', params: {}, evoParams: { all: true },
   },
   damage_aura: {
-    name: 'Damage aura', desc: 'Burn nearby enemies.', rarity: 'common', kind: 'aura', range: 0, color: 0xfff0a0,
+    rarity: 'common', kind: 'aura', range: 0, color: 0xfff0a0,
     levels: rows([0.8, 0.75, 0.7, 0.62, 0.55], [1, 1, 1, 1, 1], [8, 10, 13, 16, 20], [150, 170, 190, 210, 230]),
-    evolution: { name: 'Radiant wall', cooldown: 0.5, count: 1, damage: 32, area: 300 },
+    evolution: { cooldown: 0.5, count: 1, damage: 32, area: 300 },
     paired: 'maxHp', params: {}, evoParams: { explode: 60 },
   },
   mines: {
-    name: 'Mines', desc: 'Leave traps behind you.', rarity: 'common', kind: 'mine', range: 0, color: 0xff6060,
+    rarity: 'common', kind: 'mine', range: 0, color: 0xff6060,
     levels: rows([3, 2.8, 2.5, 2.3, 2], [1, 2, 2, 3, 3], [60, 75, 95, 115, 140], [110, 120, 130, 140, 150], [6, 6, 7, 7, 8]),
-    evolution: { name: 'Minefield', cooldown: 1.8, count: 6, damage: 220, area: 190, duration: 9 },
+    evolution: { cooldown: 1.8, count: 6, damage: 220, area: 190, duration: 9 },
     paired: 'damage', params: {}, evoParams: {},
   },
   rivet_gun: {
-    name: 'Rivet gun', desc: 'Pin a row of zombies.', rarity: 'common', kind: 'projectile', range: 650, color: 0xc0c8d4,
+    rarity: 'common', kind: 'projectile', range: 650, color: 0xc0c8d4,
     levels: ranked(1.4, 1, 48, 22), params: { proj: 'rivet', speed: 1400, pierce: 4, stun: 0.3 },
   },
   salt_spray: {
-    name: 'Salt spray', desc: 'Slow enemies in a cone.', rarity: 'common', kind: 'cone', range: 650, color: 0xe8f4ff,
+    rarity: 'common', kind: 'cone', range: 650, color: 0xe8f4ff,
     levels: ranked(2, 1, 65, 300), params: { arc: Math.PI / 2, slow: 0.3, slowFor: 2 },
   },
   tripwire: {
-    name: 'Tripwire', desc: 'Stretch a wire across your path.', rarity: 'rare', kind: 'wire', range: 650, color: 0xd8b060,
+    rarity: 'rare', kind: 'wire', range: 650, color: 0xd8b060,
     levels: ranked(4, 1, 110, 360, 5), params: {},
   },
   scrap_drone: {
-    name: 'Scrap drone', desc: 'Send a drone after the toughest enemy.', rarity: 'rare', kind: 'drone', range: 600, color: 0x9ad8c0,
+    rarity: 'rare', kind: 'drone', range: 600, color: 0x9ad8c0,
     levels: ranked(0.4, 1, 28, 24), params: {},
   },
   harbor_bell: {
-    name: 'Harbor bell', desc: 'Push crowds away with a shockwave.', rarity: 'epic', kind: 'nova', range: 0, color: 0xd9b44a,
+    rarity: 'epic', kind: 'nova', range: 0, color: 0xd9b44a,
     levels: ranked(5, 1, 180, 340), params: { push: 160 },
   },
   rail_spike: {
-    name: 'Rail spike', desc: 'Pierce enemies along the longest firing lane.', rarity: 'epic', kind: 'beam', range: 1000, color: 0xaab8ff,
+    rarity: 'epic', kind: 'beam', range: 1000, color: 0xaab8ff,
     levels: ranked(3, 1, 220, 80), params: {},
   },
 };
@@ -137,17 +141,37 @@ export const SHARED_WEAPON_IDS = Object.keys(SHARED) as SharedWeaponId[];
 
 export const signatureOf = (hero: HeroId): WeaponId => `sig_${hero}`;
 
+const cardOf = (kind: 'weapon' | 'evolution', id: string) => CARD_ROWS.find((c) => c.kind === kind && c.id === id);
+
+/** A class weapon evolved at one level: the level's numbers times the hero's scale. */
+export const evolvedRow = (row: LevelRow, scale: EvolutionRow['scale']): LevelRow => ({
+  ...row,
+  cooldown: row.cooldown * scale.cooldown,
+  damage: row.damage * scale.damage,
+  area: row.area * scale.area,
+  count: row.count + scale.addCount,
+});
+
 export const WEAPONS: Record<WeaponId, WeaponDef> = Object.fromEntries([
   ...HERO_IDS.map((hero): [WeaponId, WeaponDef] => {
+    const id = signatureOf(hero);
     const w = HEROES[hero].weapon;
     const s = SIGNATURE[hero];
-    return [signatureOf(hero), {
-      id: signatureOf(hero), name: w.name, desc: w.behavior, rarity: 'common', kind: s.kind, range: w.range, color: s.color,
-      levels: w.levels, evolution: w.evolution, paired: w.evolution.pairedPassive,
+    const card = cardOf('weapon', id)!;
+    const { name, scale } = EVOLUTIONS[hero];
+    return [id, {
+      id, name: card.name, desc: card.effect, rarity: card.rarity, kind: s.kind, range: w.range, color: s.color,
+      levels: w.levels, scale, evolution: { ...evolvedRow(w.levels[4], scale), name },
       params: s.params, evoParams: { ...s.params, ...s.evo },
     }];
   }),
-  ...SHARED_WEAPON_IDS.map((id): [WeaponId, WeaponDef] => [id, {
-    ...SHARED[id], id, evoParams: { ...SHARED[id].params, ...SHARED[id].evoParams },
-  }]),
+  ...SHARED_WEAPON_IDS.map((id): [WeaponId, WeaponDef] => {
+    const { evolution, ...rest } = SHARED[id];
+    const card = cardOf('weapon', id)!;
+    return [id, {
+      ...rest, id, name: card.name, desc: card.effect, rarity: card.rarity,
+      evolution: evolution && { ...evolution, name: cardOf('evolution', id)!.name },
+      evoParams: { ...rest.params, ...rest.evoParams },
+    }];
+  }),
 ]) as Record<WeaponId, WeaponDef>;

@@ -3,7 +3,7 @@
 export const CAPACITY = 640;
 
 /** Bits of `role`. A summoned zombie drops nothing. */
-export const ROLE = { summon: 1, siege: 2, hunted: 4 } as const;
+export const ROLE = { summon: 1, siege: 2, hunted: 4, root: 8 } as const; // root: a map quest cluster
 
 export class EnemyPool {
   readonly alive = new Uint8Array(CAPACITY);
@@ -31,6 +31,10 @@ export class EnemyPool {
   readonly markUntil = new Float64Array(CAPACITY); // Survey pin
   readonly bleedUntil = new Float64Array(CAPACITY);
   readonly bleedBy = new Int32Array(CAPACITY);
+  readonly bleedDps = new Float32Array(CAPACITY);
+  readonly burnUntil = new Float64Array(CAPACITY);
+  readonly burnBy = new Int32Array(CAPACITY);
+  readonly chillUntil = new Float64Array(CAPACITY); // Deep cold: takes more from everyone
   readonly giantUntil = new Float64Array(CAPACITY);
 
   /** One past the highest slot ever used. */
@@ -54,7 +58,9 @@ export class EnemyPool {
     this.windup[i] = 0;
     this.swell[i] = -1;
     this.slowUntil[i] = this.stunUntil[i] = this.hitUntil[i] = 0;
-    this.markUntil[i] = this.bleedUntil[i] = this.giantUntil[i] = 0;
+    this.markUntil[i] = this.bleedUntil[i] = this.giantUntil[i] = this.burnUntil[i] = this.chillUntil[i] = 0;
+    this.bleedDps[i] = 25;
+    this.burnBy[i] = 0;
     this.slowBy[i] = this.orb[i] = this.rush[i] = this.rushA[i] = 0;
     this.role[i] = this.seen[i] = 0;
     this.chase[i] = this.bleedBy[i] = 0;

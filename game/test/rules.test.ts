@@ -25,11 +25,11 @@ describe('XP curve and level-up queue', () => {
     expect([2, 6, 8, 15, 20, 21].map(total)).toEqual([70, 550, 910, 2800, 4750, 5200]);
   });
 
-  it('carries XP over several levels and pays 10 gold for each', () => {
+  it('carries XP over several levels and leaves gold to the end of the run', () => {
     const team: Team = { xp: 0, level: 1, gold: 0, kills: 0 };
     const gained = gainXp(team, xpToNext(1) + xpToNext(2) + 3);
     expect(gained).toBe(2);
-    expect(team).toMatchObject({ level: 3, xp: 3, gold: 20 });
+    expect(team).toMatchObject({ level: 3, xp: 3, gold: 0 });
   });
 
   it('pauses for each queued level and resumes after the last pick', () => {
@@ -105,14 +105,14 @@ describe('choice generation', () => {
   });
 
   const evolves = (c: Choice) => c.t === 'evolve';
-  const ready: Build = { weapons: [{ id: sig, level: 5, evolved: false }], passives: [{ id: 'projectiles', stacks: 1 }] };
+  const ready: Build = { weapons: [{ id: 'orbit_blades', level: 5, evolved: false }], passives: [{ id: 'duration', stacks: 1 }] };
 
-  it('offers an evolution from an Access Card only, at level 5 with the paired passive', () => {
-    expect(rollChoices(ready, 'card', rng()).filter(evolves)).toEqual([{ t: 'evolve', id: sig }]);
+  it('offers a shared evolution from an Access Card only, at level 5 with the paired passive', () => {
+    expect(rollChoices(ready, 'card', rng()).filter(evolves)).toEqual([{ t: 'evolve', id: 'orbit_blades' }]);
     expect(rollMany(ready, 'level').some(evolves)).toBe(false);
-    expect(rollMany({ ...ready, weapons: [{ id: sig, level: 4, evolved: false }] }, 'card').some(evolves)).toBe(false);
+    expect(rollMany({ ...ready, weapons: [{ id: 'orbit_blades', level: 4, evolved: false }] }, 'card').some(evolves)).toBe(false);
     expect(rollMany({ ...ready, passives: [{ id: 'damage', stacks: 5 }] }, 'card').some(evolves)).toBe(false);
-    expect(rollMany({ ...ready, weapons: [{ id: sig, level: 5, evolved: true }] }, 'card').some(evolves)).toBe(false);
+    expect(rollMany({ ...ready, weapons: [{ id: 'orbit_blades', level: 5, evolved: true }] }, 'card').some(evolves)).toBe(false);
   });
 
   it('gives every player a pick when an Access Card is collected', () => {
@@ -303,7 +303,7 @@ describe('boss', () => {
 
 describe('client messages', () => {
   it('rejects anything malformed', () => {
-    for (const raw of ['nope', '{}', '{"t":"join","room":"abc"}', '{"t":"hero","id":"nobody"}', '{"t":"choose","r":1,"i":1.5}', '{"t":"choose","r":1,"i":3}', '{"t":"in","s":1}']) {
+    for (const raw of ['nope', '{}', '{"t":"join","room":"abc"}', '{"t":"hero","id":"nobody"}', '{"t":"choose","r":1,"i":1.5}', '{"t":"choose","r":1,"i":4}', '{"t":"in","s":1}']) {
       expect(parseClientMsg(raw)).toBeNull();
     }
   });

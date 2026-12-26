@@ -1,0 +1,161 @@
+// The tables of docs/design-v3.md, typed. design.json is a copy of the JSON blocks in that file,
+// and test/design.test.ts fails when the two differ.
+import raw from './design.json';
+import type { HeroId, ItemId, Rarity, Stats } from '../types';
+import type { MapId } from './map';
+
+export type CardTag = 'offense' | 'defense' | 'utility' | 'build';
+
+/** One change to a Stats record. 'mul' multiplies, 'add' adds. */
+export interface StatOp { stat: keyof Stats; op: 'mul' | 'add'; value: number }
+
+export function applyOps(s: Stats, ops: readonly StatOp[], times = 1) {
+  for (const o of ops) {
+    if (o.op === 'mul') s[o.stat] *= o.value ** times;
+    else s[o.stat] += o.value * times;
+  }
+}
+
+export interface CardRow {
+  id: string;
+  kind: 'weapon' | 'passive' | 'upgrade' | 'endgame' | 'fallback' | 'evolution';
+  name: string;
+  rarity: Rarity;
+  tag: CardTag;
+  max: number | null; // null never runs out
+  effect: string;
+  ranks?: string[];
+  hero?: HeroId;
+  stats?: StatOp[];
+  rankStats?: StatOp[][];
+  step?: number;
+  minPlayers?: number;
+  needsItems?: number;
+}
+
+export interface ItemRow {
+  id: ItemId;
+  name: string;
+  tag: CardTag;
+  effect: string;
+  stats?: StatOp[];
+  notFor?: HeroId[];
+}
+
+export type ClassId = 'tank' | 'fighter' | 'assassin' | 'marksman' | 'mage' | 'support' | 'summoner' | 'controller';
+
+export type SetId =
+  | 'wall' | 'spikes' | 'bodyguard' | 'brawler' | 'heavyweight' | 'momentum' | 'executioner' | 'hit_and_run' | 'bleed_out'
+  | 'long_sight' | 'suppression' | 'field_command' | 'firestorm' | 'quick_cast' | 'big_blast' | 'lifeline' | 'war_medic'
+  | 'guardian' | 'full_crew' | 'explosive_crew' | 'handler' | 'deep_cold' | 'shatter' | 'time_thief';
+
+export interface SetRow { id: SetId; class: ClassId; name: string; items: ItemId[]; need: number; bonus: string }
+
+export interface UpgradeRow {
+  id: string;
+  name: string;
+  ranks: number;
+  effect: string;
+  costs: number[];
+  /** Ranks add up: n ranks of a mul of 1.02 give 1 + 0.02 n. */
+  perRank?: { stat: keyof Stats | 'gold'; op: 'mul' | 'add'; value: number };
+}
+
+export interface LockedHero { id: HeroId; gold: number; task: string }
+
+export interface EvolutionRow {
+  hero: HeroId;
+  weapon: string;
+  counter: string;
+  need: number;
+  needTestRun: number;
+  task: string;
+  name: string;
+  effect: string;
+  scale: { cooldown: number; damage: number; area: number; addCount: number };
+  look: string;
+}
+
+export interface Point { x: number; y: number }
+
+export interface QuestStep {
+  kind: 'search' | 'hold' | 'carry' | 'destroy';
+  points?: Point[];
+  from?: Point[];
+  to?: Point[];
+  radius?: number;
+  seconds?: number;
+  pickupRadius?: number;
+  deliverRadius?: number;
+  perTarget?: number;
+  carrierSpeed?: number;
+  progressWhenEmpty?: string;
+  every?: number;
+  spawn?: 'shambler' | 'runner';
+  perPlayer?: number;
+  onDone?: { spawn: 'shambler' | 'runner'; perPlayer: number };
+  hpPerPlayer?: number;
+  healPerSecond?: number;
+  healsAfter?: number;
+  withinOfPlayer?: number;
+}
+
+export interface MapQuestRow {
+  id: string;
+  map: MapId;
+  name: string;
+  goal: string;
+  availableFrom: number;
+  steps: QuestStep[];
+  reward: { text: string; stats?: StatOp[]; rule?: { dodgeCooldown?: number; every?: number; damage?: number; radius?: number; warnSeconds?: number } };
+  testRun: { points: number; timeScale: number };
+}
+
+interface Odds { common: number; rare: number; epic: number }
+
+const data = raw as unknown as {
+  rules: {
+    picks: { rarityOdds: { early: Odds; late: Odds; lateFromLevel: number } };
+    dodge: { minCooldownSeconds: number };
+  };
+  visuals: { heroVisuals: { id: HeroId; accent: string; silhouette: string }[]; classes: { id: ClassId; name: string; text: string }[] };
+  cards: CardRow[];
+  items: ItemRow[];
+  buildSets: SetRow[];
+  itemDrops: {
+    slots: number;
+    choices: number;
+    sources: [
+      { id: 'chest'; at: number[]; staysSeconds: number; openSeconds: number; openRadius: number; distanceFromTeam: [number, number] },
+      { id: 'questCrate'; quests: number[] },
+      { id: 'elite'; chance: number; guaranteedAfter: number },
+      { id: 'levelCard'; chance: number },
+    ];
+    testRun: { at: number[]; eliteChance: number; guaranteedAfter: number };
+  };
+  shop: {
+    saveNote: string;
+    payout: { base: number; perMinuteBeforeBoss: number; killsPerGold: number; perCrateQuest: number; mapQuest: number; bossDamageFull: number; win: number; perGoldPickup: number };
+    upgrades: UpgradeRow[];
+    heroes: { freeFromStart: HeroId[]; locked: LockedHero[] };
+  };
+  evolutions: EvolutionRow[];
+  mapQuests: MapQuestRow[];
+};
+
+export const RULES = data.rules;
+export const VISUALS = data.visuals;
+export const CARD_ROWS = data.cards;
+export const ITEMS: Record<ItemId, ItemRow> = Object.fromEntries(data.items.map((i) => [i.id, i]));
+export const ITEM_IDS: ItemId[] = data.items.map((i) => i.id);
+export const BUILD_SETS = data.buildSets;
+export const ITEM_DROPS = data.itemDrops;
+export const SHOP = data.shop;
+export const EVOLUTIONS = Object.fromEntries(data.evolutions.map((e) => [e.hero, e])) as Record<HeroId, EvolutionRow>;
+export const MAP_QUESTS = Object.fromEntries(data.mapQuests.map((q) => [q.map, q])) as Record<MapId, MapQuestRow>;
+
+export function cardRow(kind: CardRow['kind'], id: string): CardRow {
+  const row = CARD_ROWS.find((c) => c.kind === kind && c.id === id);
+  if (!row) throw new Error(`design data has no ${kind} card "${id}"`);
+  return row;
+}

@@ -1,13 +1,16 @@
 // One function per weapon kind. A weapon row says how hard, how often and how big.
-import { WEAPONS, signatureOf, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
+import { WEAPONS, evolvedRow, signatureOf, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
 import type { LevelRow } from '../../shared/data/heroes';
 import type { WeaponKind } from '../../shared/types';
+import { attackHits, auraRate, blastBonus } from './builds';
 import { addZone, later, spawnProjectile, type Projectile } from './effects';
 import {
   bestEnemy, forEachInCircle, forEachInCone, forEachInLane, hurtEnemy, nearestEnemies, pushEnemy, slowEnemy, stunEnemy,
+  type HitInfo,
 } from './enemies';
+import { progress } from './evolution';
 import { dist2 } from './geometry';
-import { has, heal, isAlive, type Minion, type Player, type WeaponState } from './players';
+import { has, hasItem, hasSet, heal, isAlive, type Minion, type Player, type WeaponState } from './players';
 import { cooldownFor } from './stats';
 import type { World } from './world';
 
@@ -26,8 +29,17 @@ export interface Shot {
 interface Volley { hit: Set<number>; healed: boolean }
 const newVolley = (): Volley => ({ hit: new Set(), healed: false });
 
-export const rowOf = (def: WeaponDef, ws: { level: number; evolved: boolean }): LevelRow =>
-  ws.evolved && def.evolution ? def.evolution : def.levels[ws.level - 1];
+/** A class weapon keeps its level when it evolves. A shared one has a single evolved row. */
+export const rowOf = (def: WeaponDef, ws: { level: number; evolved: boolean }): LevelRow => {
+  if (!ws.evolved || !def.evolution) return def.levels[ws.level - 1];
+  return def.scale ? evolvedRow(def.levels[ws.level - 1], def.scale) : def.evolution;
+};
+
+/** A hit by one of the shot's own bodies, blades or blasts. */
+const wound = (shot: Shot, i: number, amount: number, crit = false, info: HitInfo = {}) =>
+  hurtEnemy(shot.world, i, amount, shot.p, 'weapon', crit, {
+    classWeapon: shot.signature, robot: shot.def.kind === 'crab', ...info,
+  });
 
 /** Where a shot is heading: the nearest zombie on auto-aim, the cursor otherwise. */
 export function aimPoint(world: World, p: Player, range: number): { x: number; y: number } | null {
@@ -62,14 +74,19 @@ function volleyPoints(world: World, p: Player, range: number, count: number): { 
 function blast(shot: Shot, volley: Volley, x: number, y: number, damage: number, again: number) {
   const { world, p, area, params } = shot;
   world.fx.push({ k: 'boom', x, y, r: area, o: p.id });
-  forEachInCircle(world, x, y, area, (i) => {
+  const caught: number[] = [];
+  forEachInCircle(world, x, y, area, (i) => caught.push(i));
+  const bonus = blastBonus(p, caught.length);
+  attackHits(world, p, caught.length);
+  for (const i of caught) {
+    if (!world.enemies.alive[i]) continue;
     const id = world.enemies.id[i];
     const repeat = volley.hit.has(id);
     volley.hit.add(id);
-    if (repeat && again <= 0) return;
-    if (params.slow) slowEnemy(world, i, params.slow, params.slowFor ?? 1);
-    hurtEnemy(world, i, repeat ? damage * again : damage, p, 'weapon');
-  });
+    if (repeat && again <= 0) continue;
+    if (params.slow) slowEnemy(world, i, params.slow, params.slowFor ?? 1, 0, p);
+    wound(shot, i, (repeat ? damage * again : damage) * bonus);
+  }
 }
 
 /** Borrowed tide: pools slow and hurt once a second. Standing in two does nothing extra. */
@@ -81,8 +98,8 @@ function leavePool(shot: Shot, x: number, y: number) {
       const id = world.enemies.id[i];
       if ((ws.hitAt.get(id) ?? 0) > world.time) return;
       ws.hitAt.set(id, world.time + 1);
-      slowEnemy(world, i, params.slow ?? 0.25, 1.1);
-      hurtEnemy(world, i, 18, p, 'weapon');
+      slowEnemy(world, i, params.slow ?? 0.25, 1.1, 0, p);
+      wound(shot, i, 18);
     }),
   });
   pool.next = 0;
@@ -129,16 +146,18 @@ function shootLine(shot: Shot, volley: Volley, hits: Map<Projectile, number>, li
         blast(shot, volley, bx, by, line.damage, 1);
         if (params.heal && !volley.healed) {
           volley.healed = true;
-          healLowest(world, bx, by, 300, 12);
+          healLowest(world, bx, by, 300, 12, p);
         }
         return true;
       }
       const slowed = slowUntil[i] > world.time;
-      if (params.stun) stunEnemy(world, i, params.stun);
-      if (signature && p.hero === 'torven' && inRally(world, p)) slowEnemy(world, i, 0.35, 1.5, 0.1);
-      hurtEnemy(world, i, line.damage, p, 'weapon', line.crit);
+      if (params.stun) stunEnemy(world, i, params.stun, p);
+      if (signature && p.hero === 'torven' && inRally(world, p)) slowEnemy(world, i, 0.35, 1.5, 0.1, p);
+      wound(shot, i, line.damage, line.crit);
       const n = (hits.get(proj) ?? 0) + 1;
       hits.set(proj, n);
+      if (signature && n === 3) progress(p, 'lineShots');
+      if (n === 4) attackHits(world, p, n);
       // Hard target: a round keeps going through foes that were already slowed.
       const pierce = signature && p.hero === 'torven' && ws.evolved && slowed ? 3 : (params.pierce ?? 1);
       return n >= pierce;
@@ -168,34 +187,40 @@ function fireStraight(shot: Shot): boolean {
   return true;
 }
 
-export function healLowest(world: World, x: number, y: number, r: number, amount: number) {
+export function healLowest(world: World, x: number, y: number, r: number, amount: number, by: Player | null = null) {
   let best: Player | null = null;
   for (const o of world.players) {
     if (!isAlive(o) || o.hp >= o.stats.maxHp || dist2(x, y, o.x, o.y) > r * r) continue;
     if (!best || o.hp / o.stats.maxHp < best.hp / best.stats.maxHp) best = o;
   }
-  if (best) heal(world, best, amount);
+  if (best) heal(world, best, amount, by);
 }
 
 export interface Swing { knockback?: number; slow?: number; slowFor?: number }
 
-/** A swing around the player: `arc` radians centred on `angle`. */
-export function swing(world: World, p: Player, angle: number, arc: number, reach: number, damage: number, opts: Swing = {}) {
+/** A swing around the player: `arc` radians centred on `angle`. Returns how many it hit. */
+function swing(shot: Shot, angle: number, arc: number, reach: number, damage: number, opts: Swing = {}): number {
+  const { world, p } = shot;
   world.fx.push({ k: 'cone', x: p.x, y: p.y, r: reach, a: angle, arc, o: p.id });
+  let hits = 0;
   forEachInCone(world, p.x, p.y, angle, reach, arc, (i) => {
+    hits++;
     if (opts.knockback) pushEnemy(world, i, p.x, p.y, opts.knockback);
-    if (opts.slow) slowEnemy(world, i, opts.slow, opts.slowFor ?? 1);
-    hurtEnemy(world, i, damage, p, 'weapon');
+    if (opts.slow) slowEnemy(world, i, opts.slow, opts.slowFor ?? 1, 0, p);
+    wound(shot, i, damage);
   });
+  attackHits(world, p, hits);
+  return hits;
 }
 
 /** Scissor wind: a half damage gust flies on past the end of a cut. */
-function gust(world: World, p: Player, a: number, reach: number, damage: number) {
+function gust(shot: Shot, a: number, reach: number, damage: number) {
+  const { world, p } = shot;
   const speed = 1100;
   spawnProjectile(world, 'blade', {
     owner: p.id, x: p.x + Math.cos(a) * reach, y: p.y + Math.sin(a) * reach,
     vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, ttl: 220 / speed, r: 40,
-    onHit: (i) => { hurtEnemy(world, i, damage, p, 'weapon'); return false; },
+    onHit: (i) => { wound(shot, i, damage); return false; },
   });
 }
 
@@ -203,15 +228,18 @@ function gust(world: World, p: Player, a: number, reach: number, damage: number)
 function pulse(shot: Shot, damage: number) {
   const { world, p, params, area } = shot;
   const { x, y, alive } = world.enemies;
+  let hits = 0;
   forEachInCircle(world, p.x, p.y, area, (i) => {
+    hits++;
     const ex = x[i], ey = y[i];
     if (params.push) pushEnemy(world, i, p.x, p.y, params.push);
-    hurtEnemy(world, i, damage, p, 'weapon');
+    wound(shot, i, damage);
     if (params.explode && !alive[i]) {
       world.fx.push({ k: 'boom', x: ex, y: ey, r: 100, o: p.id });
       forEachInCircle(world, ex, ey, 100, (j) => hurtEnemy(world, j, params.explode!, p, 'extra'));
     }
   });
+  attackHits(world, p, hits);
 }
 
 function hookBlade(shot: Shot, a: number) {
@@ -244,7 +272,7 @@ function hookBlade(shot: Shot, a: number) {
       return false;
     },
     onHit: (i) => {
-      hurtEnemy(world, i, row.damage * (back ? 1.5 : 1), p, 'weapon');
+      wound(shot, i, row.damage * (back ? 1.5 : 1));
       return false;
     },
   });
@@ -284,9 +312,9 @@ function moveCrabs(shot: Shot, dt: number) {
       forEachInCircle(world, m.tx, m.ty, area, (i) => {
         const id = world.enemies.id[i];
         const again = (amount: number) => later(world, 0.2, () => {
-          if (world.enemies.alive[i] && world.enemies.id[i] === id) hurtEnemy(world, i, amount, p, 'weapon');
+          if (world.enemies.alive[i] && world.enemies.id[i] === id) wound(shot, i, amount);
         });
-        hurtEnemy(world, i, row.damage, p, 'weapon');
+        wound(shot, i, row.damage);
         if (repeat) again(params.twice!);
         if (twice) again(row.damage);
       });
@@ -325,10 +353,11 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
     const damage = row.damage + (signature && p.hero === 'brontel' ? 0.6 * p.stats.armor : 0);
     const arc = params.arc ?? Math.PI;
     const once = () => {
-      swing(world, p, a, arc, area, damage, params);
-      if (params.gust) gust(world, p, a, area, damage / 2);
-      if (params.echo) later(world, 0.3, () => { if (isAlive(p)) swing(world, p, a + Math.PI, Math.PI, area, damage / 2); });
-      if (params.wave) later(world, 0.4, () => { if (isAlive(p)) swing(world, p, a, arc, area, params.wave!); });
+      const hits = swing(shot, a, arc, area, damage, params);
+      if (signature && hits >= 3) progress(p, 'wideSwings');
+      if (params.gust) gust(shot, a, area, damage / 2);
+      if (params.echo) later(world, 0.3, () => { if (isAlive(p)) swing(shot, a + Math.PI, Math.PI, area, damage / 2); });
+      if (params.wave) later(world, 0.4, () => { if (isAlive(p)) swing(shot, a, arc, area, params.wave!); });
     };
     once();
     for (let k = 1; k < count; k++) later(world, 0.12 * k, () => { if (isAlive(p)) once(); });
@@ -347,7 +376,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
         onEnd: () => {
           addZone(world, 'fire', {
             owner: p.id, x: to.x, y: to.y, r: area, ttl: duration, every: 0.5,
-            tick: (z) => forEachInCircle(world, z.x, z.y, z.r, (i) => hurtEnemy(world, i, row.damage, p, 'weapon')),
+            tick: (z) => forEachInCircle(world, z.x, z.y, z.r, (i) => wound(shot, i, row.damage)),
           });
         },
       });
@@ -367,8 +396,8 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
       const ax = x[at], ay = y[at];
       used.add(id[at]);
       pts.push(Math.round(ax), Math.round(ay));
-      if (params.stun) stunEnemy(world, at, params.stun);
-      hurtEnemy(world, at, row.damage, p, 'weapon');
+      if (params.stun) stunEnemy(world, at, params.stun, p);
+      wound(shot, at, row.damage);
       let next = -1;
       let nextD = Infinity;
       forEachInCircle(world, ax, ay, area, (i) => {
@@ -378,6 +407,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
       at = next;
     }
     world.fx.push({ k: 'chain', pts, o: p.id });
+    attackHits(world, p, used.size);
     return true;
   },
 
@@ -401,7 +431,9 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
     if (far < 0) return false;
     const a = p.aimMode !== 'manual' ? Math.atan2(y[far] - p.y, x[far] - p.x) : p.aim;
     world.fx.push({ k: 'beam', x: p.x, y: p.y, a, len: def.range, w: area, o: p.id });
-    forEachInLane(world, p.x, p.y, a, def.range, area, (i) => hurtEnemy(world, i, row.damage, p, 'weapon'));
+    let hits = 0;
+    forEachInLane(world, p.x, p.y, a, def.range, area, (i) => { hits++; wound(shot, i, row.damage); });
+    attackHits(world, p, hits);
     return true;
   },
 
@@ -416,7 +448,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
         const id = world.enemies.id[i];
         if (done.has(id)) return;
         done.add(id);
-        hurtEnemy(world, i, row.damage, p, 'weapon');
+        wound(shot, i, row.damage);
       }),
     });
     return true;
@@ -435,7 +467,7 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
       if (dist2(m.x, m.y, m.tx, m.ty) > 160 ** 2) continue;
       fired = true;
       world.fx.push({ k: 'chain', pts: [Math.round(m.x), Math.round(m.y), Math.round(x[i]), Math.round(y[i])], o: p.id });
-      hurtEnemy(world, i, row.damage, p, 'weapon');
+      wound(shot, i, row.damage);
     }
     return fired;
   },
@@ -487,7 +519,9 @@ const KINDS: Record<Exclude<WeaponKind, 'orbit'>, (shot: Shot) => boolean> = {
 };
 
 /** Arms after 0.4 s, then goes off on contact or when it expires. */
-export function dropMine(world: World, owner: Player, x: number, y: number, damage: number, radius: number, seconds: number) {
+export function dropMine(
+  world: World, owner: Player, x: number, y: number, damage: number, radius: number, seconds: number, info: HitInfo = {},
+) {
   let armedIn = 0.4;
   addZone(world, 'mine', {
     owner: owner.id, x, y, r: 26, ttl: seconds, every: 0.1,
@@ -498,7 +532,10 @@ export function dropMine(world: World, owner: Player, x: number, y: number, dama
       if (!touched) forEachInCircle(world, x, y, 40, () => { touched = true; });
       if (!touched) return false;
       world.fx.push({ k: 'boom', x, y, r: radius, o: owner.id });
-      forEachInCircle(world, x, y, radius, (i) => hurtEnemy(world, i, damage, owner));
+      let caught = 0;
+      forEachInCircle(world, x, y, radius, () => caught++);
+      const bonus = blastBonus(owner, caught);
+      forEachInCircle(world, x, y, radius, (i) => hurtEnemy(world, i, damage * bonus, owner, 'ability', false, info));
       return true;
     },
   });
@@ -517,14 +554,14 @@ export function bladePositions(p: Player, ws: WeaponState): { x: number; y: numb
 }
 
 function updateOrbit(world: World, p: Player, ws: WeaponState, dt: number) {
-  const def = WEAPONS[ws.id];
-  const row = rowOf(def, ws);
+  const shot = shotFor(world, p, ws);
+  const { def, row } = shot;
   const permanent = ws.evolved && def.evoParams.permanent;
   if (permanent) {
     ws.orbitLeft = 1;
   } else if (ws.orbitLeft > 0) {
     ws.orbitLeft -= dt;
-    if (ws.orbitLeft <= 0) ws.cd = cooldownFor(row.cooldown, p.stats);
+    if (ws.orbitLeft <= 0) ws.cd = cooldownFor(row.cooldown, p.stats) / auraRate(world, p);
   } else {
     ws.cd -= dt;
     if (ws.cd <= 0) ws.orbitLeft = (row.duration ?? 3) * p.stats.duration;
@@ -538,9 +575,9 @@ function updateOrbit(world: World, p: Player, ws: WeaponState, dt: number) {
       const enemy = id[i];
       if ((ws.hitAt.get(enemy) ?? 0) > world.time) return;
       ws.hitAt.set(enemy, world.time + 0.5);
-      hurtEnemy(world, i, row.damage, p, 'weapon');
+      wound(shot, i, row.damage);
       if (has(p, 'double_shift')) {
-        later(world, 0.2, () => { if (alive[i] && id[i] === enemy) hurtEnemy(world, i, row.damage, p, 'weapon'); });
+        later(world, 0.2, () => { if (alive[i] && id[i] === enemy) wound(shot, i, row.damage); });
       }
     });
   }
@@ -556,7 +593,8 @@ function shotFor(world: World, p: Player, ws: WeaponState): Shot {
     world, p, ws, def, row,
     params: ws.evolved ? def.evoParams : def.params,
     area: row.area * p.stats.area,
-    count: row.count + (def.kind === 'aura' || def.kind === 'nova' ? 0 : p.stats.projectiles),
+    count: row.count + (def.kind === 'aura' || def.kind === 'nova' ? 0 : p.stats.projectiles)
+      + (def.kind === 'crab' && hasSet(p, 'full_crew') ? 2 : 0),
     signature: ws.id === signatureOf(p.hero),
   };
 }
@@ -572,10 +610,14 @@ export function updateWeapons(world: World, p: Player, dt: number) {
     if (kind === 'drone') moveDrones(p, ws, dt);
     ws.cd -= dt;
     if (ws.cd > 0) continue;
-    if (!KINDS[kind](shot)) { ws.cd = 0.1; continue; }
+    // Momentum: the first attack after a dodge hits three times as hard.
+    const charged = p.momentum ? { ...shot, row: { ...shot.row, damage: shot.row.damage * 3 } } : shot;
+    if (!KINDS[kind](charged)) { ws.cd = 0.1; continue; }
+    p.momentum = false;
 
     const haste = p.stats.haste + (shot.signature && world.time < p.hotUntil ? 30 : 0);
-    let wait = (shot.row.cooldown * 100) / (100 + haste);
+    let wait = (shot.row.cooldown * 100) / (100 + haste) / auraRate(world, p);
+    if (shot.signature && hasItem(p, 'extended_mag')) wait /= 1.15;
     if (shot.signature && has(p, 'bottomless_magazine')) wait /= 3;
     ws.cd = Math.max(ws.cd, -dt) + wait;
 

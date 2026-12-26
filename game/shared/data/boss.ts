@@ -1,9 +1,9 @@
 export const BOSS = {
   // For one player, scaled by player count, as design-v2.md has it.
   hp: 28000,
-  // A full run arrives with about level 21 and thirty more drafts from brutes and crates, so
-  // she has this many times the health. It is not in design-v2.md.
-  fullRunHp: 20,
+  // A full run arrives with about level 21, thirty more drafts from brutes and crates and a
+  // set of build items, so she has this many times the health. The number is from design-v3.md.
+  fullRunHp: 36,
   giantShare: 0.005, // of her max HP, once a second, from Giant killer
   scale: [1, 1.6, 2.2, 2.8], // by player count, 1 to 4
   contact: 65,

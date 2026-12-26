@@ -20,12 +20,15 @@ export const PICK_SECONDS = 30;
 export const COUNTDOWN_SECONDS = 3; // after the last pick, before the run resumes
 export const CARDS_PER_PICK = 3;
 export const ENDGAME_CARDS = 2;
+/** The most cards one pick can hold: 3 and an evolution card, or 4 items. */
+export const MAX_CHOICES = 4;
 /** Picks from this share of the run on are endgame picks. */
 export const ENDGAME_FROM = 0.8;
 export const cardsForPick = (time: number, bossAt: number) => (time >= bossAt * ENDGAME_FROM ? ENDGAME_CARDS : CARDS_PER_PICK);
 
 /** A dash in the move direction, or the facing one when standing still. `invuln` outlasts it. */
 export const DODGE = { distance: 220, seconds: 0.18, invuln: 0.25, cooldown: 4 };
+export const DODGE_MIN_COOLDOWN = 1.5; // cards and items cannot push it lower
 export const CARD_HISTORY = 2; // a card offered in this many past level ups is not offered again
 export const PING_EVERY_MS = 2000;
 
@@ -39,7 +42,10 @@ export const respawnSeconds = (deaths: number) => Math.min(60, 15 + 9 * (deaths 
 export const ENEMY_SOFT_CAP = 400;
 
 /** Zombie HP after `m` run minutes, m capped at 15. */
-export const hpGrowth = (m: number) => { const k = Math.min(15, m); return 1 + 0.25 * k + 0.01 * k * k; };
+export const hpGrowth = (m: number) => {
+  const k = Math.min(15, m);
+  return 1 + 0.25 * k + 0.01 * k * k + 0.0225 * Math.max(0, k - 5) ** 2;
+};
 /** Zombie contact and spell damage after `m` run minutes. */
 export const damageGrowth = (m: number) => 1 + 0.08 * Math.min(15, m);
 

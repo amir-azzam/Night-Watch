@@ -5,6 +5,7 @@ import type { QuestKind } from '../../shared/types';
 import { forEachInCircle, ringPoint, spawnEnemy, typeOf } from './enemies';
 import { ROLE } from './enemyPool';
 import { collide, dist2 } from './geometry';
+import { CRATE_ITEM_QUESTS } from './loot';
 import { FlowField, pointAtWalk } from './nav';
 import { addShield, heal, isAlive, type Player } from './players';
 import { runTime } from './timeline';
@@ -15,15 +16,14 @@ export interface Drop {
   kind: QuestKind;
   limit: number; // seconds for the quest once opened
   reward: 'heal' | 'card' | 'shield' | 'damage';
-  gold: number;
 }
 
 export const DROPS: Drop[] = [
-  { at: 90, kind: 'domination', limit: 75, reward: 'heal', gold: 50 },
-  { at: 270, kind: 'flag', limit: 90, reward: 'card', gold: 75 },
-  { at: 450, kind: 'defend', limit: 60, reward: 'shield', gold: 100 },
-  { at: 630, kind: 'hunt', limit: 75, reward: 'card', gold: 125 },
-  { at: 780, kind: 'domination', limit: 70, reward: 'damage', gold: 150 },
+  { at: 90, kind: 'domination', limit: 75, reward: 'heal' },
+  { at: 270, kind: 'flag', limit: 90, reward: 'card' },
+  { at: 450, kind: 'defend', limit: 60, reward: 'shield' },
+  { at: 630, kind: 'hunt', limit: 75, reward: 'card' },
+  { at: 780, kind: 'domination', limit: 70, reward: 'damage' },
 ];
 
 export const CRATE = { warn: 10, wait: 40, reach: 100, hold: 1 };
@@ -56,7 +56,7 @@ export interface QuestStats { marked: number; started: number; succeeded: number
 
 const scaleOf = (world: World) => questScale(world.bossAt);
 
-function teamCentre(world: World) {
+export function teamCentre(world: World) {
   const alive = world.players.filter(isAlive);
   const list = alive.length ? alive : world.players;
   if (!list.length) return world.map.spawn;
@@ -165,7 +165,7 @@ export function endQuest(world: World, success: boolean) {
   if (q.phase !== 'active') return;
   if (!success) { world.questStats.failed++; return; }
   world.questStats.succeeded++;
-  world.team.gold += q.drop.gold;
+  if (CRATE_ITEM_QUESTS.includes(DROPS.indexOf(q.drop) + 1)) world.pickQueue.push('item');
   world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0 });
   if (q.drop.reward === 'card') world.pickQueue.push('card');
   for (const p of world.players) {

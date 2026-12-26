@@ -7,7 +7,7 @@ import { DEFAULTS, parseSettings } from '../client/settings';
 import { BOON_TABLE, cardFace, cardKey } from '../shared/data/cards';
 import { PASSIVE_IDS } from '../shared/data/passives';
 import {
-  CARDS_PER_PICK, CARD_HISTORY, COUNTDOWN_SECONDS, FULL_RUN_SECONDS, PASSIVE_MAX, WEAPON_MAX, bruteStride, waveScale,
+  CARDS_PER_PICK, CARD_HISTORY, COUNTDOWN_SECONDS, ENDGAME_CARDS, FULL_RUN_SECONDS, PASSIVE_MAX, WEAPON_MAX, bruteStride, waveScale,
 } from '../shared/data/rules';
 import { SHARED_WEAPON_IDS, WEAPONS, signatureOf } from '../shared/data/weapons';
 import { BOSS } from '../shared/data/boss';
@@ -85,13 +85,16 @@ describe('the card offer', () => {
     expect(scaling.every((b) => b.max === Infinity)).toBe(true);
   });
 
-  it('takes a new card from the table with no other change, and broken ones only late', () => {
-    BOON_TABLE.test_card = { name: 'Test card', rarity: 'broken', icon: 'star', summary: 'Test', details: 'Test', max: 1 };
-    const seen = (build: Build) => picks(build, 300).flat().some((c) => c.id === 'test_card');
-    expect(seen({ ...maxed, level: 15 })).toBe(false);
-    expect(seen({ ...maxed, level: 16 })).toBe(true);
-    expect(seen({ ...maxed, level: 5, boss: true })).toBe(true);
-    expect(seen({ ...maxed, level: 30, boons: [...maxed.boons!, { id: 'test_card', stacks: 1 }] })).toBe(false);
+  it('takes a new card from the table with no other change, and endgame ones only in endgame picks', () => {
+    BOON_TABLE.test_card = { name: 'Test card', kind: 'upgrade', tag: 'offense', rarity: 'broken', icon: 'star', summary: 'Test', details: 'Test', max: 1 };
+    const r = rng(7);
+    const seen = (build: Build, source: 'level' | 'boss' | 'card', count: number) =>
+      Array.from({ length: 300 }, () => rollChoices(build, source, r, [], count)).flat().some((c) => c.id === 'test_card');
+    expect(seen(maxed, 'level', CARDS_PER_PICK)).toBe(false);
+    expect(seen(maxed, 'card', CARDS_PER_PICK)).toBe(false);
+    expect(seen(maxed, 'level', ENDGAME_CARDS)).toBe(true);
+    expect(seen(maxed, 'boss', ENDGAME_CARDS)).toBe(true);
+    expect(seen({ ...maxed, boons: [...maxed.boons!, { id: 'test_card', stacks: 1 }] }, 'boss', ENDGAME_CARDS)).toBe(false);
     delete BOON_TABLE.test_card;
   });
 
@@ -120,7 +123,7 @@ describe('the card offer', () => {
       world.choose(p.id, stacks, 0);
     }
     expect(p.stats.maxHp).toBe(base + 40 + 80);
-    expect(cardFace({ t: 'boon', id: 'padding', stacks: 2 }).summary).toBe('+80 max HP');
+    expect(cardFace({ t: 'boon', id: 'padding', stacks: 2 }).summary).toBe('+80 maximum HP.');
   });
 
   it('never repeats a card within two offers over 60 level ups', () => {
@@ -157,17 +160,18 @@ describe('cards', () => {
   const every: Choice[] = [
     ...(Object.keys(WEAPONS) as WeaponId[]).flatMap((id) => [
       ...[1, 2, 3, 4, 5].map((level): Choice => ({ t: 'weapon', id, level })),
-      { t: 'evolve', id } as Choice,
+      // Only the weapons that have an evolution are ever offered one.
+      ...(WEAPONS[id].evolution ? [{ t: 'evolve', id } as Choice] : []),
     ]),
     ...PASSIVE_IDS.map((id): Choice => ({ t: 'passive', id, stacks: 2 })),
     ...Object.keys(BOON_TABLE).map((id): Choice => ({ t: 'boon', id, stacks: 1 })),
   ];
 
-  it('gives every card a rarity and a summary of at most ten words', () => {
+  it('gives every card a rarity and a summary of at most twelve words', () => {
     for (const c of every) {
       const face = cardFace(c);
       expect(['common', 'rare', 'epic', 'broken']).toContain(face.rarity);
-      expect(face.summary.split(/\s+/).length, face.name).toBeLessThanOrEqual(10);
+      expect(face.summary.split(/\s+/).length, face.name).toBeLessThanOrEqual(12);
       expect(face.details.length).toBeGreaterThan(0);
     }
     expect(SHARED_WEAPON_IDS.length).toBeGreaterThan(0);

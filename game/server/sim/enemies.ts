@@ -9,8 +9,11 @@ import { addTelegraph, addZone, later } from './effects';
 import { ROLE } from './enemyPool';
 import { angleDiff, collide, dist2, slideMove } from './geometry';
 import { clearLine } from './nav';
-import { dropCard, dropPodLoot, dropXp } from './pickups';
-import { damagePlayer, has, isAlive, type Player } from './players';
+import { damageBonus, onKillBuild, onRobotHit, onWeaponHit } from './builds';
+import { progress } from './evolution';
+import { dropBruteLoot } from './loot';
+import { dropPodLoot, dropXp } from './pickups';
+import { damagePlayer, has, hasSet, isAlive, type Player } from './players';
 import { transition } from './state';
 import { tableSeconds } from './timeline';
 import type { World } from './world';
@@ -144,19 +147,31 @@ export const isOrdinary = (world: World, i: number) => {
   return ai === 'chase' || ai === 'ranged' || ai === 'exploder';
 };
 
-export function stunEnemy(world: World, i: number, seconds: number) {
+/** Deep cold: an enemy its holder slows or stuns takes more from everyone until it wears off. */
+const chilled = (world: World, i: number, by: Player | null, until: number) => {
+  if (by && hasSet(by, 'deep_cold')) world.enemies.chillUntil[i] = Math.max(world.enemies.chillUntil[i], until);
+};
+
+export function stunEnemy(world: World, i: number, seconds: number, by: Player | null = null) {
   if (isSturdy(defOf(world, i).ai)) return;
   world.enemies.stunUntil[i] = Math.max(world.enemies.stunUntil[i], world.time + seconds);
   world.enemies.rush[i] = 0;
+  chilled(world, i, by, world.time + seconds);
+  // Time thief: every stun cuts the cooldowns a little, up to 2 s for each cast.
+  if (by && hasSet(by, 'time_thief') && (by.counters.thief ?? 0) < 20) {
+    by.counters.thief = (by.counters.thief ?? 0) + 1;
+    for (let slot = 0; slot < by.cd.length; slot++) by.cd[slot] = Math.max(0, by.cd[slot] - 0.1);
+  }
 }
 
-export function slowEnemy(world: World, i: number, by: number, seconds: number, bossBy = 0) {
+export function slowEnemy(world: World, i: number, by: number, seconds: number, bossBy = 0, from: Player | null = null) {
   const ai = defOf(world, i).ai;
   if (ai === 'static') return;
   const amount = ai === 'boss' ? bossBy : by;
   if (amount <= 0) return;
   world.enemies.slowBy[i] = amount;
   world.enemies.slowUntil[i] = world.time + seconds;
+  chilled(world, i, from, world.time + seconds);
 }
 
 /** Push an ordinary zombie away from a point (toward it when negative). Returns true when a prop stopped it. */
@@ -184,25 +199,36 @@ export function slide(world: World, i: number, dx: number, dy: number): boolean 
 /** 'weapon' and 'ability' hits can set off cards. 'extra' hits came from a card and cannot. */
 export type Source = 'weapon' | 'ability' | 'extra';
 
+/** What a hit came from, for the cards, sets and tasks that care. */
+export interface HitInfo {
+  slot?: number; // ability slot, 0 to 3
+  classWeapon?: boolean;
+  robot?: boolean; // one of Tullo's robots
+}
+
 /** `base` is the weapon or ability number. The attacker's damage, cards and crit apply here. */
-export function hurtEnemy(world: World, i: number, base: number, by: Player | null, source: Source = 'ability', crit = false) {
+export function hurtEnemy(
+  world: World, i: number, base: number, by: Player | null, source: Source = 'ability', crit = false, info: HitInfo = {},
+) {
   const pool = world.enemies;
   if (!pool.alive[i]) return;
   let amount = base;
   if (world.time < pool.markUntil[i]) amount *= 1.15;
+  if (world.time < pool.chillUntil[i]) amount *= 1.15;
+  let critical = false;
   if (by) {
-    let bonus = by.stats.damage * (world.time < by.damageUntil ? 1.2 : 1);
-    if (has(by, 'first_strike') && pool.hp[i] > pool.maxHp[i] * 0.9) bonus *= 1.4;
-    const far2 = dist2(by.x, by.y, pool.x[i], pool.y[i]);
-    if (has(by, 'long_shot') && far2 > 450 ** 2) bonus *= 1.3;
-    if (has(by, 'close_quarters') && far2 <= 180 ** 2) bonus *= 1.25;
+    if (info.classWeapon && hasSet(by, 'heavyweight')) amount += by.stats.maxHp * 0.02;
+    let bonus = by.stats.damage * (world.time < by.damageUntil ? 1.2 : 1) * damageBonus(world, by, i, info);
     const elite = isElite(world, i);
     if (elite) bonus *= 1 + by.stats.eliteDamage;
     amount *= bonus;
     const certain = crit || (source === 'weapon' && world.time < by.deadeyeUntil);
     if (certain || world.rng() < by.stats.crit) {
+      critical = true;
+      by.run.crits++;
       amount *= by.stats.critMult;
       if (source !== 'extra' && has(by, 'blood_trail')) {
+        pool.bleedDps[i] = world.time < pool.bleedUntil[i] ? Math.max(25, pool.bleedDps[i]) : 25;
         pool.bleedUntil[i] = world.time + 3;
         pool.bleedBy[i] = by.id;
       }
@@ -212,10 +238,15 @@ export function hurtEnemy(world: World, i: number, base: number, by: Player | nu
       // The Hive Mother gives up less: at 2% a second this one card ended her fight inside a minute.
       amount += pool.maxHp[i] * (typeOf(world, i) === 'hive_mother' ? BOSS.giantShare : 0.02);
     }
+    if (has(by, 'life_steal')) by.lifeBank += Math.min(amount, pool.hp[i]) * 0.02;
   }
   pool.hp[i] -= amount;
   pool.hitUntil[i] = world.time + 0.1;
-  if (pool.hp[i] <= 0) killEnemy(world, i, by, source);
+  const x = pool.x[i], y = pool.y[i];
+  if (pool.hp[i] <= 0) killEnemy(world, i, by, source, { ...info, crit: critical });
+  if (!by) return;
+  if (source === 'weapon') onWeaponHit(world, i, by);
+  if (info.robot && source !== 'extra') onRobotHit(world, by, x, y);
 }
 
 function burst(world: World, x: number, y: number, fuse: number) {
@@ -234,9 +265,21 @@ export function hurtPlayersIn(world: World, x: number, y: number, r: number, dam
   for (const p of world.players) if (dist2(p.x, p.y, x, y) <= r * r) damagePlayer(world, p, amount);
 }
 
+interface Kill { crit: boolean; stunned: boolean; slowed: boolean; distance: number; robot: boolean }
+
+/** Every kill a hero caused counts toward their evolution task, burns and card blasts included. */
+function countKill(world: World, p: Player, kill: Kill) {
+  if (kill.distance <= 200) progress(p, 'closeKills');
+  if (kill.distance > 350) progress(p, 'farKills');
+  if (kill.stunned || kill.slowed) progress(p, 'heldKills');
+  if (kill.robot) progress(p, 'robotKills');
+  if (world.time - p.lastDashAt <= 1.5) progress(p, 'dashKills');
+}
+
 /** What a player's kill sets off. */
-function onKill(world: World, p: Player, x: number, y: number) {
+function onKill(world: World, p: Player, x: number, y: number, kill: Kill) {
   p.kills++;
+  onKillBuild(world, p, x, y, kill);
   if (has(p, 'hot_barrel') && p.kills % 10 === 0) p.hotUntil = world.time + 4;
   // Deferred so one kill cannot recurse through another.
   if (has(p, 'shrapnel') && p.kills % 5 === 0) {
@@ -255,23 +298,33 @@ function onKill(world: World, p: Player, x: number, y: number) {
   }
 }
 
-export function killEnemy(world: World, i: number, by: Player | null = null, source: Source = 'ability') {
+export function killEnemy(
+  world: World, i: number, by: Player | null = null, source: Source = 'ability', info: HitInfo & { crit?: boolean } = {},
+) {
   const pool = world.enemies;
   if (!pool.alive[i]) return;
   const type = typeOf(world, i);
   const def = ENEMIES[type];
   const x = pool.x[i], y = pool.y[i];
   const summoned = (pool.role[i] & ROLE.summon) !== 0;
+  const root = (pool.role[i] & ROLE.root) !== 0;
+  const kill: Kill | null = by && def.counts ? {
+    crit: !!info.crit, robot: !!info.robot, distance: Math.hypot(by.x - x, by.y - y),
+    stunned: pool.stunUntil[i] > world.time, slowed: pool.slowUntil[i] > world.time,
+  } : null;
   pool.hp[i] = 0;
   pool.release(i);
   if (def.counts) world.team.kills++;
   if (pool.orb[i] > 0) dropXp(world, x, y, pool.orb[i]);
   if (def.ai === 'exploder' && pool.swell[i] < 0) burst(world, x, y, BURST.swell);
-  if (type === 'brute' && !summoned) dropCard(world, x, y);
+  if (type === 'brute' && !summoned) dropBruteLoot(world, x, y);
   else if (type === 'pod') dropPodLoot(world, x, y);
-  else if (type === 'nest') onNestDestroyed(world);
+  else if (type === 'nest' && !root) onNestDestroyed(world);
   else if (type === 'hive_mother') world.state = transition(world.state, { type: 'bossDied' });
-  if (by && def.counts && source !== 'extra') onKill(world, by, x, y);
+  if (by && kill) {
+    countKill(world, by, kill);
+    if (source !== 'extra') onKill(world, by, x, y, kill);
+  }
 }
 
 function spit(world: World, x: number, y: number) {
@@ -339,18 +392,23 @@ const spot = { x: 0, y: 0 };
 const way = { x: 0, y: 0 };
 const near: number[] = [];
 
+/** A bleed or a burn. It is flat damage that sets nothing off. */
+function damageOverTime(world: World, i: number, amount: number, byId: number) {
+  const pool = world.enemies;
+  if (!pool.alive[i]) return;
+  pool.hp[i] -= amount;
+  if (pool.hp[i] <= 0) killEnemy(world, i, world.players.find((p) => p.id === byId) ?? null, 'extra');
+}
+
 export function updateEnemies(world: World, dt: number) {
   const pool = world.enemies;
   const growth = damageGrowth(runMinutes(world));
   for (let i = 0; i < pool.high; i++) {
     if (!pool.alive[i]) continue;
     const def = defOf(world, i);
-    if (world.time < pool.bleedUntil[i]) {
-      const by = world.players.find((p) => p.id === pool.bleedBy[i]) ?? null;
-      pool.hp[i] -= 25 * dt;
-      if (pool.hp[i] <= 0) killEnemy(world, i, by, 'extra');
-      if (!pool.alive[i]) continue;
-    }
+    if (world.time < pool.bleedUntil[i]) damageOverTime(world, i, pool.bleedDps[i] * dt, pool.bleedBy[i]);
+    if (world.time < pool.burnUntil[i]) damageOverTime(world, i, 15 * dt, pool.burnBy[i]);
+    if (!pool.alive[i]) continue;
     if (isSturdy(def.ai)) continue; // boss.ts drives the boss and its nests
     if (pool.stunUntil[i] > world.time) continue;
     pool.attackCd[i] -= dt;

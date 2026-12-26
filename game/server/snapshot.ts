@@ -1,16 +1,22 @@
 // Turns the world into what one player needs to draw. Pure, no sockets.
+import { cardOffer } from '../shared/data/cards';
 import { WEAPONS } from '../shared/data/weapons';
 import { abilityBar } from '../shared/data/abilityBar';
 import { REVIVE_SECONDS, xpToNext } from '../shared/data/rules';
 import {
   EF, PICKUP_KINDS, PROJ_KINDS,
-  type BossSnap, type Fx, type PlayerSnap, type QuestSnap, type Snapshot,
+  type BossSnap, type Fx, type MapQuestSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
 } from '../shared/protocol';
 import { BOSS } from '../shared/data/boss';
 import type { MapId } from '../shared/data/map';
 import { CRATE } from './sim/quests';
 import { enrageCountdown } from './sim/boss';
-import { inStrip, isAlive, type Player } from './sim/players';
+import { isAlive, moveSpeedOf, type Player } from './sim/players';
+import { setOfItem, setProgress, slotsOf } from './sim/builds';
+import { ROLE } from './sim/enemyPool';
+import { evoNeed, evoReady, evolved } from './sim/evolution';
+import { chestOpenSeconds } from './sim/loot';
+import { isKept } from './sim/pickups';
 import { bladePositions, rowOf } from './sim/weapons';
 import type { World } from './sim/world';
 
@@ -37,6 +43,8 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
     c: p.slot,
     pg: ping,
     dsh: p.dash !== null,
+    ev: evolved(p),
+    away: p.away,
   };
 }
 
@@ -104,6 +112,32 @@ function questSnap(world: World): QuestSnap | null {
   };
 }
 
+function evoSnap(world: World, p: Player): SelfSnap['evo'] {
+  const need = evoNeed(world, p.hero);
+  return { n: Math.min(need, Math.floor(p.evo + 1e-6)), need, state: evolved(p) ? 'evolved' : evoReady(world, p) ? 'ready' : 'working' };
+}
+
+function mapQuestSnap(world: World): MapQuestSnap | null {
+  const q = world.mapQuest;
+  if (!q) return null;
+  const e = world.enemies;
+  const done = q.phase === 'done';
+  return {
+    id: q.row.id, phase: q.phase, step: q.step, kind: q.kind, count: q.count, need: q.need,
+    points: q.points.map((p) => {
+      const root = p.root && e.alive[p.root.i] && e.id[p.root.i] === p.root.id ? p.root.i : -1;
+      // A root cluster shows the health left, everything else how far along it is.
+      const share = q.kind === 'destroy' ? (root < 0 ? 0 : e.hp[root] / e.maxHp[root]) : p.progress / p.need;
+      return [r(p.x), r(p.y), p.r, r2(Math.min(1, share)), p.done || done ? 1 : 0];
+    }),
+    cans: q.cans.map((c) => [r(c.x), r(c.y), c.carrier]),
+  };
+}
+
+const chestSnap = (world: World): Snapshot['chest'] => (world.chest
+  ? { x: r(world.chest.x), y: r(world.chest.y), left: Math.ceil(world.chest.left), hold: r2(Math.min(1, world.chest.hold / chestOpenSeconds)) }
+  : null);
+
 /** Effects with a length are kept while any part of them could be on screen. */
 const fxReach = (f: Extract<Fx, { x: number }>) => (f.k === 'beam' ? f.len : f.k === 'cast' ? Math.max(f.r, f.len) : f.r);
 
@@ -125,6 +159,7 @@ export function snapshotFor(
     if (pool.slowUntil[i] > world.time) flags |= EF.slow;
     if (pool.stunUntil[i] > world.time) flags |= EF.stun;
     if (pool.hitUntil[i] > world.time) flags |= EF.hit;
+    if (pool.role[i] & ROLE.root) flags |= EF.root;
     e.push(pool.id[i], pool.type[i], r(pool.x[i]), r(pool.y[i]), Math.max(0, r((pool.hp[i] / pool.maxHp[i]) * 100)), flags);
   }
 
@@ -149,10 +184,15 @@ export function snapshotFor(
           p: me.passives.map((x) => [x.id, x.stacks]),
           ab: abilityBar(me.hero).map((slot, i) => (slot && world.team.level >= slot.unlockLevel ? r2(me.cd[i]) : -1)),
           // What the client predicts with: carrying the flag is slower, a slip seam faster.
-          speed: r(me.stats.moveSpeed * (world.quest?.carrier === me.id ? 0.85 : 1)
-            * (world.zones.some((z) => z.speed && inStrip(z, me.x, me.y)) ? 1.25 : 1)),
+          speed: r(moveSpeedOf(world, me)),
           dodge: r2(Math.max(0, me.dodgeReadyAt - world.time)),
           ack: me.input.s ?? 0,
+          items: me.items,
+          slots: slotsOf(me),
+          sets: setProgress(me),
+          evo: evoSnap(world, me),
+          rerolls: me.rerolls,
+          revives: me.revives,
         }
       : null,
     e,
@@ -164,19 +204,21 @@ export function snapshotFor(
       .filter((t) => seen(t.x, t.y, t.len + t.r))
       .map((t) => ({ id: t.id, x: r(t.x), y: r(t.y), r: r(t.r), len: r(t.len), a: r2(t.a), p: r2(1 - t.t / t.dur), o: t.owner, arc: r2(t.arc), gap: r(t.gap) })),
     pk: world.pickups
-      .filter((k) => seen(k.x, k.y) || PICKUP_KINDS[k.kind] === 'card')
+      .filter((k) => seen(k.x, k.y) || isKept(k.kind))
       .map((k) => [k.id, k.kind, r(k.x), r(k.y)]),
     fx: shared.fx.filter((f) => f.k === 'nova' || (f.k === 'chain' ? seen(f.pts[0], f.pts[1], 600) : seen(f.x, f.y, fxReach(f)))),
     boss: shared.boss,
     lu: s.kind === 'levelup'
       ? {
           r: s.round, source: s.source, left: r2(Math.max(0, s.timeLeft)),
-          choices: me?.choices ?? null,
+          choices: me?.choices?.map((c) => cardOffer(c, c.t === 'item' ? setOfItem(me, c.id) : null)) ?? null,
           waiting: world.players.filter((p) => p.choices).map((p) => p.id),
         }
       : null,
     cd: s.kind === 'countdown' ? r2(s.timeLeft) : 0,
     q: questSnap(world),
+    mq: mapQuestSnap(world),
+    chest: chestSnap(world),
     map,
     lost: s.kind === 'lost' ? s.reason : null,
     host,
