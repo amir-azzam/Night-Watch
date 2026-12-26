@@ -1,0 +1,252 @@
+{
+  "assets": {
+    "xp_small": {
+      "file": "xp_small.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 10,
+      "bytes": 15565,
+      "loop": true
+    },
+    "xp_medium": {
+      "file": "xp_medium.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 10,
+      "bytes": 26722,
+      "loop": true
+    },
+    "xp_large": {
+      "file": "xp_large.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 10,
+      "bytes": 40768,
+      "loop": true
+    },
+    "gold_coin": {
+      "file": "gold_coin.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 39800,
+      "loop": true,
+      "unused": true
+    },
+    "heal": {
+      "file": "heal.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 40350,
+      "loop": true
+    },
+    "magnet": {
+      "file": "magnet.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 32219,
+      "loop": true
+    },
+    "chest": {
+      "file": "chest.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 38438,
+      "loop": true
+    },
+    "supply_cache": {
+      "file": "supply_cache.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 11257,
+      "loop": true,
+      "unused": true
+    },
+    "quest_crate": {
+      "file": "quest_crate.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 20644,
+      "loop": true
+    },
+    "build_item_drop": {
+      "file": "build_item_drop.png",
+      "kind": "pickup",
+      "width": 512,
+      "height": 64,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "frames": 8,
+      "fps": 8,
+      "bytes": 42141,
+      "loop": true
+    },
+    "muzzle_flash": {
+      "file": "muzzle_flash.png",
+      "kind": "effect",
+      "width": 768,
+      "height": 128,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": 6,
+      "fps": 36,
+      "bytes": 54765,
+      "loop": false,
+      "origin": [
+        0.1171875,
+        0.5
+      ],
+      "direction": "right"
+    },
+    "hit_spark": {
+      "file": "hit_spark.png",
+      "kind": "effect",
+      "width": 768,
+      "height": 128,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "frames": 6,
+      "fps": 30,
+      "bytes": 31952,
+      "loop": false
+    },
+    "death_burst": {
+      "file": "death_burst.png",
+      "kind": "effect",
+      "width": 1536,
+      "height": 192,
+      "frameWidth": 192,
+      "frameHeight": 192,
+      "frames": 8,
+      "fps": 22,
+      "bytes": 85904,
+      "loop": false
+    },
+    "level_up_burst": {
+      "file": "level_up_burst.png",
+      "kind": "effect",
+      "width": 1536,
+      "height": 192,
+      "frameWidth": 192,
+      "frameHeight": 192,
+      "frames": 8,
+      "fps": 18,
+      "bytes": 216643,
+      "loop": false
+    },
+    "dodge_trail": {
+      "file": "dodge_trail.png",
+      "kind": "effect",
+      "width": 1536,
+      "height": 96,
+      "frameWidth": 192,
+      "frameHeight": 96,
+      "frames": 8,
+      "fps": 36,
+      "bytes": 68061,
+      "loop": false,
+      "origin": [
+        0.91,
+        0.5
+      ],
+      "direction": "right"
+    },
+    "evolution_flash": {
+      "file": "evolution_flash.png",
+      "kind": "effect",
+      "width": 1536,
+      "height": 192,
+      "frameWidth": 192,
+      "frameHeight": 192,
+      "frames": 8,
+      "fps": 20,
+      "bytes": 221507,
+      "loop": false
+    },
+    "endgame_card_glow": {
+      "file": "endgame_card_glow.png",
+      "kind": "effect",
+      "width": 2400,
+      "height": 420,
+      "frameWidth": 300,
+      "frameHeight": 420,
+      "frames": 8,
+      "fps": 9,
+      "bytes": 33760,
+      "loop": true
+    },
+    "contact": {
+      "file": "contact.png",
+      "kind": "preview",
+      "width": 1810,
+      "height": 2016,
+      "frameWidth": 1810,
+      "frameHeight": 2016,
+      "frames": 1,
+      "fps": 0,
+      "bytes": 1750043
+    }
+  },
+  "layout": "Horizontal strips, left to right. Origins are normalized. Use the center when omitted.",
+  "pickupKeys": {
+    "xp1": "xp_small",
+    "xp2": "xp_medium",
+    "xp3": "xp_large",
+    "heal": "heal",
+    "vacuum": "magnet",
+    "card": "chest",
+    "build": "build_item_drop",
+    "quest": "quest_crate"
+  },
+  "boss": {
+    "file": "../sheets4/enemies/hive_mother.png",
+    "map": "../sheets4/enemies/hive_mother.json",
+    "width": 1920,
+    "height": 4800,
+    "frames": 67,
+    "frameWidth": 320,
+    "frameHeight": 320,
+    "fps": "per row in map"
+  }
+}
