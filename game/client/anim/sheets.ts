@@ -56,6 +56,8 @@ export interface SheetDef {
 export type Sheets = Map<string, SheetDef>;
 
 export const sheetKey = (id: string) => `sheet_${id}`;
+export const evolvedId = (hero: string) => `${hero}_evolved`;
+export const ROBOT_ID = 'tullo_robot';
 
 const frameCount = (r: RowSpec) => (Array.isArray(r.frames) ? r.frames.length : r.frames);
 
@@ -75,15 +77,15 @@ async function has(url: string, type: string) {
   return res.ok && res.headers.get('content-type')?.includes(type) ? res : null;
 }
 
-async function readSheet(path: string): Promise<SheetDef | null> {
+async function readSheet(path: string, needs: readonly AnimState[] = ['walk', 'idle']): Promise<SheetDef | null> {
   try {
     const [res, png] = await Promise.all([has(`${path}.json`, 'json'), has(`${path}.png`, 'image')]);
     if (!res || !png) return null;
     const raw = (await res.json()) as SheetDef & { anims?: SheetDef['rows'] };
     const rows = raw.rows ?? raw.anims ?? {};
     const def = { ...raw, rows, path };
-    if (raw.frameWidth > 0 && raw.frameHeight > 0 && (hasState(def, 'walk') || hasState(def, 'idle'))) return def;
-    console.warn(`${path}.json needs frameWidth, frameHeight and a walk or idle row`);
+    if (raw.frameWidth > 0 && raw.frameHeight > 0 && needs.some((state) => hasState(def, state))) return def;
+    console.warn(`${path}.json needs frameWidth, frameHeight and a ${needs.join(' or ')} row`);
   } catch {
     console.warn(`${path}.json could not be read`);
   }
@@ -111,6 +113,14 @@ export async function findSheets(): Promise<Sheets> {
     const def = four ? sizedLike(four, side) : side;
     if (def) found.set(id, def);
   }));
+  // A hero's evolved weapon is its attack rows alone, and Tullo's robot walks beside him.
+  await Promise.all([
+    ...HERO_IDS.map(async (id) => {
+      const def = await readSheet(`art/sheets4/evolved/${id}`, ['attack']);
+      if (def) found.set(evolvedId(id), def);
+    }),
+    readSheet('art/sheets4/tullo_robot').then((def) => { if (def) found.set(ROBOT_ID, def); }),
+  ]);
   return found;
 }
 
@@ -165,6 +175,8 @@ export function rowFor(def: SheetDef, state: AnimState, dir: Dir): { row: string
 export function playState(sprite: Phaser.GameObjects.Sprite, id: string, def: SheetDef, state: AnimState, dir: Dir) {
   const { row, mirrored } = rowFor(def, state, dir);
   const key = `${sheetKey(id)}_${row}`;
-  if (sprite.anims.getName() !== key) sprite.play(key);
+  // A pooled sprite keeps the name of the row it was stopped on, so a stopped loop starts again.
+  const stopped = !sprite.anims.isPlaying && !sprite.anims.isPaused && LOOPING.has(row.split('_')[0]);
+  if (sprite.anims.getName() !== key || stopped) sprite.play(key);
   return mirrored;
 }

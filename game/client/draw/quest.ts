@@ -1,7 +1,7 @@
 // Crates and quest markers, all in ivory with their own shapes: nothing here is a filled
 // warning, so an objective never reads as something to run from.
 import type Phaser from 'phaser';
-import type { QuestSnap } from '../../shared/protocol';
+import type { MapQuestSnap, QuestSnap } from '../../shared/protocol';
 import { OBJECTIVE } from '../palette';
 
 type G = Phaser.GameObjects.Graphics;
@@ -38,14 +38,8 @@ function beam(g: G, x: number, y: number) {
   g.fillStyle(OBJECTIVE, 0.14).fillRect(x - 16, y - 380, 32, 380);
 }
 
-function crate(g: G, x: number, y: number, open: boolean) {
-  g.fillStyle(DARK, 0.45).fillEllipse(x, y + 34, 130, 40);
-  g.fillStyle(0x57502f, 1).fillRect(x - 52, y - 30, 104, 62);
-  g.lineStyle(5, DARK, 1).strokeRect(x - 52, y - 30, 104, 62);
-  g.fillStyle(OBJECTIVE, 1).fillRect(x - 52, y - 6, 104, 12);
-  g.fillStyle(DARK, 1).fillRect(x - 8, y - 10, 16, 20);
-  if (open) g.lineStyle(5, OBJECTIVE, 1).lineBetween(x - 52, y - 30, x - 34, y - 54).lineBetween(x - 34, y - 54, x + 70, y - 54);
-}
+/** The shadow under a crate or chest. The crate itself is a sprite of the scene. */
+const shadow = (g: G, x: number, y: number) => g.fillStyle(DARK, 0.45).fillEllipse(x, y + 34, 130, 40);
 
 function flag(g: G, x: number, y: number, time: number) {
   g.lineStyle(9, DARK, 1).lineBetween(x, y + 30, x, y - 96);
@@ -73,12 +67,12 @@ export function drawQuest(under: G, over: G, q: QuestSnap, time: number) {
       return;
     }
     beam(over, q.x, q.y);
-    crate(under, q.x, q.y, false);
+    shadow(under, q.x, q.y);
     under.lineStyle(3, OBJECTIVE, 0.45).strokeCircle(q.x, q.y, 100);
     meter(over, q.x, q.y, 100, q.hold, 14);
     return;
   }
-  crate(under, q.x, q.y, true);
+  shadow(under, q.x, q.y);
   for (const [x, y, r, pct] of q.zones) {
     under.lineStyle(3, OBJECTIVE, 0.9).strokeCircle(x, y, r);
     under.lineStyle(2, OBJECTIVE, 0.45).strokeCircle(x, y, r - 14);
@@ -119,6 +113,47 @@ export function drawQuest(under: G, over: G, q: QuestSnap, time: number) {
     over.fillStyle(OBJECTIVE, 1).fillTriangle(x - 22, y - 166, x + 22, y - 166, x, y - 134);
     bar(over, x, y - 126, 150, hp / mhp);
   }
+}
+
+/** A red jerry can with a handle and a spout. */
+function can(g: G, x: number, y: number) {
+  g.fillStyle(DARK, 0.45).fillEllipse(x, y + 30, 60, 20);
+  g.fillStyle(0xb8452f, 1).fillRoundedRect(x - 22, y - 24, 44, 52, 7);
+  g.lineStyle(4, DARK, 1).strokeRoundedRect(x - 22, y - 24, 44, 52, 7);
+  g.lineStyle(5, DARK, 1).strokeRect(x - 12, y - 36, 20, 12);
+  g.lineStyle(3, OBJECTIVE, 0.8).lineBetween(x - 12, y - 10, x + 12, y + 16).lineBetween(x + 12, y - 10, x - 12, y + 16);
+}
+
+/** The map's own quest: places to search or hold, cans to carry and root clusters to break. */
+export function drawMapQuest(under: G, over: G, q: MapQuestSnap, time: number) {
+  if (q.phase !== 'active') return;
+  const pulse = 0.5 + 0.5 * Math.sin((time / 900) * TAU);
+  for (const [x, y, r, pct, done] of q.points) {
+    if (done) continue;
+    if (q.kind === 'destroy') {
+      // The cluster is drawn as an enemy. This marks it and shows what is left of it.
+      brackets(under, x, y, r + 16);
+      bar(over, x, y - r - 30, 110, pct);
+      continue;
+    }
+    under.lineStyle(3, OBJECTIVE, 0.7).strokeCircle(x, y, r);
+    brackets(under, x, y, r * 0.55 + 8 * pulse);
+    if (q.kind === 'carry') generator(under, x, y, time);
+    meter(over, x, y, r, pct, 12);
+  }
+  for (const [x, y, carrier] of q.cans) {
+    can(carrier ? over : under, x, y - (carrier ? 70 : 0));
+    if (!carrier) brackets(under, x, y, 56 + 8 * pulse, 4);
+  }
+}
+
+export function mapQuestPoints(q: MapQuestSnap, you: number): [number, number][] {
+  if (q.phase !== 'active') return [];
+  const open = q.points.filter((p) => !p[4]).map((p): [number, number] => [p[0], p[1]]);
+  if (q.kind !== 'carry') return open;
+  // Carrying a can, point at the generators. Otherwise at the cans on the ground.
+  if (q.cans.some((c) => c[2] === you)) return open;
+  return q.cans.filter((c) => !c[2]).map((c): [number, number] => [c[0], c[1]]);
 }
 
 /** Where the off screen arrows should point. */

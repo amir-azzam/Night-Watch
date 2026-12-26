@@ -1,6 +1,7 @@
 // The in run overlay: timer and boss at the top, team on the left, and your own HP, abilities,
 // build and XP along the bottom.
 import { abilityBar, ABILITY_KEYS } from '../../shared/data/abilityBar';
+import { EVOLUTIONS, ITEMS, MAP_QUESTS } from '../../shared/data/design';
 import { WEAPON_ICON, cardFace } from '../../shared/data/cards';
 import { HEROES } from '../../shared/data/heroes';
 import { PASSIVES } from '../../shared/data/passives';
@@ -11,7 +12,7 @@ import type { AimMode, HeroId, PassiveId, WeaponId } from '../../shared/types';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
 import { settings } from '../settings';
-import { AIM_LABEL } from '../ui/parts';
+import { AIM_ICON, AIM_LABEL } from '../ui/parts';
 import { icon } from '../ui/icons';
 import type { Arrow } from './Game';
 
@@ -45,6 +46,64 @@ function questLine(q: NonNullable<Snapshot['q']>, you: number): string {
   return `${name}: ${time} left`;
 }
 
+/** How far the map's own quest is, in a few words. */
+function mapQuestStep(q: NonNullable<Snapshot['mq']>): string {
+  if (q.phase === 'done') return 'Done';
+  if (q.kind === 'search') return `Searched ${q.count} of ${q.need}`;
+  if (q.kind === 'carry') return `Fuel delivered ${q.count} of ${q.need}`;
+  if (q.kind === 'destroy') return `Roots destroyed ${q.count} of ${q.need}`;
+  return `Hold the circle, ${Math.round((q.points[0]?.[3] ?? 0) * 100)}%`;
+}
+
+function task(title: string, line: string, frac: number | null, done = false) {
+  const progress = frac === null ? null : bar('task');
+  progress?.set(frac!);
+  return el('div', { class: done ? 'task done' : 'task' },
+    el('b', { text: title }), el('p', { text: line }), progress?.box ?? null);
+}
+
+/** The long goals of a run: the weapon's evolution, the map's quest and the item chest. */
+function renderTasks(s: Snapshot, hero: HeroId) {
+  const evo = s.me?.evo;
+  const mq = s.mq && s.mq.phase !== 'failed' ? s.mq : null;
+  const chest = s.chest;
+  const key = [
+    hero, evo?.n, evo?.state, mq?.phase, mq?.kind, mq?.count, mq && Math.round((mq.points[0]?.[3] ?? 0) * 100),
+    chest && Math.ceil(chest.left),
+  ].join('|');
+  renderWhenChanged(tasks, key, () => {
+    const out: HTMLElement[] = [];
+    if (evo) {
+      const data = EVOLUTIONS[hero];
+      out.push(evo.state === 'evolved' ? task(data.name, 'Your class weapon has evolved', null, true)
+        : evo.state === 'ready' ? task(data.name, 'Ready. It comes with your next level up.', 1, true)
+        : task(`Evolve: ${data.name}`, `${data.task} ${Math.min(evo.n, evo.need)} of ${evo.need}`, evo.n / evo.need));
+    }
+    if (mq) {
+      const data = MAP_QUESTS[s.map];
+      out.push(mq.phase === 'done' ? task(data.name, data.reward.text, null, true)
+        : task(data.name, `${data.goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
+    }
+    if (chest) out.push(task('Item chest', `Hold G next to it. It leaves in ${clock(chest.left)}`, null));
+    return out;
+  });
+}
+
+/** The items carried and how far each started set is. */
+function renderItems(mine: NonNullable<Snapshot['me']>) {
+  renderWhenChanged(items, JSON.stringify([mine.items, mine.slots, mine.sets]), () => {
+    if (!mine.items.length) return [];
+    return [
+      el('span', { class: 'slot' },
+        ...mine.items.map((id) => el('img', { src: `art/ui/${ITEMS[id].tag}.png`, alt: ITEMS[id].name })),
+        el('b', { text: `${mine.items.length} of ${mine.slots} items` })),
+      ...mine.sets.filter((set) => set.have > 0).map((set) =>
+        el('span', { class: set.have >= set.need ? 'slot set on' : 'slot set' },
+          el('b', { text: `${set.name} ${Math.min(set.have, set.need)} of ${set.need}` }))),
+    ];
+  });
+}
+
 const bar = (cls: string) => {
   const fill = el('i');
   const box = el('div', { class: `bar ${cls}` }, fill);
@@ -59,6 +118,8 @@ const bossBox = el('div', { class: 'boss-box' }, el('div', { text: 'The Hive Mot
 const team = el('div', { class: 'team' });
 const stats = el('div', { class: 'stats' });
 const loadout = el('div', { class: 'loadout' });
+const items = el('div', { class: 'loadout items' });
+const tasks = el('div', { class: 'tasks' });
 const selfHp = bar('self-hp');
 const selfText = el('span');
 selfHp.box.append(selfText);
@@ -75,10 +136,10 @@ export function mountHud() {
   document.getElementById('hud')!.append(
     el('div', { class: 'top' }, timer, objective, bossBox),
     team,
-    stats,
+    el('div', { class: 'side' }, stats, tasks),
     notice,
     debug,
-    el('div', { class: 'bottom' }, loadout, selfHp.box, abilities),
+    el('div', { class: 'bottom' }, items, loadout, selfHp.box, abilities),
     el('div', { class: 'xpline' }, levelText, xp.box),
     board,
     arrowLayer,
@@ -94,7 +155,7 @@ export function mountHud() {
   window.addEventListener('blur', () => { boardHeld = false; board.hidden = true; });
 }
 
-const lifeText = (p: PlayerSnap) => (p.ls === 1 ? `down ${Math.ceil(p.lt)}` : p.ls === 2 ? `dead ${Math.ceil(p.lt)}` : '');
+const lifeText = (p: PlayerSnap) => (p.away ? 'away' : p.ls === 1 ? `down ${Math.ceil(p.lt)}` : p.ls === 2 ? `dead ${Math.ceil(p.lt)}` : '');
 
 function mate(p: PlayerSnap) {
   const hp = bar('');
@@ -127,10 +188,14 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
 
   const me = s.ps.find((p) => p.id === you);
   const corner = [
-    `Kills ${s.team.kills}`, `Gold ${s.team.gold}`, `${AIM_LABEL[aim]} (C)`,
+    `Kills ${s.team.kills}`, `Gold ${Math.floor(s.team.gold)}`, s.me?.revives ? 'Second chance ready' : '',
     settings.showPing && me ? `Ping ${pingText(me.pg)}` : '',
   ].filter(Boolean);
-  renderWhenChanged(stats, corner.join('|'), () => corner.map((text) => el('div', { text })));
+  renderWhenChanged(stats, `${corner.join('|')}|${aim}`, () => [
+    ...corner.map((text) => el('div', { text })),
+    el('div', { class: 'aim' }, el('img', { src: `art/ui/${AIM_ICON[aim]}.png`, alt: '' }), el('span', { text: `${AIM_LABEL[aim]} (C)` })),
+  ]);
+  if (me) renderTasks(s, me.h);
 
   const mates = s.ps.filter((p) => p.id !== you);
   renderWhenChanged(team, mates.map((p) => `${p.id}:${p.h}:${lifeText(p)}:${p.pg}:${Math.round((p.hp / p.mhp) * 50)}`).join('|'), () =>
@@ -143,6 +208,7 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
     selfHp.set(me.hp / me.mhp);
     selfHp.box.classList.toggle('low', me.hp / me.mhp < 0.3);
     selfText.textContent = `${Math.max(0, me.hp)} / ${me.mhp}${me.sh ? `, shield ${me.sh}` : ''}`;
+    renderItems(s.me);
     renderLoadout(s.me);
     renderAbilities(s.me.ab, s.me.dodge, me.h);
   }
@@ -156,7 +222,8 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
 }
 
 function renderBoard(s: Snapshot, you: number) {
-  renderWhenChanged(board, s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|'), () => [
+  const owned = s.me?.items ?? [];
+  renderWhenChanged(board, `${s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|')}|${owned.join()}`, () => [
     el('h2', { text: 'Team' }),
     el('table', { class: 'table' },
       el('thead', {}, el('tr', {}, ...['Player', 'Hero', 'HP', 'Ping'].map((text) => el('th', { text })))),
@@ -164,6 +231,10 @@ function renderBoard(s: Snapshot, you: number) {
         el('td', { text: p.n }), el('td', { text: HEROES[p.h].name }),
         el('td', { text: lifeText(p) || `${p.hp} / ${p.mhp}` }), el('td', { text: pingText(p.pg) })))),
     ),
+    owned.length ? el('h2', { text: 'Your items' }) : null,
+    owned.length
+      ? el('ul', { class: 'board-items' }, ...owned.map((id) => el('li', {}, el('b', { text: ITEMS[id].name }), el('span', { text: ITEMS[id].effect }))))
+      : null,
   ]);
 }
 
@@ -175,7 +246,7 @@ function renderLoadout(mine: NonNullable<Snapshot['me']>) {
     };
     const weapons = mine.w.map(([id, level, evolved]) => {
       const def = WEAPONS[id as WeaponId];
-      return chip(evolved ? (def.evolution?.name ?? def.name) : def.name, WEAPON_ICON[id as WeaponId], evolved ? 'Max' : String(level), evolved ? 'slot evo' : 'slot');
+      return chip(evolved ? (def.evolution?.name ?? def.name) : def.name, WEAPON_ICON[id as WeaponId], String(level), evolved ? 'slot evo' : 'slot');
     });
     const passives = mine.p.map(([id, stacks]) => {
       const face = cardFace({ t: 'passive', id: id as PassiveId, stacks });
@@ -195,6 +266,7 @@ function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId) {
   renderWhenChanged(abilities, hero, () => all.map((slot) =>
     el('div', { class: 'ability', title: slot.title },
       el('kbd', { text: slot.key }),
+      slot.key === 'Space' ? el('img', { class: 'dodge-art', src: 'art/ui/dodge.png', alt: '' }) : null,
       el('span', { class: 'name', text: slot.name }),
       el('span', { class: 'state' }),
       el('i', { class: 'sweep' }),

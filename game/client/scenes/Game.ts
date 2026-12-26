@@ -6,15 +6,17 @@ import { HERO_IDS } from '../../shared/data/heroIds';
 import { DODGE_BIT, slotBit } from '../../shared/data/abilityBar';
 import { PICKUP_KINDS, PROJ_KINDS, PROJ_STRIDE, type Fx, type PlayerSnap, type Snapshot } from '../../shared/protocol';
 import { AIM_MODES, ENEMY_TYPES, type AimMode } from '../../shared/types';
-import { easeAngle } from '../anim/direction';
+import { dirOf, easeAngle } from '../anim/direction';
 import { Predictor } from '../predict';
 import { EnemyAnimator } from '../anim/enemyAnim';
 import { HeroAnimator, HERO_HEIGHT } from '../anim/heroAnim';
 import { HERO_ANIM } from '../anim/profiles';
-import { createSheetAnims, loadSheets, type Sheets } from '../anim/sheets';
+import { FxLayer, createStripAnims, loadStrips, stripKey } from '../anim/fx';
+import { PickupLayer } from '../anim/pickups';
+import { ROBOT_ID, createSheetAnims, evolvedId, loadSheets, sheetKey, type Sheets } from '../anim/sheets';
 import { SHOT_SOUND, castSound, type Sfx } from '../audio/cues';
 import { MapLayer } from '../draw/map';
-import { drawQuest, questPoints } from '../draw/quest';
+import { drawMapQuest, drawQuest, mapQuestPoints, questPoints } from '../draw/quest';
 import { drawAura, drawFx, drawTelegraphs, drawZones, fxLife, plus, type LiveFx } from '../draw/world';
 import type { Interpolator, Lerped } from '../interp';
 import type { Net } from '../net';
@@ -42,6 +44,9 @@ interface PlayerView {
   name: Phaser.GameObjects.Text;
   note: Phaser.GameObjects.Text;
   aim: number; // the pointer as drawn, easing toward the real one
+  dashing: boolean;
+  x: number; y: number; // last drawn, to tell which way a dash goes
+  evolved: boolean;
 }
 
 /** Keeps one display object per id, and hides the ones that stopped being mentioned. */
@@ -80,7 +85,11 @@ export class GameScene extends Phaser.Scene {
   private shotIds = new Set<number>();
   private muzzleCount = 0;
   private shots!: Pool;
-  private drops!: Pool;
+  private effects!: FxLayer;
+  private pickups!: PickupLayer;
+  private level = 0; // the team level last seen, so a level up can burst
+  private crate!: Phaser.GameObjects.Sprite; // the quest crate
+  private chest!: Phaser.GameObjects.Sprite; // the item chest
   private under!: Phaser.GameObjects.Graphics;
   private over!: Phaser.GameObjects.Graphics;
   private views = new Map<number, PlayerView>();
@@ -118,17 +127,22 @@ export class GameScene extends Phaser.Scene {
   preload() {
     for (const id of HERO_IDS) this.load.image(`h_${id}`, `art/${id}.png`);
     loadSheets(this, this.deps.sheets);
+    loadStrips(this);
   }
 
   create() {
     buildTextures(this);
     createSheetAnims(this, this.deps.sheets);
+    createStripAnims(this);
     this.mapLayer = new MapLayer(this);
     this.under = this.add.graphics().setDepth(3);
     this.over = this.add.graphics().setDepth(20);
-    this.drops = new Pool(this, 4);
-    this.zombies = new EnemyAnimator(this, this.deps.sheets, (name) => this.deps.sound(name));
+    this.effects = new FxLayer(this);
+    this.pickups = new PickupLayer(this);
+    this.zombies = new EnemyAnimator(this, this.deps.sheets, this.effects, (name) => this.deps.sound(name));
     this.shots = new Pool(this, 15);
+    this.crate = this.add.sprite(0, 0, stripKey('quest_crate')).setScale(1.9).setVisible(false).play(stripKey('quest_crate'));
+    this.chest = this.add.sprite(0, 0, stripKey('chest')).setScale(1.9).setVisible(false).play(stripKey('chest'));
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT,G', false) as Record<string, Phaser.Input.Keyboard.Key>;
     this.cameras.main.setBackgroundColor('#101214');
     this.cameras.main.centerOn(MAP_SIZE / 2, MAP_SIZE / 2);
@@ -200,9 +214,18 @@ export class GameScene extends Phaser.Scene {
     for (const p of this.deps?.interp.latest?.ps ?? []) {
       if (p.ls !== 0 || !matches(p.h) || Math.hypot(p.x - x, p.y - y) > 220) continue;
       this.views.get(p.id)?.anim.fire(angle);
+      this.muzzleFlash(p, angle);
       this.muzzleCount++;
       return;
     }
+  }
+
+  private muzzleFlash(p: PlayerSnap, angle: number) {
+    const m = HERO_ANIM[p.h].muzzle;
+    if (!m || !this.effects) return;
+    this.effects.play('muzzle_flash', p.x + Math.cos(angle) * m.reach, p.y - 20 + Math.sin(angle) * m.reach, {
+      angle, scale: m.size / 34, alpha: p.id === this.deps.you() ? 1 : 0.45,
+    });
   }
 
   /** What the screenshot check reads (only exposed with ?debug=1). */
@@ -218,6 +241,7 @@ export class GameScene extends Phaser.Scene {
         return { dx: p.x - me.x, dy: p.y - me.y };
       }),
       shots: this.muzzleCount,
+      effects: { ...this.effects.counts },
       heroes: [...this.views.values()].map((v) => ({
         state: v.anim.state,
         dir: v.anim.dir,
@@ -251,7 +275,11 @@ export class GameScene extends Phaser.Scene {
     this.over.clear();
     this.zombies.clear();
     this.shots.sweep();
-    this.drops.sweep();
+    this.pickups.clear();
+    this.crate?.setVisible(false);
+    this.chest?.setVisible(false);
+    this.effects.clear();
+    this.level = 0;
   }
 
   update(time: number, deltaMs: number) {
@@ -297,8 +325,11 @@ export class GameScene extends Phaser.Scene {
     drawZones(this.under, snap.z, this.toneOf, time);
     drawTelegraphs(this.under, snap.tg, this.toneOf, time);
     if (latest.q) drawQuest(this.under, this.over, latest.q, time);
+    if (latest.mq) drawMapQuest(this.under, this.over, latest.mq, time);
+    this.drawCrates(latest, time);
     if (latest.boss) this.drawArena(latest.boss.arena, time);
-    this.drawPickups(latest.pk, time);
+    this.pickups.update(latest.pk, drawn, this.under, dt);
+    this.levelUps(latest.team.level, drawn);
     this.zombies.update(enemies, drawn, latest.boss, snap.tg, focus, dt);
     this.drawEnemyBars(enemies);
     this.drawPlayers(drawn, latest, time, dt);
@@ -369,19 +400,41 @@ export class GameScene extends Phaser.Scene {
     this.casts = 0;
   }
 
-  private drawPickups(list: [number, number, number, number][], time: number) {
-    for (const [id, kind, x, y] of list) {
-      const name = PICKUP_KINDS[kind];
-      const img = this.drops.get(id, `k_${name}`);
-      img.setPosition(x, y);
-      if (name === 'card') {
-        // It hovers in a column of light so it can be found in a crowd.
-        img.setPosition(x, y - 14 + 8 * Math.sin(time / 220)).setScale(1.15);
-        this.under.fillStyle(0xefe6cf, 0.14).fillRect(x - 30, y - 210, 60, 230);
-        this.under.fillStyle(0xefe6cf, 0.16).fillRect(x - 14, y - 260, 28, 280);
+  /** The quest crate and the item chest, with the ring that fills as one is opened. */
+  private drawCrates({ q, chest }: Snapshot, time: number) {
+    const crate = q && q.phase !== 'marked' ? q : null;
+    this.crate.setVisible(!!crate);
+    if (crate) this.crate.setPosition(crate.x, crate.y - 6).setDepth(10 + (crate.y + 30) / MAP_SIZE).setAlpha(crate.phase === 'active' ? 0.55 : 1);
+    this.chest.setVisible(!!chest);
+    if (!chest) return;
+    this.chest.setPosition(chest.x, chest.y - 6).setDepth(10 + (chest.y + 30) / MAP_SIZE);
+    this.under.fillStyle(0x000000, 0.4).fillEllipse(chest.x, chest.y + 40, 120, 38);
+    this.under.fillStyle(0xe7b55b, 0.12).fillRect(chest.x - 34, chest.y - 320, 68, 340);
+    this.under.lineStyle(3, 0xe7b55b, 0.5 + 0.3 * Math.sin(time / 200)).strokeCircle(chest.x, chest.y, 100);
+    if (chest.hold > 0) {
+      this.over.lineStyle(12, 0xe7b55b, 1).beginPath();
+      this.over.arc(chest.x, chest.y, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chest.hold);
+      this.over.strokePath();
+    }
+  }
+
+  /** A flash on a hero the moment their weapon evolves. */
+  private evolution(v: PlayerView, p: PlayerSnap) {
+    if (p.ev && !v.evolved) {
+      this.effects.play('evolution_flash', p.x, p.y - 40, { scale: 2.2, depth: 22 });
+      this.deps.sound('levelup');
+    }
+    v.evolved = v.anim.evolved = p.ev;
+  }
+
+  /** A burst on every hero still standing when the team gains a level. */
+  private levelUps(level: number, players: PlayerSnap[]) {
+    if (this.level && level > this.level) {
+      for (const p of players) {
+        if (p.ls === 0) this.effects.play('level_up_burst', p.x, p.y - 30, { scale: 1.6, depth: 22 });
       }
     }
-    this.drops.sweep();
+    this.level = level;
   }
 
   private drawEnemyBars(list: Lerped[]) {
@@ -403,11 +456,15 @@ export class GameScene extends Phaser.Scene {
     if (!v) {
       const style = { fontFamily: 'system-ui, sans-serif', fontSize: '26px', color: '#e8e4da', stroke: '#000000', strokeThickness: 5 };
       v = {
-        anim: new HeroAnimator(this, p, this.deps.sheets.get(p.h)),
+        anim: new HeroAnimator(this, p, this.deps.sheets.get(p.h), this.deps.sheets.get(evolvedId(p.h))),
         name: this.add.text(0, 0, p.n, style).setOrigin(0.5).setDepth(21),
         note: this.add.text(0, 0, '', style).setOrigin(0.5).setDepth(21),
         aim: p.aim,
+        dashing: p.dsh,
+        x: p.x, y: p.y,
+        evolved: p.ev,
       };
+      v.anim.evolved = p.ev;
       this.views.set(p.id, v);
     }
     return v;
@@ -421,8 +478,11 @@ export class GameScene extends Phaser.Scene {
       const show = p.ls !== 2;
       // Sorted by the feet, among the props and the zombies.
       v.anim.update(p, dt, 10 + (p.y + 48) / MAP_SIZE);
+      this.dashTrail(v, p);
+      this.evolution(v, p);
+      v.anim.sprite.setAlpha(p.away ? 0.45 : v.anim.sprite.alpha);
       v.name.setVisible(show);
-      v.note.setVisible(p.ls === 1);
+      v.note.setVisible(p.ls === 1 || (p.away && show));
       if (!show) return;
 
       const tone = this.toneOf(p.id);
@@ -448,14 +508,7 @@ export class GameScene extends Phaser.Scene {
         }
         v.note.setText(p.rv > 0 ? 'Reviving' : `Down ${Math.ceil(p.lt)}`).setPosition(p.x, p.y - 60);
       } else {
-        const flash = v.anim.muzzle();
-        if (flash) {
-          const r = flash.size * (0.6 + 0.4 * flash.k);
-          const at = (angle: number, far: number) => [flash.x + Math.cos(angle) * far, flash.y + Math.sin(angle) * far] as const;
-          this.over.fillStyle(tone.color, (0.9 * flash.k + 0.1) * tone.strength);
-          this.over.fillTriangle(...at(flash.a, r * 2), ...at(flash.a + 2.3, r * 0.6), ...at(flash.a - 2.3, r * 0.6));
-          this.over.fillStyle(0xffffff, flash.k * tone.strength).fillCircle(flash.x, flash.y, r * 0.4);
-        }
+        if (p.away) v.note.setText('Away').setPosition(p.x, p.y - 60);
         // Your own manual aim is where the mouse is now, not where the server last had it.
         v.aim = mine && this.aim === 'manual' ? this.cursorAngle : easeAngle(v.aim, p.aim, dt, 18);
         const a = v.aim;
@@ -487,6 +540,18 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Streaks behind a hero the moment a dodge or a dash starts. */
+  private dashTrail(v: PlayerView, p: PlayerSnap) {
+    const moved = Math.hypot(p.x - v.x, p.y - v.y);
+    if (p.dsh && !v.dashing && p.ls === 0) {
+      const angle = moved > 1 ? Math.atan2(p.y - v.y, p.x - v.x) : p.aim;
+      this.effects.play('dodge_trail', p.x, p.y - 20, { angle, scale: 1.7, depth: 9, alpha: p.id === this.deps.you() ? 0.9 : 0.5 });
+    }
+    v.dashing = p.dsh;
+    v.x = p.x;
+    v.y = p.y;
+  }
+
   private drawProjectiles(list: Lerped[], time: number) {
     const spinning = new Set<number>();
     for (const q of list) {
@@ -494,8 +559,13 @@ export class GameScene extends Phaser.Scene {
       const tone = this.toneOf(q.owner);
       const mine = tone.strength === 1;
       const seat = this.seats.get(q.owner) ?? 0;
-      const img = this.shots.get(q.id, kind === 'hook' ? `p_hook_${seat}` : `p_${kind}`);
+      const robot = kind === 'crab' && this.textures.exists(sheetKey(ROBOT_ID));
+      const img = this.shots.get(q.id, kind === 'hook' ? `p_hook_${seat}` : robot ? sheetKey(ROBOT_ID) : `p_${kind}`);
       img.setPosition(q.x, q.y).setAlpha(mine ? 1 : 0.45);
+      if (robot) {
+        this.drawRobot(img, q, tone, time);
+        continue;
+      }
       if (kind === 'hook') {
         const scale = Math.max(1, (q.flags * 2.2) / 96);
         // Three turns a second.
@@ -511,6 +581,18 @@ export class GameScene extends Phaser.Scene {
     }
     for (const id of this.trails.keys()) if (!spinning.has(id)) this.trails.delete(id);
     this.shots.sweep();
+  }
+
+  /** A picker robot on a disc of its keeper's colour, facing the way it drives. */
+  private drawRobot(img: Phaser.GameObjects.Image, q: Lerped, tone: Tone, time: number) {
+    const def = this.deps.sheets.get(ROBOT_ID)!;
+    const dir = dirOf(q.extra);
+    const row = def.rows[`walk_${dir}`]!;
+    const columns = Math.floor(img.texture.source[0].width / def.frameWidth);
+    const count = row.frames as number;
+    img.setFrame((row.row ?? 0) * columns + (Math.floor((time / 1000) * (row.fps ?? 10) + q.id) % count));
+    img.setRotation(0).setScale((def.height ?? 96) / def.frameHeight);
+    this.under.fillStyle(tone.color, 0.35 * tone.strength).fillEllipse(q.x, q.y + 24, 70, 26);
   }
 
   /**
@@ -568,11 +650,17 @@ export class GameScene extends Phaser.Scene {
       const dx = (x - focus.x) * zoom, dy = (y - focus.y) * zoom;
       if (Math.abs(dx) < hw - 20 && Math.abs(dy) < hh - 20) return;
       const k = Math.min((hw - 40) / Math.max(1, Math.abs(dx)), (hh - 40) / Math.max(1, Math.abs(dy)));
-      out.push({ x: hw + dx * k, y: hh + dy * k, angle: Math.atan2(dy, dx), kind });
+      const ax = hw + dx * k;
+      let ay = hh + dy * k;
+      // Lifted over the item line, health and ability bar, which are 190 px tall and 500 px wide.
+      if (Math.abs(ax - hw) < 260) ay = Math.min(ay, this.scale.height - 200);
+      out.push({ x: ax, y: ay, angle: Math.atan2(dy, dx), kind });
     };
     for (const p of snap.ps) if (p.ls === 1 && p.id !== this.deps.you()) point(p.x, p.y, 'mate');
     for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card') point(x, y, 'card');
     if (snap.q) for (const [x, y] of questPoints(snap.q, this.deps.you())) point(x, y, 'goal');
+    if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, this.deps.you())) point(x, y, 'goal');
+    if (snap.chest) point(snap.chest.x, snap.chest.y, 'card');
     return out;
   }
 }

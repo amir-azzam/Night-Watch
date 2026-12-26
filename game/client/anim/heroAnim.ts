@@ -5,11 +5,13 @@ import { HEROES } from '../../shared/data/heroes';
 import { dirOf, easeAngle, facesLeft, type Dir } from './direction';
 import { overshoot } from './motion';
 import { HERO_ANIM } from './profiles';
-import { playState, rowSeconds, sheetKey, type AnimState, type SheetDef } from './sheets';
+import { evolvedId, playState, rowSeconds, sheetKey, type AnimState, type SheetDef } from './sheets';
 
 export const HERO_HEIGHT = 175; // world units
 const FEET = 48; // feet sit this far below the player's position
 const GREY = 0x808080;
+/** Seconds one pass of the walk row covers at the hero's own speed. */
+const STRIDE_SECONDS = 0.6;
 
 export class HeroAnimator {
   readonly sprite: Phaser.GameObjects.Sprite;
@@ -27,11 +29,14 @@ export class HeroAnimator {
   private fireAim = 0;
   private faceLeft = false;
   private look = Math.PI / 2; // where the body points, turning toward where it should
+  private lean = 0;
+  /** The class weapon has evolved, so attacks play the evolved strip. */
+  evolved = false;
   dir: Dir = 'down';
   private clock = Math.random() * 10;
   state: AnimState = 'idle';
 
-  constructor(scene: Phaser.Scene, private p: PlayerSnap, sheet: SheetDef | undefined) {
+  constructor(scene: Phaser.Scene, private p: PlayerSnap, sheet: SheetDef | undefined, private evolvedSheet?: SheetDef) {
     this.sheet = sheet;
     this.sprite = sheet ? scene.add.sprite(0, 0, sheetKey(p.h), 0) : scene.add.sprite(0, 0, `h_${p.h}`);
     this.baseScale = (sheet?.height ?? HERO_HEIGHT) / this.sprite.height;
@@ -47,17 +52,6 @@ export class HeroAnimator {
     this.faceLeft = Math.cos(aim) < 0;
   }
 
-  /** Muzzle position and strength while a flash is showing. */
-  muzzle(): { x: number; y: number; a: number; k: number; size: number } | null {
-    const m = HERO_ANIM[this.p.h].muzzle;
-    if (!m || this.recoilT > 0.07 || this.life !== 0) return null;
-    return {
-      x: this.p.x + Math.cos(this.fireAim) * m.reach,
-      y: this.p.y - 20 + Math.sin(this.fireAim) * m.reach,
-      a: this.fireAim, k: 1 - this.recoilT / 0.07, size: m.size,
-    };
-  }
-
   update(p: PlayerSnap, dt: number, depth: number) {
     const prof = HERO_ANIM[p.h];
     this.p = p;
@@ -71,7 +65,8 @@ export class HeroAnimator {
     const vy = this.last ? p.y - this.last.y : 0;
     this.last = { x: p.x, y: p.y };
     this.speed += (Math.min(900, moved / Math.max(dt, 1e-3)) - this.speed) * Math.min(1, dt * 12);
-    const walking = p.ls === 0 && this.speed > 40;
+    // Two thresholds, so a speed that hovers does not flicker between standing and walking.
+    const walking = p.ls === 0 && this.speed > (this.state === 'walk' ? 25 : 60);
     if (walking) this.walked += moved;
 
     if (p.ls === 0 && this.life === 0 && (p.hp < this.hp || (p.sh < this.shield && p.sh > 0))) this.hitT = 0;
@@ -104,13 +99,23 @@ export class HeroAnimator {
     else s.clearTint();
     s.setAlpha(p.ls === 1 ? 0.9 : p.inv && Math.floor(this.clock * 8) % 2 ? 0.5 : 1);
 
+    this.lean += (Math.max(-1, Math.min(1, vx / Math.max(dt, 1e-3) / HEROES[p.h].stats.moveSpeed)) - this.lean) * Math.min(1, dt * 8);
+
     let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
     if (this.sheet) {
-      const mirrored = playState(s, p.h, this.sheet, this.state, this.dir);
-      // Legs keep time with the ground that is covered.
-      s.anims.timeScale = this.state === 'walk' ? Math.max(0.5, Math.min(1.8, this.speed / HEROES[p.h].stats.moveSpeed)) : 1;
+      const evolved = this.evolved && this.state === 'attack' ? this.evolvedSheet : undefined;
+      const mirrored = playState(s, evolved ? evolvedId(p.h) : p.h, evolved ?? this.sheet, this.state, this.dir);
       // Side view sheets keep the mirroring above. Four-facing rows are never mirrored.
       if (this.sheet.directional) s.setFlipX(mirrored && this.faceLeft && this.state !== 'hurt' && this.state !== 'downed');
+      if (this.state === 'walk') {
+        // The frame follows the ground covered, so feet do not slide and the pace never jumps.
+        const cycle = (this.walked / (HEROES[p.h].stats.moveSpeed * STRIDE_SECONDS)) % 1;
+        s.anims.pause();
+        s.anims.setProgress(cycle);
+        // Two footfalls a cycle, smoothing the steps between drawn frames.
+        dy -= Math.abs(Math.sin(cycle * Math.PI * 2)) * 6;
+        rot += this.lean * 0.05;
+      } else if (s.anims.isPaused) s.anims.resume();
     } else if (p.ls !== 1) {
       if (walking) {
         const step = (this.walked / prof.walk.cycle) * Math.PI;

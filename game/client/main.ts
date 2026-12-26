@@ -7,12 +7,14 @@ import { el } from './dom';
 import { Interpolator } from './interp';
 import { newRoomCode } from './invite';
 import { Net } from './net';
-import { hideEnd, updateEnd } from './scenes/End';
+import { hideEnd, updateEnd, type Payout } from './scenes/End';
 import { GameScene, type GameDeps } from './scenes/Game';
 import { mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
 import { updateLevelUp } from './scenes/LevelUp';
 import { hideLobby, showLobby } from './scenes/Lobby';
 import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
+import { showShop } from './scenes/Shop';
+import { keepSeat, lockedHeroes, onProfile, profile, profileId, savedSeat, setProfile } from './profile';
 import { settingsForm } from './ui/parts';
 
 const query = new URLSearchParams(location.search);
@@ -24,6 +26,9 @@ let room = '';
 let name = '';
 let inRun = false;
 let previous: Snapshot | null = null;
+let payout: Payout | null = null;
+let lobbyMsg: Extract<ServerMsg, { t: 'lobby' }> | null = null;
+const pid = profileId();
 const scene = new GameScene();
 
 const net = new Net(receive, () => {
@@ -32,6 +37,7 @@ const net = new Net(receive, () => {
   node.dataset.key = '';
   node.replaceChildren(
     el('h1', { text: 'Connection lost' }),
+    el('p', { class: 'muted', text: 'Reload to take your seat back.' }),
     el('button', { class: 'primary', text: 'Reload', onclick: () => location.reload() }),
   );
 });
@@ -42,15 +48,24 @@ function enter(code: string, chosen: string) {
   name = chosen;
   query.set('room', code);
   history.replaceState(null, '', `${location.pathname}?${query}`);
-  net.send({ t: 'join', room, name });
+  keepSeat({ room, name });
+  net.send({ t: 'join', room, name, pid });
 }
 
 const menu: MenuActions = {
   play: (chosen) => enter(newRoomCode(), chosen),
   join: enter,
+  shop: () => showShop({
+    buy: (id) => net.send({ t: 'buy', pid, id }),
+    refund: () => net.send({ t: 'refund', pid }),
+    unlock: (hero) => net.send({ t: 'unlock', pid, hero }),
+    back: () => showMenu(menu),
+  }),
 };
 
 function leaveRoom() {
+  net.send({ t: 'leave' });
+  keepSeat(null);
   location.assign(showDebug ? `${location.pathname}?debug=1` : location.pathname);
 }
 
@@ -60,7 +75,8 @@ function toggleSettings(open?: boolean) {
   node.hidden = !show;
   node.replaceChildren(...(show
     ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(),
-        el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) }))]
+        el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) }),
+        inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null)]
     : []));
 }
 
@@ -74,12 +90,33 @@ document.addEventListener('click', (e) => {
 function leaveRun() {
   inRun = false;
   previous = null;
+  payout = null;
   interp.clear();
   scene.reset();
   showHud(false);
   hideEnd();
-  updateLevelUp(null, () => {});
+  updateLevelUp(null, () => {}, () => {});
 }
+
+/** Drawn again when the save changes, so locks and unlock buttons stay current. */
+function drawLobby() {
+  const msg = lobbyMsg;
+  if (!msg || inRun) return;
+  showLobby({
+    room, you, host: msg.host, players: msg.players,
+    length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
+    locked: lockedHeroes(),
+    onUnlock: (hero) => net.send({ t: 'unlock', pid, hero }),
+    onMap: (id) => net.send({ t: 'map', id }),
+    onHero: (id) => net.send({ t: 'hero', id }),
+    onReady: (v) => net.send({ t: 'ready', v }),
+    onLength: (id) => net.send({ t: 'length', id }),
+    onStart: () => net.send({ t: 'start' }),
+    onLeave: leaveRoom,
+    onSettings: () => toggleSettings(true),
+  });
+}
+onProfile(drawLobby);
 
 function receive(msg: ServerMsg) {
   switch (msg.t) {
@@ -87,26 +124,26 @@ function receive(msg: ServerMsg) {
       you = msg.you;
       break;
     case 'err':
+      keepSeat(null);
       showJoin(menu, msg.msg, room);
       break;
     case 'ping':
       net.send({ t: 'pong', n: msg.n });
       break;
+    case 'profile':
+      setProfile(msg.profile, msg.error);
+      break;
+    case 'payout':
+      payout = msg;
+      if (profile.view) setProfile({ ...profile.view, gold: msg.gold, unlocked: [...new Set([...profile.view.unlocked, ...msg.unlocked])] });
+      if (previous) updateEnd(previous, you, payout, () => net.send({ t: 'again' }));
+      break;
     case 'lobby':
       if (msg.running) return; // snapshots take over from here
       leaveRun();
+      lobbyMsg = msg;
       audio.music('menu');
-      showLobby({
-        room, you, host: msg.host, players: msg.players,
-        length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
-        onMap: (id) => net.send({ t: 'map', id }),
-        onHero: (id) => net.send({ t: 'hero', id }),
-        onReady: (v) => net.send({ t: 'ready', v }),
-        onLength: (id) => net.send({ t: 'length', id }),
-        onStart: () => net.send({ t: 'start' }),
-        onLeave: leaveRoom,
-        onSettings: () => toggleSettings(true),
-      });
+      drawLobby();
       break;
     case 's': {
       if (!inRun) {
@@ -123,18 +160,22 @@ function receive(msg: ServerMsg) {
       previous = msg;
       audio.music(musicFor(msg));
       updateHud(msg, you, scene.aimMode);
-      updateLevelUp(msg, (r, i) => net.send({ t: 'choose', r, i }));
-      updateEnd(msg, you, () => net.send({ t: 'again' }));
+      updateLevelUp(msg, (r, i) => net.send({ t: 'choose', r, i }), (r) => net.send({ t: 'reroll', r }));
+      updateEnd(msg, you, payout, () => net.send({ t: 'again' }));
     }
   }
 }
 
 mountHud();
 void audio.load();
+net.send({ t: 'profile', pid });
 const invited = (query.get('room') ?? '').toUpperCase();
 if (ROOM_CODE.test(invited)) {
   room = invited;
   showJoin(menu, null, invited);
+  // A refresh in the middle of a run goes straight back to the same seat.
+  const seat = savedSeat();
+  if (seat?.room === invited) enter(invited, seat.name);
 } else showMenu(menu);
 
 // Sprite sheets are optional, so look for them before the renderer starts loading.
