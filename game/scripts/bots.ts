@@ -25,6 +25,22 @@ const arg = (name: string) => {
   return at > 0 ? process.argv[at + 1] : undefined;
 };
 const has = (name: string) => process.argv.includes(name);
+const USAGE = `Four bots play a run to the boss.
+  npm run bots -- --seconds 540            over real WebSockets, in real time
+  npm run bots -- --fast --seeds 5         the same bots on the sim alone, as fast as it goes
+  npm run bots -- --duel --seeds 5         a level 8 team that cannot die, against the boss
+Options:
+  --map city|camp|farm     the map (default ${DEFAULT_MAP})
+  --length test|full       run length (default test)
+  --seeds N                how many runs with --fast or --duel (default 3)
+  --seconds N              wall time limit of a WebSocket run (default 150)
+  --team N                 which four heroes the WebSocket run takes (default 1)
+  -h, --help               print this and exit
+RUN_SECONDS=60 overrides the run length.`;
+if (has('--help') || has('-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
 const seconds = Number(arg('--seconds') ?? 150);
 const length = (arg('--length') ?? 'test') as RunLength;
 const map = (arg('--map') ?? DEFAULT_MAP) as MapId;

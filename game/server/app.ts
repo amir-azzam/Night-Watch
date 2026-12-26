@@ -122,7 +122,7 @@ export async function startApp(opts: AppOptions) {
         found = new Room(msg.room, fixedSeconds, profiles);
         rooms.set(msg.room, found);
       }
-      const joined = found.join(msg.name, send, busy, msg.pid);
+      const joined = found.join(msg.name, send, busy, msg.pid, msg.seat);
       if (typeof joined === 'string') return send(JSON.stringify({ t: 'err', msg: joined }));
       room = found;
       member = joined;

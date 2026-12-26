@@ -34,7 +34,8 @@ export type ClientMsg =
   | ProfileMsg
   // pid makes the seat survive a page refresh: join the same room with the same pid to take it back.
   // Without a pid there is no profile: no shop upgrades, no payout and no rejoin.
-  | { t: 'join'; room: string; name: string; pid?: string }
+  // seat is the token from 'joined', kept per tab. It picks the right seat when two tabs share a pid.
+  | { t: 'join'; room: string; name: string; pid?: string; seat?: string }
   | { t: 'leave' } // quit on purpose: pays out now and frees the seat
   | { t: 'reroll'; r: number } // replace the cards of this pick, when me.rerolls is above 0
   | { t: 'hero'; id: HeroId }
@@ -259,13 +260,16 @@ export interface Snapshot {
 }
 
 export type ServerMsg =
-  | { t: 'joined'; you: number; room: string }
+  // seat: send it back with 'join' to reclaim this seat. aim: the aim mode this seat last used,
+  // sent on a rejoin so a reload can keep it.
+  | { t: 'joined'; you: number; room: string; seat: string; aim?: AimMode }
   // seconds is what the run will last. fixed means the server set it and the host cannot change it.
   | { t: 'lobby'; host: number; players: LobbyPlayer[]; running: boolean; length: RunLength; seconds: number; fixed: boolean; map: MapId }
   | { t: 'ping'; n: number }
   | { t: 'profile'; profile: ProfileView; error?: string } // error says why a buy or unlock was refused
-  // Sent once when the run ends, or on leaving. gold is the new balance.
-  | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[] }
+  // Sent once when the run ends, or on leaving. gold is the new balance. total is the sum of parts
+  // and starter, the one-time top up of a profile's first paid run.
+  | { t: 'payout'; parts: PayoutParts; total: number; gold: number; unlocked: HeroId[]; starter?: number }
   | Snapshot
   | { t: 'err'; msg: string };
 
@@ -293,7 +297,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (typeof m.room !== 'string' || !ROOM_CODE.test(m.room)) return null;
       const name = typeof m.name === 'string' ? m.name.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14) : '';
       const pid = pidOf(m.pid);
-      return { t: 'join', room: m.room, name: name || 'Keeper', ...(pid ? { pid } : {}) };
+      const seat = pidOf(m.seat);
+      return { t: 'join', room: m.room, name: name || 'Keeper', ...(pid ? { pid } : {}), ...(seat ? { seat } : {}) };
     }
     case 'profile':
     case 'refund': {

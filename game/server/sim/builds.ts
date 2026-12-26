@@ -25,18 +25,21 @@ const heldIn = (set: SetRow, items: readonly ItemId[]) => set.items.filter((i) =
 export const activeSets = (p: Pick<Player, 'hero' | 'items' | 'boons'>): Set<SetId> =>
   new Set(classSets(p.hero).filter((s) => heldIn(s, p.items) >= setNeed(p)).map((s) => s.id));
 
-export const setProgress = (p: Player): SetProgress[] =>
-  classSets(p.hero).map((s) => ({ id: s.id, name: s.name, have: heldIn(s, p.items), need: setNeed(p), bonus: s.bonus }));
+/** `have` stops at `need`, so a fourth item never shows as "4 of 3". */
+const progressOf = (p: Player, s: SetRow, have: number): SetProgress =>
+  ({ id: s.id, name: s.name, have: Math.min(setNeed(p), have), need: setNeed(p), bonus: s.bonus });
+
+export const setProgress = (p: Player): SetProgress[] => classSets(p.hero).map((s) => progressOf(p, s, heldIn(s, p.items)));
 
 /** The line on an item card: the set it counts toward for this class, after picking it. */
 export function setOfItem(p: Player, id: ItemId): SetProgress | null {
   const s = classSets(p.hero).find((x) => x.items.includes(id));
-  return s ? { id: s.id, name: s.name, have: heldIn(s, p.items) + 1, need: setNeed(p), bonus: s.bonus } : null;
+  return s ? progressOf(p, s, heldIn(s, p.items) + 1) : null;
 }
 
 /**
- * The items of one item pick: one that continues a started class set (any class set before
- * that), one from a different class set, then anything not owned. Empty when the hero is full.
+ * The items of one item pick: one that continues a started class set (any unfinished one before
+ * that), one from a different unfinished set, then anything not owned. Empty when the hero is full.
  */
 export function rollItems(p: Player, rng: () => number): ItemId[] {
   if (p.items.length >= slotsOf(p)) return [];
@@ -49,10 +52,10 @@ export function rollItems(p: Player, rng: () => number): ItemId[] {
     if (id !== undefined) out.push(id);
     return id;
   };
-  const sets = classSets(p.hero);
-  const started = sets.filter((s) => heldIn(s, p.items) > 0);
-  const first = take((started.length ? started : sets).flatMap((s) => s.items));
-  take(sets.filter((s) => !s.items.includes(first!)).flatMap((s) => s.items));
+  const open = classSets(p.hero).filter((s) => heldIn(s, p.items) < setNeed(p));
+  const started = open.filter((s) => heldIn(s, p.items) > 0);
+  const first = take((started.length ? started : open).flatMap((s) => s.items));
+  take(open.filter((s) => !s.items.includes(first!)).flatMap((s) => s.items));
   while (out.length < count && take(ITEM_IDS) !== undefined);
   return out;
 }

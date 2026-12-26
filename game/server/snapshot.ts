@@ -211,7 +211,7 @@ export function snapshotFor(
     lu: s.kind === 'levelup'
       ? {
           r: s.round, source: s.source, left: r2(Math.max(0, s.timeLeft)),
-          choices: me?.choices?.map((c) => cardOffer(c, c.t === 'item' ? setOfItem(me, c.id) : null)) ?? null,
+          choices: me?.choices?.map((c) => cardOffer(c, c.t === 'item' ? setOfItem(me, c.id) : null, me.weapons.map((w) => w.id))) ?? null,
           waiting: world.players.filter((p) => p.choices).map((p) => p.id),
         }
       : null,

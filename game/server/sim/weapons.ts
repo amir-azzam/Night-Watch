@@ -1,5 +1,5 @@
 // One function per weapon kind. A weapon row says how hard, how often and how big.
-import { WEAPONS, evolvedRow, signatureOf, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
+import { WEAPONS, evolvedRow, signatureOf, usesProjectiles, type WeaponDef, type WeaponParams } from '../../shared/data/weapons';
 import type { LevelRow } from '../../shared/data/heroes';
 import type { WeaponKind } from '../../shared/types';
 import { attackHits, auraRate, blastBonus } from './builds';
@@ -120,7 +120,7 @@ function fireLobbed(shot: Shot): boolean {
       onEnd: () => {
         blast(shot, volley, to.x, to.y, row.damage, again);
         if (params.pool) leavePool(shot, to.x, to.y);
-        if (params.spark) later(world, 0.6, () => blast(shot, sparks, to.x, to.y, 18, 0.3));
+        if (params.spark) later(world, 0.6, () => blast(shot, sparks, to.x, to.y, row.damage, 0.3));
       },
     });
   }
@@ -593,7 +593,7 @@ function shotFor(world: World, p: Player, ws: WeaponState): Shot {
     world, p, ws, def, row,
     params: ws.evolved ? def.evoParams : def.params,
     area: row.area * p.stats.area,
-    count: row.count + (def.kind === 'aura' || def.kind === 'nova' ? 0 : p.stats.projectiles)
+    count: row.count + (usesProjectiles(ws.id) ? p.stats.projectiles : 0)
       + (def.kind === 'crab' && hasSet(p, 'full_crew') ? 2 : 0),
     signature: ws.id === signatureOf(p.hero),
   };
