@@ -10,6 +10,14 @@ describe('goal numbers', () => {
     for (const map of MAP_IDS) expect(mapQuestTargets(map, 900).goal, map).toBe(MAP_QUESTS[map].goal);
   });
 
+  it('scales a goal by the size of the team', () => {
+    const { need, needTestRun, perExtraPlayerTestRun } = EVOLUTIONS.sivra;
+    expect(evoNeedFor('sivra', 900, 4)).toBe(need);
+    expect(evoNeedFor('sivra', 300, 1)).toBe(needTestRun);
+    expect(evoNeedFor('sivra', 300, 4)).toBe(Math.round(needTestRun * (1 + 3 * perExtraPlayerTestRun!)));
+    expect(evoNeedFor('sivra', 300, 4)).toBeGreaterThan(evoNeedFor('sivra', 300, 2));
+  });
+
   it('gives the short run its own numbers', () => {
     expect(evoNeedFor('torven', 300)).toBe(EVOLUTIONS.torven.needTestRun);
     expect(evoTaskText('torven', 65)).toBe('Kill 65 enemies from more than 350 units away.');

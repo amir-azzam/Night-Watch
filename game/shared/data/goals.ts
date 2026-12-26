@@ -12,8 +12,10 @@ const text = (template: string, values: Record<string, number>) =>
 /** The evolution goal of a hero in a run of this length, for a team of this size. */
 export function evoNeedFor(hero: HeroId, runSeconds: number, players = 1): number {
   const row = EVOLUTIONS[hero];
-  const base = isShort(runSeconds) ? row.needTestRun : row.need;
-  return Math.round(base * (1 + (row.perExtraPlayer ?? 0) * (players - 1)));
+  const short = isShort(runSeconds);
+  const base = short ? row.needTestRun : row.need;
+  const each = (short ? row.perExtraPlayerTestRun : row.perExtraPlayer) ?? 0;
+  return Math.max(1, Math.round(base * (1 + each * (players - 1))));
 }
 
 /** The task text with a goal in it. `need` is me.evo.need in a run, or evoNeedFor() before one. */

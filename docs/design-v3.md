@@ -21,6 +21,9 @@ Every JSON block below is one table, keyed by its name. Load them into `game/sha
 - **Ability text.** The text for Q, E, F and R is in the existing `effect` field of `heroes.json`. There is no separate `description` field, so nothing can drift apart.
 - **Card ids are unchanged.** Many names changed so that the name says what the card does. Take names and text from the `cards` block and drop `WEAPON_SUMMARY` and the texts in `BOONS` and `PASSIVES`.
 - **Two-card picks.** The engine now gives 2 cards to every pick after 80% of the run. It should do that only for endgame picks, as described under Picks. Access cards and items keep 3.
+- **Away players.** A player whose connection dropped can still pick while others are choosing. After that they get the first card.
+- **Seats.** Each seat has its own reconnect token, so two tabs on one profile each get their own hero back. The aim mode comes back with the seat.
+- **Extra projectile.** A rank that only adds a projectile is not offered when no held weapon gains one (auras, pulses, beams and wires). Otherwise the card names those weapons.
 - **A dead card rank.** Ranks 2 and 4 of Projectile count give nothing today, because its table goes 1, 1, 2, 2, 3. They now give +8% damage.
 - **Hero evolutions** no longer need level 5 and a paired passive. The 6 shared weapons keep that rule.
 - **Old hero fields.** The unused `innate`, `active` and `ultimate` entries are gone from every hero except Torven. No code reads them.
@@ -129,7 +132,7 @@ Marksman and Fighter have two heroes each. The other six classes have one. No he
       {"id": "auto", "name": "Auto attack", "text": "Your weapon fires on its own. Abilities go the way you face."},
       {"id": "auto_mouse", "name": "Auto attack, mouse aim", "text": "Your weapon fires on its own. Abilities go toward the cursor."}
     ],
-    "balance": {"fullRunHp": 36, "hpGrowth": "1 + 0.25 * k + 0.01 * k * k + 0.0225 * max(0, k - 5) ** 2, with k = min(15, run minutes)"}
+    "balance": {"fullRunHp": 55, "testRunHp": 1.85, "nestDamageFrac": 0.05, "growth": {"lateFrom": 5, "hpLate": 0.07, "damage": 0.08, "damageLate": 0.35}}
   }
 }
 ```
@@ -364,7 +367,7 @@ Within one class no item belongs to two sets, so an item card needs only one lin
 | Brutes | 10% chance, and the 10th at the latest | about 3 |
 | Item card in a normal pick | 8% of picks | about 1 |
 
-Each source gives every living player their own pick of 3 items. One of the 3 always continues a set the player has started. In a simulation of 4,000 runs with these rates, a player who aims for sets has the first one at about 6:40. In 73% of runs they also finish a second, at about 10:10. A player who picks at random finishes a set in 57% of runs. The simulation counts 85% of crate quests as won, which matches the bots.
+Each source gives every living player their own pick of 3 items. One of the 3 always continues a set the player has started and not finished. In a simulation of 4,000 runs with these rates, a player who aims for sets has the first one at about 6:40. In 73% of runs they also finish a second, at about 10:10. A player who picks at random finishes a set in 57% of runs. The simulation counts 85% of crate quests as won, which matches the bots.
 
 ```json
 {
@@ -407,7 +410,7 @@ The shop is a menu screen. It sells small permanent upgrades for gold, and every
 | Second chance | 1 time per run, get up by yourself with 50% HP. | 900 | 900 |
 | New cards | 1 time per run, replace all the cards in one pick. | 500 | 500 |
 
-The whole tree costs 12,800 gold and the four locked heroes cost 1,200. At an average of 300 gold per run that is about 47 runs. The first lost run already pays for one or two cheap ranks.
+The whole tree costs 12,800 gold and the four locked heroes cost 1,200. At an average of 300 gold per run that is about 47 runs. A run that pays anything for the first time is topped up to 50 gold, once per profile, so the first loss already buys the cheapest rank.
 
 Ranks add up. Five ranks of Stronger give +10%, not +10.4%. A new player has none of this, so the game they meet is as hard as it is today.
 
@@ -422,6 +425,8 @@ Ranks add up. Five ranks of Stronger give +10%, not +10.4%. A new player has non
 | Test run, won, five quests and the map quest | 184 |
 
 Quests, boss damage and the win pay a third in a test run, because it is a third as long. That keeps short runs from being the best way to earn. Everyone in the team gets the same amount before their own Better pay ranks. Show the parts on the result screen.
+
+A player who leaves before 0:30 with fewer than 10 team kills gets nothing.
 
 ### Heroes
 
@@ -472,38 +477,38 @@ Six heroes are free from the start, one for each of six classes. The other four 
 
 Each hero has one task. It counts from the first second and the HUD shows it as "Kill 400 enemies from more than 350 units away. 212 of 400". When it is done, the next level-up adds the evolution card.
 
-The third column is what test bots had at 6:30, as the median of 3 or 4 runs. The bots don't know about the tasks, so a player who works on one should finish between 6:00 and 7:00.
+The goals were measured with bots on all 3 maps, solo and in teams of 4. The bots pick cards at random, don't know about the tasks, and get up again every time they go down. The medians land between 6:10 and 6:45 in a full run and between 2:05 and 2:20 in a test run. Single runs spread widely around them, from about 3:00 to 12:30 in a full run.
 
-| Hero | Task | Bots at 6:30 | Evolved weapon | Effect |
-| --- | --- | --- | --- | --- |
-| Pella | Catch 4 or more enemies with one Q, 30 times. | 27 | Magnesium rain | Every burst goes off twice, and you fire 1 more flare. |
-| Sivra | Restore 3,000 HP to yourself or allies. | about 3,100 | Living cure | Each attack heals the weakest ally near the splash for 12. |
-| Brontel | Block 2,200 damage with shields you give. | 2,040 | Siege gate | Bash all around you, then again behind you for 50% damage. |
-| Ombru | Kill 350 enemies within 200 units of you. | 270 (388 when it fights up close) | Blast furnace | Enemies the pulse kills explode for 60. HP bonus is 2.5%. |
-| Kestil | Kill 370 enemies within 1.5 seconds of a dash. | 379, counting a dodge every 4 s | Wind cutter | Every cut throws a slash 220 units forward for half damage. |
-| Dorrum | Hit 3 or more enemies with one hammer swing, 60 times. | 31 (63 when it fights up close) | Aftershock | Every swing sends a second wave for 75 damage. |
-| Veskir | Hit 3 or more enemies with one arrow, 140 times. | 135 | True flight | Arrows pierce everything. Every 3rd arrow is a critical hit. |
-| Nacreth | Kill 420 slowed or stunned enemies. | 418 | Black ice | Each splash leaves ice for 2 seconds, dealing 18 a second. |
-| Tullo | Get 200 kills with your robots. | 201 | Breaker robots | Every 2nd clamp hits the same enemy again for 18. |
-| Torven | Kill 400 enemies from more than 350 units away. | 413 | Hard target | Rounds pierce up to 3 enemies that are already slowed. |
+| Hero | Full run, solo | Full run, 4 players | Test run, solo | Test run, 4 players | Evolved weapon | Effect |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Pella | 31 | 31 | 7 | 11 | Magnesium rain | Every burst goes off twice, and you fire 1 more flare. |
+| Sivra | 4,800 | 4,800 | 1,300 | 1,963 | Living cure | Each attack heals the weakest ally near the splash for 12. |
+| Brontel | 3,000 | 2,730 | 800 | 968 | Siege gate | Bash all around you, then again behind you for 50% damage. |
+| Ombru | 560 | 476 | 150 | 150 | Blast furnace | Enemies the pulse kills explode for 60. HP bonus is 2.5%. |
+| Kestil | 465 | 409 | 90 | 68 | Wind cutter | Every cut throws a slash 220 units forward for half damage. |
+| Dorrum | 38 | 28 | 20 | 9 | Aftershock | Every swing sends a second wave for 75 damage. |
+| Veskir | 115 | 146 | 32 | 43 | True flight | Arrows pierce everything. Every 3rd arrow is a critical hit. |
+| Nacreth | 410 | 410 | 112 | 112 | Black ice | Each splash leaves ice for 2 seconds, dealing 18 a second. |
+| Tullo | 270 | 367 | 80 | 90 | Breaker robots | Every 2nd clamp hits the same enemy again for 18. |
+| Torven | 180 | 326 | 36 | 69 | Hard target | Rounds pierce up to 3 enemies that are already slowed. |
 
 **Strength.** The evolved weapon keeps its level and still levels up to 5. Each number is the current level's number times `scale`, plus `addCount` attacks. At level 5 this gives exactly the evolved numbers in the game today, so an early evolution isn't a jump in power. The new behavior starts at once.
 
-**Test runs.** Use `needTestRun`. It comes from 5-minute bot runs, read at 2:10, with 1 to 3 runs per hero. One shared factor would not work, because kills lag in a short run while healing and blocking don't.
+**Goal numbers.** `need` is the goal of a solo full run and `needTestRun` of a solo test run. Each player past the first changes it by `perExtraPlayer` or `perExtraPlayerTestRun` of that number. Healing and blocking grow with the team, and so do some kill counts, while the hammer goal shrinks. `task` is the solo full run text. The game builds the text for the run being played from `taskTemplate`, and the map quest text from `goalTemplate`.
 
 ```json
 {
   "evolutions": [
-    {"hero": "pella", "weapon": "sig_pella", "counter": "fourInOneQ", "need": 30, "needTestRun": 11, "task": "Catch 4 or more enemies with one Q, 30 times.", "taskTemplate": "Catch 4 or more enemies with one Q, {need} times.", "rule": {"on": "cast", "slot": 0, "minHits": 4}, "name": "Magnesium rain", "effect": "Every burst goes off twice, and you fire 1 more flare.", "scale": {"cooldown": 0.882, "damage": 1.188, "area": 1.174, "addCount": 1}, "look": "The staff head grows from three tubes to six in a ring. The flare burns white with a pink edge, and sparks fall from it."},
-    {"hero": "sivra", "weapon": "sig_sivra", "counter": "healing", "need": 3000, "needTestRun": 1900, "task": "Restore 3,000 HP to yourself or allies.", "taskTemplate": "Restore {need} HP to yourself or allies.", "rule": {"on": "heal", "count": "HP restored by your weapon and abilities, overheal excluded"}, "name": "Living cure", "effect": "Each attack heals the weakest ally near the splash for 12.", "scale": {"cooldown": 0.889, "damage": 1.122, "area": 1.167, "addCount": 0}, "look": "The drum holds nine vials instead of six, and a second green vial glows along the barrel. Splashes leave small white plus signs."},
-    {"hero": "brontel", "weapon": "sig_brontel", "counter": "blocked", "need": 2200, "needTestRun": 1050, "task": "Block 2,200 damage with shields you give.", "taskTemplate": "Block {need} damage with shields you give.", "rule": {"on": "shieldAbsorb", "count": "damage absorbed by shields from Q or E, on you or allies"}, "name": "Siege gate", "effect": "Bash all around you, then again behind you for 50% damage.", "scale": {"cooldown": 0.917, "damage": 1.184, "area": 1.114, "addCount": 0}, "look": "The shield gets a second blue band and a row of four blunt steel ram teeth on the front edge."},
-    {"hero": "ombru", "weapon": "sig_ombru", "counter": "closeKills", "need": 350, "needTestRun": 140, "task": "Kill 350 enemies within 200 units of you.", "taskTemplate": "Kill {need} enemies within 200 units of you.", "rule": {"on": "kill", "maxDistance": 200}, "name": "Blast furnace", "effect": "Enemies the pulse kills explode for 60. HP bonus is 2.5%.", "scale": {"cooldown": 0.85, "damage": 1.2, "area": 1.115, "addCount": 0}, "look": "The belt gets a second row of nozzles, and all tips burn white with an orange edge. The lance mouth doubles in width."},
-    {"hero": "kestil", "weapon": "sig_kestil", "counter": "dashKills", "need": 370, "needTestRun": 50, "task": "Kill 370 enemies within 1.5 seconds of a dash.", "taskTemplate": "Kill {need} enemies within 1.5 seconds of a dash.", "rule": {"on": "kill", "sinceDash": 1.5, "dashes": ["E", "Space"]}, "name": "Wind cutter", "effect": "Every cut throws a slash 220 units forward for half damage.", "scale": {"cooldown": 0.923, "damage": 1.15, "area": 1.132, "addCount": 0}, "look": "The blade gains a hand of length and its edge glows red. Each cut leaves one thin red crescent in the air."},
-    {"hero": "dorrum", "weapon": "sig_dorrum", "counter": "wideSwings", "need": 60, "needTestRun": 20, "task": "Hit 3 or more enemies with one hammer swing, 60 times.", "taskTemplate": "Hit 3 or more enemies with one hammer swing, {need} times.", "rule": {"on": "weaponAttack", "minHits": 3}, "name": "Aftershock", "effect": "Every swing sends a second wave for 75 damage.", "scale": {"cooldown": 0.893, "damage": 1.167, "area": 1.117, "addCount": 0}, "look": "The hammer head becomes two rail sections bolted side by side, with bright yellow bolts. Swings crack the ground in a fan."},
-    {"hero": "veskir", "weapon": "sig_veskir", "counter": "lineShots", "need": 140, "needTestRun": 38, "task": "Hit 3 or more enemies with one arrow, 140 times.", "taskTemplate": "Hit 3 or more enemies with one arrow, {need} times.", "rule": {"on": "projectile", "minHits": 3}, "name": "True flight", "effect": "Arrows pierce everything. Every 3rd arrow is a critical hit.", "scale": {"cooldown": 0.85, "damage": 1.171, "area": 1.25, "addCount": 0}, "look": "The bow gets two extra cams and a longer violet sight. Arrows leave a straight violet line."},
-    {"hero": "nacreth", "weapon": "sig_nacreth", "counter": "heldKills", "need": 420, "needTestRun": 72, "task": "Kill 420 slowed or stunned enemies.", "taskTemplate": "Kill {need} slowed or stunned enemies.", "rule": {"on": "kill", "targetSlowedOrStunned": true}, "name": "Black ice", "effect": "Each splash leaves ice for 2 seconds, dealing 18 a second.", "scale": {"cooldown": 0.909, "damage": 1.161, "area": 1.167, "addCount": 1}, "look": "The launcher gets a second square mouth beside the first, and frost covers the whole flask. Splashes leave flat dark blue ice."},
-    {"hero": "tullo", "weapon": "sig_tullo", "counter": "robotKills", "need": 200, "needTestRun": 52, "task": "Get 200 kills with your robots.", "taskTemplate": "Get {need} kills with your robots.", "rule": {"on": "kill", "source": "robots"}, "name": "Breaker robots", "effect": "Every 2nd clamp hits the same enemy again for 18.", "scale": {"cooldown": 0.833, "damage": 1.161, "area": 1.154, "addCount": 0}, "look": "The grabber pole gets a lime light at the clamp. Each robot has a second clamp and a lime stripe down its back."},
-    {"hero": "torven", "weapon": "sig_torven", "counter": "farKills", "need": 400, "needTestRun": 65, "task": "Kill 400 enemies from more than 350 units away.", "taskTemplate": "Kill {need} enemies from more than 350 units away.", "rule": {"on": "kill", "minDistance": 350}, "name": "Hard target", "effect": "Rounds pierce up to 3 enemies that are already slowed.", "scale": {"cooldown": 0.833, "damage": 1.133, "area": 1.0, "addCount": 0}, "look": "The same carbine with a longer suppressor and a round drum magazine. Rounds leave thin tan tracer lines."}
+    {"hero": "pella", "weapon": "sig_pella", "counter": "fourInOneQ", "need": 31, "needTestRun": 7, "perExtraPlayer": 0, "perExtraPlayerTestRun": 0.19, "task": "Catch 4 or more enemies with one Q, 31 times.", "taskTemplate": "Catch 4 or more enemies with one Q, {need} times.", "rule": {"on": "cast", "slot": 0, "minHits": 4}, "name": "Magnesium rain", "effect": "Every burst goes off twice, and you fire 1 more flare.", "scale": {"cooldown": 0.882, "damage": 1.188, "area": 1.174, "addCount": 1}, "look": "The staff head grows from three tubes to six in a ring. The flare burns white with a pink edge, and sparks fall from it."},
+    {"hero": "sivra", "weapon": "sig_sivra", "counter": "healing", "need": 4800, "needTestRun": 1300, "perExtraPlayer": 0, "perExtraPlayerTestRun": 0.17, "task": "Restore 4,800 HP to yourself or allies.", "taskTemplate": "Restore {need} HP to yourself or allies.", "rule": {"on": "heal", "count": "HP restored by your weapon and abilities, overheal excluded"}, "name": "Living cure", "effect": "Each attack heals the weakest ally near the splash for 12.", "scale": {"cooldown": 0.889, "damage": 1.122, "area": 1.167, "addCount": 0}, "look": "The drum holds nine vials instead of six, and a second green vial glows along the barrel. Splashes leave small white plus signs."},
+    {"hero": "brontel", "weapon": "sig_brontel", "counter": "blocked", "need": 3000, "needTestRun": 800, "perExtraPlayer": -0.03, "perExtraPlayerTestRun": 0.07, "task": "Block 3,000 damage with shields you give.", "taskTemplate": "Block {need} damage with shields you give.", "rule": {"on": "shieldAbsorb", "count": "damage absorbed by shields from Q or E, on you or allies"}, "name": "Siege gate", "effect": "Bash all around you, then again behind you for 50% damage.", "scale": {"cooldown": 0.917, "damage": 1.184, "area": 1.114, "addCount": 0}, "look": "The shield gets a second blue band and a row of four blunt steel ram teeth on the front edge."},
+    {"hero": "ombru", "weapon": "sig_ombru", "counter": "closeKills", "need": 560, "needTestRun": 150, "perExtraPlayer": -0.05, "perExtraPlayerTestRun": 0, "task": "Kill 560 enemies within 200 units of you.", "taskTemplate": "Kill {need} enemies within 200 units of you.", "rule": {"on": "kill", "maxDistance": 200}, "name": "Blast furnace", "effect": "Enemies the pulse kills explode for 60. HP bonus is 2.5%.", "scale": {"cooldown": 0.85, "damage": 1.2, "area": 1.115, "addCount": 0}, "look": "The belt gets a second row of nozzles, and all tips burn white with an orange edge. The lance mouth doubles in width."},
+    {"hero": "kestil", "weapon": "sig_kestil", "counter": "dashKills", "need": 465, "needTestRun": 90, "perExtraPlayer": -0.04, "perExtraPlayerTestRun": -0.08, "task": "Kill 465 enemies within 1.5 seconds of a dash.", "taskTemplate": "Kill {need} enemies within 1.5 seconds of a dash.", "rule": {"on": "kill", "sinceDash": 1.5, "dashes": ["E", "Space"]}, "name": "Wind cutter", "effect": "Every cut throws a slash 220 units forward for half damage.", "scale": {"cooldown": 0.923, "damage": 1.15, "area": 1.132, "addCount": 0}, "look": "The blade gains a hand of length and its edge glows red. Each cut leaves one thin red crescent in the air."},
+    {"hero": "dorrum", "weapon": "sig_dorrum", "counter": "wideSwings", "need": 38, "needTestRun": 20, "perExtraPlayer": -0.09, "perExtraPlayerTestRun": -0.18, "task": "Hit 3 or more enemies with one hammer swing, 38 times.", "taskTemplate": "Hit 3 or more enemies with one hammer swing, {need} times.", "rule": {"on": "weaponAttack", "minHits": 3}, "name": "Aftershock", "effect": "Every swing sends a second wave for 75 damage.", "scale": {"cooldown": 0.893, "damage": 1.167, "area": 1.117, "addCount": 0}, "look": "The hammer head becomes two rail sections bolted side by side, with bright yellow bolts. Swings crack the ground in a fan."},
+    {"hero": "veskir", "weapon": "sig_veskir", "counter": "lineShots", "need": 115, "needTestRun": 32, "perExtraPlayer": 0.09, "perExtraPlayerTestRun": 0.11, "task": "Hit 3 or more enemies with one arrow, 115 times.", "taskTemplate": "Hit 3 or more enemies with one arrow, {need} times.", "rule": {"on": "projectile", "minHits": 3}, "name": "True flight", "effect": "Arrows pierce everything. Every 3rd arrow is a critical hit.", "scale": {"cooldown": 0.85, "damage": 1.171, "area": 1.25, "addCount": 0}, "look": "The bow gets two extra cams and a longer violet sight. Arrows leave a straight violet line."},
+    {"hero": "nacreth", "weapon": "sig_nacreth", "counter": "heldKills", "need": 410, "needTestRun": 112, "perExtraPlayer": 0, "perExtraPlayerTestRun": 0, "task": "Kill 410 slowed or stunned enemies.", "taskTemplate": "Kill {need} slowed or stunned enemies.", "rule": {"on": "kill", "targetSlowedOrStunned": true}, "name": "Black ice", "effect": "Each splash leaves ice for 2 seconds, dealing 18 a second.", "scale": {"cooldown": 0.909, "damage": 1.161, "area": 1.167, "addCount": 1}, "look": "The launcher gets a second square mouth beside the first, and frost covers the whole flask. Splashes leave flat dark blue ice."},
+    {"hero": "tullo", "weapon": "sig_tullo", "counter": "robotKills", "need": 270, "needTestRun": 80, "perExtraPlayer": 0.12, "perExtraPlayerTestRun": 0.04, "task": "Get 270 kills with your robots.", "taskTemplate": "Get {need} kills with your robots.", "rule": {"on": "kill", "source": "robots"}, "name": "Breaker robots", "effect": "Every 2nd clamp hits the same enemy again for 18.", "scale": {"cooldown": 0.833, "damage": 1.161, "area": 1.154, "addCount": 0}, "look": "The grabber pole gets a lime light at the clamp. Each robot has a second clamp and a lime stripe down its back."},
+    {"hero": "torven", "weapon": "sig_torven", "counter": "farKills", "need": 180, "needTestRun": 36, "perExtraPlayer": 0.27, "perExtraPlayerTestRun": 0.31, "task": "Kill 180 enemies from more than 350 units away.", "taskTemplate": "Kill {need} enemies from more than 350 units away.", "rule": {"on": "kill", "minDistance": 350}, "name": "Hard target", "effect": "Rounds pierce up to 3 enemies that are already slowed.", "scale": {"cooldown": 0.833, "damage": 1.133, "area": 1.0, "addCount": 0}, "look": "The same carbine with a longer suppressor and a round drum magazine. Rounds leave thin tan tracer lines."}
   ]
 }
 ```
@@ -573,23 +578,26 @@ All points use props and open ground that exist on the current maps. The team ca
 
 ## Balance
 
-Items make a team stronger, so two enemy numbers go up to keep the difficulty the user liked. Nothing gets weaker.
+The players liked the game hard. The first version of this round made it easier: in 90 bot runs heroes went down less, full runs were never lost and the boss often died in under 60 seconds. The boss claw sweep also covered 2 degrees instead of 120. These are the numbers after the fix.
 
-- **Boss health in a full run.** `BOSS.fullRunHp` goes from 20 to 36.
-- **Zombie health after minute 5.** `hpGrowth` gains `0.0225 * max(0, k - 5) ** 2`. The first 5 minutes stay exactly as they are. At minute 10 zombies have 13% more health, and at minute 15 they have 32% more.
+- **Boss health.** `BOSS.fullRunHp` is 55 in a full run. `BOSS.testRunHp` is 1.85 in a test run, on top of the zombie growth the boss already gets there.
+- **Nests.** A destroyed nest takes 5% of the boss's maximum health, down from 8%. At 8%, nests were so large a share of the fight that more health hardly lengthened it.
+- **Zombie health after minute 5.** `hpGrowth` adds `0.07 * max(0, k - 5) ** 2`.
+- **Zombie damage after minute 5.** `damageGrowth` adds `0.35` for each minute past 5, on top of 8% a minute.
+- The first 5 minutes of zombie growth are unchanged.
 
-These come from full 4-player bot runs on a copy of the game. Items were modeled as 6 random stat items per player plus 20% damage from the third item on.
+Bot runs, 4 players, 6 seeds on each map (`npm run bots -- --fast --seeds 6`):
 
-| Setup | Boss fight, seconds per run | Average |
-| --- | --- | ---: |
-| Today | 79, 78, 72, and one team lost before the boss | 76 |
-| With items, enemies unchanged | 51, 51, and one team lost before the boss | 51 |
-| With items and both changes | 69, 76, 70, 72 | 72 |
-| Same, and every player owns the whole shop | 76, 51 | 64 |
+| Run | Teams that won | Boss fight, seconds (median) | Fastest boss fight |
+| --- | --- | ---: | ---: |
+| Full, before | 18 of 18 | 76 | 60 |
+| Full, now | 12 of 18 | 101 | 80 |
+| Test, before | 15 of 18 | 68 | 40 |
+| Test, now | 11 of 18 | 88 | 67 |
 
 ### Not checked
 
-- The bots pick cards at random and don't use Space, so the effect of 3 cards per pick, the dodge and early evolutions on difficulty is not measured. A good player may find the game easier than these numbers suggest. Raise `fullRunHp` first if that happens.
-- The set bonuses were modeled as plain damage. Their real strength against each other is a judgment call.
-- The new cards, the map quests and the shop have not been played.
-- The balance runs cover 2 to 4 seeds each, and only with 4 players.
+- The bots pick cards at random and don't use Space, so how hard the game is for a person is not measured.
+- Every full run the bots lost was lost before the boss, between minute 7.5 and 10. No bot team lost a full run at the boss.
+- The difficulty numbers are for 4 players. Solo, 2 and 3 player difficulty is not measured.
+- The set bonuses were judged by eye against each other.

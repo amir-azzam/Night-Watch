@@ -41,13 +41,22 @@ export const respawnSeconds = (deaths: number) => Math.min(60, 15 + 9 * (deaths 
 
 export const ENEMY_SOFT_CAP = 400;
 
+/**
+ * How zombies toughen. `hpLate` and `damageLate` start after `lateFrom` run minutes, so the
+ * opening of a run stays as it is.
+ */
+export const GROWTH = { lateFrom: 5, hpLate: 0.07, damage: 0.08, damageLate: 0.35 };
+
 /** Zombie HP after `m` run minutes, m capped at 15. */
 export const hpGrowth = (m: number) => {
   const k = Math.min(15, m);
-  return 1 + 0.25 * k + 0.01 * k * k + 0.0225 * Math.max(0, k - 5) ** 2;
+  return 1 + 0.25 * k + 0.01 * k * k + GROWTH.hpLate * Math.max(0, k - GROWTH.lateFrom) ** 2;
 };
 /** Zombie contact and spell damage after `m` run minutes. */
-export const damageGrowth = (m: number) => 1 + 0.08 * Math.min(15, m);
+export const damageGrowth = (m: number) => {
+  const k = Math.min(15, m);
+  return 1 + GROWTH.damage * k + GROWTH.damageLate * Math.max(0, k - GROWTH.lateFrom);
+};
 
 export const DIFFICULTY = {
   story: { hp: 1, attack: 1, spell: 1, gold: 1 },

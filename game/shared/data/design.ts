@@ -71,8 +71,9 @@ export interface EvolutionRow {
   needTestRun: number;
   task: string;
   taskTemplate: string; // task with {need}, filled by evoTaskText()
-  /** The goal grows by this share of `need` for each player past the first. */
+  /** The goal changes by this share of `need` for each player past the first. It may be negative. */
   perExtraPlayer?: number;
+  perExtraPlayerTestRun?: number; // the same for needTestRun
   name: string;
   effect: string;
   scale: { cooldown: number; damage: number; area: number; addCount: number };
