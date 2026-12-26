@@ -1,17 +1,17 @@
-// What both renderers share: the renderer's shape, the keys, your own hero's prediction, the
-// input sent to the server, shot sounds and the off screen arrows. Nothing here draws.
+// The renderer's shape, the keys, your own hero's prediction, the input sent to the server, shot
+// sounds and the off screen arrows. Nothing here draws.
 import { DODGE_BIT, slotBit } from '../shared/data/abilityBar';
 import { MAPS } from '../shared/data/map';
 import { PICKUP_KINDS, PROJ_KINDS, PROJ_STRIDE, type Fx, type PlayerSnap, type Snapshot } from '../shared/protocol';
 import type { AimMode } from '../shared/types';
 import { SHOT_SOUND, castSound, type Sfx } from './audio/cues';
-import { HERO_ANIM } from './anim/profiles';
+import { HERO_FIRE } from './anim/profiles';
 import type { Interpolator } from './interp';
 import { placeMarker, type Box } from './markers';
 import { mapQuestPoints, questPoints } from './draw/quest';
 import type { Net } from './net';
 import { Predictor } from './predict';
-import { changeSettings, settings } from './settings';
+import { chooseAim, onAimChosen, settings } from './settings';
 import { AIM_CYCLE } from './ui/parts';
 
 export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal' }
@@ -62,10 +62,7 @@ export class Controls {
       if (e.target instanceof HTMLInputElement) return;
       this.held.add(e.code);
       if (e.repeat) return;
-      if (e.code === 'KeyC') {
-        this.aim = AIM_CYCLE[(AIM_CYCLE.indexOf(this.aim) + 1) % AIM_CYCLE.length];
-        changeSettings({ aim: this.aim });
-      }
+      if (e.code === 'KeyC') chooseAim(AIM_CYCLE[(AIM_CYCLE.indexOf(this.aim) + 1) % AIM_CYCLE.length]);
       if (e.code === 'Space') {
         this.wantsDodge = true;
         e.preventDefault();
@@ -77,6 +74,7 @@ export class Controls {
       }
     });
     window.addEventListener('keyup', (e) => this.held.delete(e.code));
+    onAimChosen((mode) => { this.aim = mode; });
     // A key released while the window was away would otherwise stay down.
     window.addEventListener('blur', () => this.held.clear());
   }
@@ -192,9 +190,9 @@ export class ShotWatch {
     for (const f of list) {
       if (f.k === 'cone') {
         this.deps.sound('shot_cannon', this.loudness(f.o));
-        this.near(f.x, f.y, f.a, (h) => 'cone' in HERO_ANIM[h].fire);
+        this.near(f.x, f.y, f.a, (h) => 'cone' in HERO_FIRE[h]);
       } else if (f.k === 'ring') {
-        this.near(f.x, f.y, 0, (h) => 'ring' in HERO_ANIM[h].fire);
+        this.near(f.x, f.y, 0, (h) => 'ring' in HERO_FIRE[h]);
       } else if (f.k === 'chain') this.deps.sound('shot_magic', this.loudness(f.o));
       else if (f.k === 'beam') this.deps.sound('shot_bow', this.loudness(f.o));
       else if (f.k === 'cast') {
@@ -215,7 +213,7 @@ export class ShotWatch {
       const sound = SHOT_SOUND[kind];
       if (sound) this.deps.sound(sound, this.loudness(snap.pr[i + 6]));
       this.near(snap.pr[i + 2], snap.pr[i + 3], snap.pr[i + 4], (h) => {
-        const signal = HERO_ANIM[h].fire;
+        const signal = HERO_FIRE[h];
         return 'proj' in signal && signal.proj === kind;
       });
     }

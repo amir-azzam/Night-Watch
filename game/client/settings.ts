@@ -39,3 +39,13 @@ export function changeSettings(patch: Partial<Settings>) {
 }
 
 export const onSettings = (listener: () => void) => void listeners.add(listener);
+
+const aimListeners = new Set<(mode: AimMode) => void>();
+
+/** A player's own choice of aim, from C or from the settings. It changes the live mode and is saved. */
+export function chooseAim(aim: AimMode) {
+  changeSettings({ aim });
+  for (const listener of aimListeners) listener(aim);
+}
+
+export const onAimChosen = (listener: (mode: AimMode) => void) => void aimListeners.add(listener);

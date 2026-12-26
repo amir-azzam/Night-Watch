@@ -7,15 +7,50 @@ import { css, slotColor } from '../palette';
 type Vote = (yes: boolean) => void;
 
 const node = () => document.getElementById('pause')!;
-let latest: { pause: PauseSnap | null; you: number; vote: Vote } | null = null;
+let latest: { snap: Snapshot; you: number; vote: Vote } | null = null;
+
+/** Nobody else is connected, so a pause needs no one else and has no limit. */
+const alone = (s: Snapshot) => s.ps.filter((p) => !p.away).length <= 1;
+
+/** Pause calls you still have, or null where there is no limit to show. */
+const callsLeft = (s: Snapshot) => (s.me && !alone(s) ? s.me.pauses : null);
+
+const calls = (n: number) => `${n} pause ${n === 1 ? 'call' : 'calls'} left`;
+
+/**
+ * What asking for a pause would do now: the button's words, and whether you are out of calls.
+ * A yes to an open vote and a vote to resume use none.
+ */
+export function pauseCall(s: Snapshot): { label: string; spent: boolean } {
+  if (s.pause?.paused) return { label: alone(s) ? 'Resume (P)' : 'Vote to resume (P)', spent: false };
+  if (s.pause?.vote) return { label: 'Vote yes to the pause (P)', spent: false };
+  const left = callsLeft(s);
+  if (left === 0) return { label: 'No pause calls left', spent: true };
+  return { label: left === null ? 'Call a pause vote (P)' : `Call a pause vote (P), ${left} left`, spent: false };
+}
+
+const NOTE_MS = 2500;
+let noteTimer = 0;
+function note(text: string) {
+  const box = document.getElementById('pause-note')!;
+  box.textContent = text;
+  box.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = window.setTimeout(() => { box.hidden = true; }, NOTE_MS);
+}
 
 /** P calls a vote, or says yes to the open one. N says no to it. */
-window.addEventListener('keydown', (e) => {
+function onKey(e: KeyboardEvent) {
   if (!latest || e.repeat || e.target instanceof HTMLInputElement) return;
-  const open = latest.pause?.vote;
-  if (e.code === 'KeyP' && !(open && [...open.yes, ...open.no].includes(latest.you))) latest.vote(true);
+  const open = latest.snap.pause?.vote;
+  if (e.code === 'KeyP' && !(open && [...open.yes, ...open.no].includes(latest.you))) {
+    if (pauseCall(latest.snap).spent) note('No pause calls left this run.');
+    else latest.vote(true);
+  }
   if (e.code === 'KeyN' && open) latest.vote(false);
-});
+}
+// The tests import this file with no window.
+if (typeof window !== 'undefined') window.addEventListener('keydown', onKey);
 
 export function hidePause() {
   latest = null;
@@ -23,11 +58,13 @@ export function hidePause() {
   root.hidden = true;
   root.replaceChildren();
   root.dataset.key = '';
+  clearTimeout(noteTimer);
+  document.getElementById('pause-note')!.hidden = true;
 }
 
 export function updatePause(s: Snapshot, you: number, vote: Vote) {
   const over = s.ph === 'won' || s.ph === 'lost';
-  latest = over ? null : { pause: s.pause, you, vote };
+  latest = over ? null : { snap: s, you, vote };
   const root = node();
   const pause = over ? null : s.pause;
   root.hidden = !pause;
@@ -37,7 +74,8 @@ export function updatePause(s: Snapshot, you: number, vote: Vote) {
   }
   root.classList.toggle('paused', pause.paused);
   const open = pause.vote;
-  const key = JSON.stringify([pause.paused, pause.voted, open && [open.yes, open.no, open.need, Math.ceil(open.left)], s.me?.pauses]);
+  const left = callsLeft(s);
+  const key = JSON.stringify([pause.paused, pause.voted, open && [open.yes, open.no, open.need, Math.ceil(open.left)], left, alone(s)]);
   renderWhenChanged(root, key, () => {
     const name = (id: number) => {
       const p = s.ps.find((o) => o.id === id);
@@ -49,7 +87,6 @@ export function updatePause(s: Snapshot, you: number, vote: Vote) {
     const names = (label: string, ids: number[]) => (ids.length
       ? el('p', { class: 'voters' }, el('span', { text: label }), ...ids.map(name))
       : null);
-    const alone = s.ps.filter((p) => !p.away).length <= 1;
     const voted = !!open && [...open.yes, ...open.no].includes(you);
     const panel = open
       ? el('div', { class: 'vote-box' },
@@ -62,13 +99,15 @@ export function updatePause(s: Snapshot, you: number, vote: Vote) {
           : el('div', { class: 'row' },
             el('button', { class: 'primary', text: 'Yes (P)', onclick: () => vote(true) }),
             el('button', { text: 'No (N)', onclick: () => vote(false) })),
+        !pause.paused && left !== null ? el('p', { class: 'muted', text: `You have ${calls(left)} this run.` }) : null,
       )
       : null;
     if (!pause.paused) return [panel!];
     return [
       el('h1', { text: 'Paused' }),
       names('Voted to pause:', pause.voted),
-      panel ?? el('button', { class: 'primary', text: alone ? 'Resume (P)' : 'Vote to resume (P)', onclick: () => vote(true) }),
+      panel ?? el('button', { class: 'primary', text: pauseCall(s).label, onclick: () => vote(true) }),
+      !panel && left !== null ? el('p', { class: 'muted', text: `You have ${calls(left)} this run.` }) : null,
     ];
   });
 }

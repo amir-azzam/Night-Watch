@@ -161,10 +161,12 @@ export class Instruments {
         for (const d of [-5, 5]) this.sway(this.osc(low, 'sawtooth', f, t, end, d).detune, 5.2, 7, t + 0.4, end);
       },
       clank: () => {
-        // Metal somewhere down the street: partials that do not line up.
-        const base = 180 + this.random() * 260;
+        // Metal somewhere down the street: partials that do not line up. With a pitch it is the
+        // lead, so it is struck on that note and louder.
+        const base = note.midi ? f : 180 + this.random() * 260;
+        const loud = note.midi ? 2.2 : 1;
         for (const [ratio, level] of [[1, 0.05], [2.31, 0.035], [3.87, 0.02], [5.2, 0.012]]) {
-          const { g, end } = this.env(out, t, vel * level, 0.002, 0, 1.4 / ratio + 0.3);
+          const { g, end } = this.env(out, t, vel * level * loud, 0.002, 0, 1.4 / ratio + 0.3);
           this.osc(g, 'sine', base * ratio, t, end);
         }
       },

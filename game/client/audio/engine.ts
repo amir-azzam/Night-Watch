@@ -2,9 +2,9 @@
 // call schedule(), so the game and an offline render run the same code.
 import { Instruments } from './instruments';
 import type { Mood } from './danger';
-import { BEAT, LAYERS, composeBar, rng, type Layer, type Note } from './score';
+import { BEAT, LAYERS, composeBar, rng, type Inst, type Layer, type Note } from './score';
 
-export type Scene = Mood | 'menu';
+export type Scene = Mood | 'menu' | 'paused';
 
 /** How loud each layer is in each scene. */
 export const MIX: Record<Scene, Record<Layer, number>> = {
@@ -13,10 +13,17 @@ export const MIX: Record<Scene, Record<Layer, number>> = {
   fight: { bed: 0.75, calm: 0.45, fight: 1, horde: 0, boss: 0 },
   horde: { bed: 0.65, calm: 0, fight: 0.9, horde: 1.5, boss: 0 },
   boss: { bed: 0.6, calm: 0, fight: 0, horde: 0, boss: 1 },
+  paused: { bed: 0.5, calm: 0, fight: 0, horde: 0, boss: 0 },
 };
 /** Seconds to fade a layer in and out. */
 const FADE_IN = 2;
 const FADE_OUT = 4;
+/** A pause should be heard at once. */
+const PAUSE_FADE = 1;
+const gainOf = (db: number) => 10 ** (db / 20);
+/** How far the music steps back during a card pick, and for a moment at a warning. */
+const CARD_DUCK = gainOf(-6);
+const WARN = { db: -4, seconds: 0.5 };
 /** Sets the whole of the music against the effects. */
 const LEVEL = 1;
 
@@ -47,12 +54,19 @@ export class MusicEngine {
   private origin = -1;
   private bar = -1;
   private notes: Note[] = [];
+  private cardGain: GainNode;
+  private warnGain: GainNode;
+  private picking = false;
+  /** The instrument the map leans on, from the next bar on. */
+  lead: Inst | undefined;
 
   constructor(private readonly ctx: BaseAudioContext, out: AudioNode, readonly seed = 1) {
     this.instruments = new Instruments(ctx, seed);
     const level = ctx.createGain();
     level.gain.value = LEVEL;
-    level.connect(out);
+    this.cardGain = ctx.createGain();
+    this.warnGain = ctx.createGain();
+    level.connect(this.cardGain).connect(this.warnGain).connect(out);
     const echo = room(ctx, seed), wet = ctx.createGain();
     wet.gain.value = 0.35;
     echo.connect(wet).connect(level);
@@ -75,10 +89,25 @@ export class MusicEngine {
       const from = before ? MIX[before][layer] : 0, to = MIX[scene][layer];
       // setTargetAtTime carries on from wherever an unfinished fade has got to.
       node.gain.cancelScheduledValues(at);
-      node.gain.setTargetAtTime(to, at, (to > from ? FADE_IN : FADE_OUT) / 3);
+      node.gain.setTargetAtTime(to, at, (scene === 'paused' ? PAUSE_FADE : to > from ? FADE_IN : FADE_OUT) / 3);
       if (to > 0) this.audibleUntil.set(layer, Infinity);
       else if (from > 0) this.audibleUntil.set(layer, at + FADE_OUT);
     }
+  }
+
+  /** Holds the music lower while cards are being picked. */
+  cards(picking: boolean, at = this.ctx.currentTime) {
+    if (picking === this.picking) return;
+    this.picking = picking;
+    this.cardGain.gain.setTargetAtTime(picking ? CARD_DUCK : 1, at, 0.1);
+  }
+
+  /** Steps back for a moment, to make room for a warning. */
+  warn(at = this.ctx.currentTime) {
+    const gain = this.warnGain.gain;
+    gain.cancelScheduledValues(at);
+    gain.setTargetAtTime(gainOf(WARN.db), at, 0.015);
+    gain.setTargetAtTime(1, at + WARN.seconds, 0.08);
   }
 
   /** Books every note that starts before `until`. */
@@ -91,7 +120,7 @@ export class MusicEngine {
       const bar = Math.floor(this.beat / 4), inBar = this.beat % 4;
       if (bar !== this.bar) {
         this.bar = bar;
-        this.notes = composeBar(this.seed, bar);
+        this.notes = composeBar(this.seed, bar, this.lead);
       }
       for (const note of this.notes) {
         if (Math.floor(note.beat) !== inBar) continue;

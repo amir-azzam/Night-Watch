@@ -1,5 +1,6 @@
 // The composer. Pure: a seed and a bar number give the notes of that bar, for every layer. Nothing
 // is a fixed loop: chords, lead instrument, melody, patterns and fills are all drawn again.
+import type { MapId } from '../../shared/data/map';
 
 export const BPM = 96;
 export const BEAT = 60 / BPM;
@@ -63,8 +64,29 @@ export function progressionAt(seed: number, phrase: number, count: number): numb
 }
 
 const LEADS: readonly Inst[] = ['pluck', 'bell', 'reed', 'bowed'];
-/** The lead changes every two phrases and never repeats back to back. */
-export const leadAt = (seed: number, phrase: number): Inst => LEADS[progressionAt(mix(seed, 91), Math.floor(phrase / 2), LEADS.length)];
+
+/** What each map leans on, from the music part of docs/design-v4.md. */
+export const MAP_LEAD: Record<MapId, Inst> = { city: 'pluck', camp: 'reed', farm: 'bowed', hospital: 'bell', railyard: 'clank' };
+
+/**
+ * The lead changes every two phrases and never repeats back to back. A map's own lead plays twice
+ * as often as each of the others.
+ */
+export function leadAt(seed: number, phrase: number, favorite?: Inst): Inst {
+  const block = Math.floor(phrase / 2);
+  if (!favorite) return LEADS[progressionAt(mix(seed, 91), block, LEADS.length)];
+  const pool = LEADS.includes(favorite) ? LEADS : [...LEADS, favorite];
+  // Leaving out the one before pulls the shares toward each other, so the draw itself has to
+  // lean harder than two to one for the result to be two to one.
+  const heavy = (2 * (pool.length - 2)) / (pool.length - 3);
+  let lead: Inst | undefined;
+  for (let b = 0; b <= block; b++) {
+    const weights = pool.map((inst) => (inst === lead ? 0 : inst === favorite ? heavy : 1));
+    let left = rng(mix(seed, b, 91))() * weights.reduce((sum, w) => sum + w, 0);
+    lead = pool[weights.findIndex((w) => (left -= w) < 0)];
+  }
+  return lead!;
+}
 
 const ROOT = 38; // D2
 const note = (layer: Layer, inst: Inst, beat: number, dur: number, midi: number, vel: number): Note => ({ layer, inst, beat, dur, midi, vel });
@@ -73,7 +95,7 @@ const note = (layer: Layer, inst: Inst, beat: number, dur: number, midi: number,
 const tone = ([root, tones]: Chord, i: number, octave: number) =>
   ROOT + root + tones[i % tones.length] + 12 * (octave + Math.floor(i / tones.length));
 
-export function composeBar(seed: number, bar: number): Note[] {
+export function composeBar(seed: number, bar: number, favorite?: Inst): Note[] {
   const phrase = Math.floor(bar / PHRASE_BARS), inPhrase = bar % PHRASE_BARS;
   const chordNo = Math.floor(inPhrase / CHORD_BARS);
   const chord = PROGRESSIONS[progressionAt(seed, phrase, PROGRESSIONS.length)][chordNo];
@@ -83,7 +105,7 @@ export function composeBar(seed: number, bar: number): Note[] {
   const fill = inPhrase === PHRASE_BARS - 1 ? 1 : inPhrase === 3 && r() < 0.5 ? 0.5 : 0;
   const out: Note[] = [];
   bed(out, chord, inPhrase, r);
-  calm(out, chord, leadAt(seed, phrase), rng(mix(seed, phrase, inPhrase % 4 + 10)), r, inPhrase);
+  calm(out, chord, leadAt(seed, phrase, favorite), rng(mix(seed, phrase, inPhrase % 4 + 10)), r, inPhrase);
   fight(out, chord, p, r, fill);
   horde(out, chord, p, r, fill);
   boss(out, dark, p, r, inPhrase, fill);

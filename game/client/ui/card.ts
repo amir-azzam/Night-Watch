@@ -45,7 +45,7 @@ function iconFor(c: CardOffer): CardView['icon'] {
 
 function levelLine(c: CardOffer) {
   if (c.kind === 'weapon') return c.rank === 1 ? 'New weapon' : `Level ${c.rank} of ${c.maxRank}`;
-  if (c.kind === 'passive') return `Rank ${c.rank} of ${c.maxRank}`;
+  if (c.maxRank > 1) return `Rank ${c.rank} of ${c.maxRank}`;
   if (c.kind === 'fallback') return `Pick ${c.rank}`;
   if (c.kind === 'item') return 'Kept for this run';
   if (c.kind === 'evolution') return 'Guaranteed';

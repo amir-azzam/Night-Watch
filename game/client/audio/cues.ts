@@ -1,5 +1,5 @@
 // Which sounds a change between two snapshots calls for. Pure, so it can be tested.
-import type { Fx, ProjKind, Snapshot } from '../../shared/protocol';
+import { circleType, type Fx, type ProjKind, type Snapshot } from '../../shared/protocol';
 import { mood } from './danger';
 
 export const SFX = [
@@ -94,6 +94,22 @@ export function cuesFor(before: Snapshot | null, now: Snapshot, you: number): Sf
   if (now.team.level > before.team.level || now.team.xp > before.team.xp) out.push('pickup_xp');
   if (now.boss && (!before.boss || (now.boss.enraged && !before.boss.enraged))) out.push('boss_roar');
   return out;
+}
+
+/** Below this share of your health the music makes room. */
+const LOW_HP = 0.35;
+
+/** Whether this snapshot brings bad news: a boss warning, an ally going down or you getting low. */
+export function warns(before: Snapshot, now: Snapshot, you: number): boolean {
+  const boss = circleType('warnBoss');
+  const seen = new Set(before.tg.map((t) => t.id));
+  if (now.tg.some((t) => t.ct === boss && !seen.has(t.id))) return true;
+  return now.ps.some((p) => {
+    const was = before.ps.find((o) => o.id === p.id);
+    if (!was) return false;
+    if (p.id !== you) return was.ls === 0 && p.ls !== 0;
+    return was.hp >= was.mhp * LOW_HP && p.hp < p.mhp * LOW_HP;
+  });
 }
 
 /** The track for a snapshot. It also tells the music how much danger this snapshot shows. */

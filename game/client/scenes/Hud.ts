@@ -12,6 +12,7 @@ import type { PlayerSnap, Snapshot } from '../../shared/protocol';
 import type { AimMode, HeroId, PassiveId, WeaponId } from '../../shared/types';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
+import { mapQuestStep } from '../questText';
 import { settings } from '../settings';
 import { AIM_ICON, AIM_LABEL } from '../ui/parts';
 import { icon } from '../ui/icons';
@@ -46,16 +47,6 @@ function questLine(q: NonNullable<Snapshot['q']>, you: number): string {
   if (q.gen) return `${name}: ${Math.ceil((q.gen[2] / q.gen[3]) * 100)}% left, hold for ${time}`;
   if (q.hunt) return `${name}: ${Math.ceil((q.hunt[2] / q.hunt[3]) * 100)}% health, ${time} left`;
   return `${name}: ${time} left`;
-}
-
-/** How far the map's own quest is, in a few words. */
-function mapQuestStep(q: NonNullable<Snapshot['mq']>): string {
-  if (q.phase === 'done') return 'Done';
-  if (q.kind === 'search') return `Searched ${q.count} of ${q.need}`;
-  if (q.kind === 'carry') return `Fuel delivered ${q.count} of ${q.need}`;
-  if (q.kind === 'destroy') return `Roots destroyed ${q.count} of ${q.need}`;
-  const share = Math.round((q.points[0]?.[3] ?? 0) * 100);
-  return q.kind === 'escort' ? `Stay with the car, ${share}% of the way` : `Hold the circle, ${share}%`;
 }
 
 function task(title: string, line: string, frac: number | null, done = false) {
