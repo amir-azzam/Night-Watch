@@ -21,8 +21,16 @@ Pack pages by the author, each naming CC0:
 - https://quaternius.com/packs/ultimatemodularcharacters.html
 - https://quaternius.com/packs/ultimatemodularwomen.html
 
-## Zombies
+The game no longer loads these `.glb` files. They are kept until someone decides to remove them.
 
-The zombies have no model file of their own. Their bodies are built in code
-(`client/three/zombieBody.ts`) and moved by the skeleton and animation clips inside `worker.glb`.
-The boss, props and gear are built in code too.
+## Characters
+
+Everything on screen is original work made for this game. No outside model or texture is used.
+
+| File | What it is | Made by |
+| --- | --- | --- |
+| `pella.webp` and the nine other hero files | The front, back and weapon drawings from the hero sheets in `characters/maps/heroes`, cut out and cleaned | `tools/blender/characters/atlas.mjs` |
+| `infected.webp` | Painted clothes, skin and faces for eight infected | `tools/blender/characters/infected.mjs` |
+
+The bodies, the gear and the waste tank are built in code, in `client/three/characters`, `client/three/gear.ts`
+and `client/three/boss.ts`.

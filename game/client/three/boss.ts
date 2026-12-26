@@ -9,12 +9,11 @@ import { EF, type BossSnap, type TelegraphSnap } from '../../shared/protocol';
 import { easeAngle } from '../anim/direction';
 import { BOSS_ANIM } from '../anim/profiles';
 import type { Lerped } from '../interp';
-import { ball, box, cylinder, mesh, rod, tint } from './shapes';
+import { box, mesh, rod } from './shapes';
+import { claw, colony, enamel, hatch, jelly, pipes, plate, rupture, spill, tendril, viscera, webs } from './characters/waste';
 import { S } from './stage';
 
 // The gel is the same two colours on every infected thing. Never green: green is healing.
-const GEL = 0xc9736b;
-const GEL_DARK = 0xa85a55;
 const GLOW = 0xff5a4a;
 const RADIUS = ENEMIES.hive_mother.radius * S;
 /** The long arm reaches as far as the claw sweep does. */
@@ -27,161 +26,67 @@ const SPLIT_SECONDS = 2;
 /** The claw sweep now under way, or null. */
 export interface Sweep { angle: number; arc: number; warn: number; swing: number }
 
-/** A gel arm ending in a bent bed frame, built along +z from the side of the tank. */
-function longArm() {
-  const steel = 0x8b9096;
-  const end = ARM - 0.9;
-  const bed = [
-    rod(steel, [-0.55, 0.25, end], [-0.55, 0.25, ARM], 0.07), rod(steel, [0.55, 0.25, end], [0.55, 0.25, ARM], 0.07),
-    ...[0, 1, 2, 3].map((i) => rod(steel, [-0.55, 0.25, end + i * 0.3], [0.55, 0.25, end + i * 0.3], 0.05)),
-    rod(steel, [-0.55, 0.25, ARM], [-0.55, 0.9, ARM + 0.15], 0.07), rod(steel, [0.55, 0.25, ARM], [0.55, 0.9, ARM + 0.15], 0.07),
-  ];
-  return mesh([
-    rod(GEL_DARK, [0, 1.2, RADIUS * 0.6], [0, 1.55, ARM * 0.45], 0.34, 7), ball(GEL_DARK, 0.4, 0, 1.55, ARM * 0.45, 1),
-    rod(GEL_DARK, [0, 1.55, ARM * 0.45], [0, 0.3, end], 0.24, 7), ball(GEL, 0.34, 0, 0.3, end, 1), ...bed,
-  ]);
-}
-
-/** One third of the split drum, standing on its own so it can lean out. */
-function third(r: number, index: number, label: THREE.Texture | null) {
-  const from = (index / 3) * Math.PI * 2 - Math.PI / 3 + 0.14;
-  const wide = (Math.PI * 2) / 3 - 0.28;
-  const steel = new THREE.MeshLambertMaterial({ color: 0x9ba3a6, side: THREE.DoubleSide, flatShading: true });
-  const sheet = (radius: number, height: number, y: number, material: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 10, 1, true, from, wide).translate(0, y + height / 2, 0), material);
-    m.castShadow = true;
-    return m;
-  };
-  const rim = new THREE.MeshLambertMaterial({ color: 0x6d747a, side: THREE.DoubleSide });
-  const group = new THREE.Group();
-  group.add(sheet(r, 2.2, 0.4, steel), sheet(r * 1.06, 0.18, 0.4, rim), sheet(r * 1.05, 0.14, 1.5, rim), sheet(r * 1.06, 0.18, 2.55, rim));
-  if (label) group.add(sheet(r * 1.02, 0.75, 1.55, new THREE.MeshLambertMaterial({ map: label })));
-  return group;
-}
-
-function label() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const g = canvas.getContext('2d')!;
-  g.fillStyle = '#e8e6dc';
-  g.fillRect(0, 0, 256, 128);
-  g.fillStyle = '#2f8f6b';
-  g.fillRect(0, 0, 256, 16);
-  g.fillRect(14, 40, 66, 48);
-  g.fillStyle = '#17181b';
-  g.font = 'bold 34px sans-serif';
-  g.fillText('WARD 3', 96, 52);
-  g.font = 'bold 22px sans-serif';
-  g.fillText('GEL WASTE', 96, 86);
-  g.fillText('DO NOT OPEN', 96, 112);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 class Tank {
   readonly root = new THREE.Group();
-  private body = new THREE.Group(); // what leans and shakes
+  private body = new THREE.Group();
+  private liquid = viscera();
+  private stencil = enamel();
   private gel: THREE.Mesh;
-  private surface: THREE.Group;
-  private shell: THREE.MeshLambertMaterial;
-  private gelMaterial: THREE.MeshLambertMaterial;
+  private surface = new THREE.Group();
   private ropes: THREE.Group[] = [];
-  private closed: THREE.Object3D[];
   private plates: THREE.Group[];
   private core: THREE.Mesh;
-  private coreMaterial = new THREE.MeshBasicMaterial({ color: GLOW, toneMapped: false });
-  private tear: THREE.Mesh;
-  private arm: THREE.Mesh;
+  private tear = rupture(this.liquid.material);
+  private webs = webs(RADIUS*.78);
+  private arm = claw(ARM);
+  private needle = mesh([rod(0x942a1d,[0,0,0],[0,.156,0],.016)]);
+  private lid = hatch(RADIUS*.78);
+  private pool = spill();
   private split = 0;
   private clock = 0;
 
   constructor() {
-    const r = RADIUS * 0.78;
-    // Opaque, so a hero standing behind her still shows through as an outline.
-    this.gelMaterial = new THREE.MeshLambertMaterial({ color: GEL, emissive: 0x4a100a, flatShading: true });
-    this.gel = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r * 0.9, 1.7, 20).translate(0, 0.85, 0), this.gelMaterial);
-    this.gel.position.y = 0.62;
-    this.surface = new THREE.Group();
-    for (let i = 0; i < 7; i++) {
-      const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 + (i % 3) * 0.08, 1), this.gelMaterial);
-      bubble.position.set(Math.cos(i * 2.4) * r * 0.55, 0, Math.sin(i * 2.4) * r * 0.55);
-      this.surface.add(bubble);
+    const r=RADIUS*.78;
+    const material=this.liquid.material;
+    this.gel=new THREE.Mesh(jelly(r,2.36),material);
+    this.gel.position.y=.35;
+    this.core=new THREE.Mesh(new THREE.SphereGeometry(.78,20,14).translate(0,.72,0),material);
+    this.core.position.y=1.07;
+    this.surface.add(new THREE.Mesh(new THREE.SphereGeometry(r*.92,30,14).scale(1,.17,1),material));
+    for(let i=0;i<13;i++){
+      const a=i*2.4,d=.3+.58*((i*137)%23)/23;
+      const lump=new THREE.Mesh(new THREE.SphereGeometry(.09+(i%4)*.048,9,6),material);
+      lump.position.set(Math.cos(a)*d,.12,Math.sin(a)*d);
+      this.surface.add(lump);
     }
-    this.shell = new THREE.MeshLambertMaterial({ color: 0xbfe0e8, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 2.1, 24, 1, true).translate(0, 1.65, 0), this.shell);
-    shell.renderOrder = 2;
-
-    const steel = 0x9ba3a6;
-    const frame = [
-      cylinder(0x6d747a, r * 1.06, r * 1.1, 0.34, 0, 0.3, 0, 24), cylinder(steel, r * 1.05, r * 1.05, 0.16, 0, 1.5, 0, 24),
-      // The top band is a hoop, so the mouth of the tank stays open.
-      tint(new THREE.TorusGeometry(r * 1.0, 0.13, 6, 24).rotateX(Math.PI / 2).translate(0, 2.72, 0), 0x6d747a),
-    ];
-    // The bands are rings, so the gel shows between them.
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.5;
-      frame.push(box(steel, 0.12, 2.2, 0.12, Math.sin(a) * r * 1.02, 0.55, Math.cos(a) * r * 1.02));
-    }
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      frame.push(box(i % 2 ? 0x17181b : 0xe7b130, 0.28, 0.17, 0.08, 0, 0.38, r * 1.09).rotateY(a));
-    }
-    // A hospital's pipes and valves, torn off at the ends.
-    frame.push(
-      rod(0x55595f, [r * 0.8, 2.7, 0], [r * 1.35, 2.7, 0], 0.11, 8), rod(0x55595f, [r * 1.35, 2.7, 0], [r * 1.35, 1.1, 0], 0.11, 8),
-      rod(0x55595f, [-r * 0.8, 2.6, -0.3], [-r * 1.4, 3.1, -0.3], 0.08, 8), cylinder(0xc23b32, 0.2, 0.2, 0.06, r * 1.35, 2.82, 0, 8),
-      cylinder(0xc23b32, 0.03, 0.03, 0.3, r * 1.35, 2.6, 0),
-    );
-    // The lid is pushed off, so from the game camera the open top is a circle of lit gel.
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(r * 0.86, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: GLOW, toneMapped: false }));
-    mouth.position.y = 0.02;
-    this.surface.add(mouth);
-    // A tear down the front with the gel pushing through it.
-    this.tear = mesh([
-      ...[0, 1, 2, 3, 4].map((i) => ball(GEL, 0.2 - Math.abs(i - 2) * 0.035, (i % 2 ? 0.06 : -0.05), 0.55 + i * 0.4, r * 1.01, 1)),
-      box(GLOW, 0.07, 1.9, 0.06, 0, 0.5, r * 1.08),
-    ]);
-    // Its geometry is turned about the front of the drum, so it can widen in place.
-    this.tear.geometry.translate(0, 0, -r);
-    this.tear.position.z = r;
-    const lid = mesh([cylinder(0x7b828a, r * 0.95, r * 1.02, 0.2, 0, 0, 0, 24), cylinder(0x5d646b, 0.22, 0.22, 0.14, 0, 0.2, 0, 8)]);
-    lid.position.set(-r * 1.15, 2.75, -r * 0.75);
-    lid.rotation.set(-0.7, 0, 0.75);
-
-    const stencil = label();
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.035, r * 1.035, 0.75, 16, 1, true, 0.18, 1.1), new THREE.MeshLambertMaterial({ map: stencil }));
-    plate.position.y = 1.55;
-
-    // Gel ropes it walks on. Two more come out when the drum splits.
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.2;
-      const rope = new THREE.Group();
-      const parts = [
-        rod(GEL_DARK, [0, 0.75, r * 0.7], [0, 0.55, r * 1.3], 0.2, 7), ball(GEL_DARK, 0.23, 0, 0.55, r * 1.3, 1),
-        rod(GEL_DARK, [0, 0.55, r * 1.3], [0, 0.1, r * 1.75], 0.15, 7), ball(GEL, 0.27, 0, 0.12, r * 1.78, 1),
-      ];
-      rope.add(mesh(parts));
-      rope.rotation.y = a;
+    this.plates=[0,1,2].map(i=>plate(r,i,this.stencil));
+    this.needle.position.set(-.69,2.23,1.34);
+    // The tear is in the front plate and goes with it.
+    this.tear.position.set(0,0,r+.02);
+    this.plates[0].add(this.tear);
+    this.lid.position.set(-r*.88,2.76,-r*.84);
+    this.lid.rotation.set(-.72,.24,.65);
+    this.body.add(this.gel,this.surface,this.lid,this.needle,pipes(r),this.webs,this.core,...this.plates);
+    this.root.add(this.body,this.arm,this.pool);
+    for(let i=0;i<8;i++){
+      const rope=new THREE.Group();
+      rope.rotation.y=(i<6?i/6:(i===6?.25:.75))*2*Math.PI+.34;
+      rope.add(tendril(i));
       this.ropes.push(rope);
       this.root.add(rope);
     }
-    const metal = mesh(frame);
-    this.gel.castShadow = true;
-    this.closed = [metal, shell, plate];
-    this.plates = [0, 1, 2].map((i) => third(r, i, i === 0 ? stencil : null));
-    this.core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.34, r * 0.42, 2.3, 10).translate(0, 1.75, 0), this.coreMaterial);
-    this.arm = longArm();
-    this.arm.visible = false;
-    this.root.add(this.arm);
-    for (const part of [...this.plates, this.core]) part.visible = false;
-    this.body.add(this.gel, this.surface, metal, shell, lid, plate, this.tear, this.core, ...this.plates);
-    this.root.add(this.body);
-    this.root.add(mesh([cylinder(GEL_DARK, r * 1.35, r * 1.5, 0.08, 0, 0, 0, 20)]));
   }
 
-  /** `state` numbers are seconds since each thing began. */
+  dispose(){
+    this.stencil.dispose();
+    this.liquid.material.dispose();
+    this.pool.material.dispose();
+    for(const plate of this.plates) {
+      const skin=plate.children[0] as THREE.Mesh<THREE.BufferGeometry,THREE.Material>;
+      skin.material.dispose();
+    }
+  }
+
   /** The claw sweep. `facing` is the tank's own turn, which the arm does not follow. */
   private reach(sweep: Sweep | null, facing: number) {
     this.arm.visible = !!sweep;
@@ -224,23 +129,33 @@ class Tank {
     }
     if (state.hit < 0.12) b.position.x += (Math.random() - 0.5) * 0.08;
     b.scale.set(swell, 1 + (swell - 1) * 0.4, swell);
-    this.gel.scale.y = 0.9 + Math.sin(t * 1.7) * 0.06;
-    this.surface.position.y = 0.62 + 1.7 * this.gel.scale.y;
-    this.surface.children.forEach((bubble, i) => bubble.scale.setScalar(0.7 + 0.5 * Math.abs(Math.sin(t * 1.4 + i * 1.9))));
+    this.liquid.time.value=t;
+    this.gel.scale.y = .99 + Math.sin(t * 1.7) * .026;
+    this.pool.scale.set(1.84,.065,1.84);
+    this.needle.rotation.z=state.broken?-1.14:-.2+Math.sin(t)*.29;
+    this.lid.rotation.x=-.68-.07*Math.sin(t)-state.mark*.23;
+    this.surface.position.y = .35 + 2.36 * this.gel.scale.y;
+    this.surface.children.forEach((bubble,i)=>{
+      if(!i) return;
+      const boil=Math.sin(t*(state.enraged?6:2.3)+i*2.4);
+      bubble.position.y=.12+.1*boil;
+      bubble.scale.setScalar(.94+.35*boil);
+    });
     this.ropes.forEach((rope, i) => {
-      rope.position.y = state.moving ? Math.max(0, Math.sin(t * 4 + i * 2.4)) * 0.22 : 0;
+      rope.visible=i<6||state.broken;
+      const step=Math.sin(t*2.1+i*2.09);
+      rope.position.y=state.moving?Math.max(0,step)*.23:0;
+      rope.position.z=state.moving?Math.cos(t*2.1+i*2.09)*.29:0;
       const reach = 1 + Math.sin(t * 2 + i * 1.3) * 0.05;
       rope.scale.set(reach, 1, reach);
     });
-    this.gelMaterial.emissive.setHex(state.hit < 0.09 ? 0xaa6a60 : state.mark > 0 ? 0x8a2a08 : 0x4a100a);
+    this.liquid.material.emissive.setHex(state.hit<.09?0xaf3830:state.stunned?OPEN:state.mark>0?GLOW:0x951a21);
 
     // The split: the drum comes apart into three plates that lean out on the gel.
     this.split = state.broken ? Math.min(1, this.split + dt / SPLIT_SECONDS) : 0;
     const apart = this.split * this.split * (3 - 2 * this.split);
-    for (const part of this.closed) part.visible = !state.broken;
     this.core.visible = state.broken;
     this.plates.forEach((plate, i) => {
-      plate.visible = state.broken;
       const a = (i / 3) * Math.PI * 2;
       const out = 0.42 * apart + (dead ? Math.min(1, state.death / 2) * 0.9 : 0);
       plate.position.set(Math.sin(a) * out, 0, Math.cos(a) * out);
@@ -248,13 +163,18 @@ class Tank {
       plate.rotation.set(Math.cos(a) * lean, 0, -Math.sin(a) * lean);
     });
     // Stunned, the tear opens wide and the core shows: the moment to hit her.
-    const open = state.stunned ? 3 : 1;
+    const open = state.stunned ? 2.3 : 1;
     this.tear.scale.x += (open - this.tear.scale.x) * Math.min(1, dt * 10);
+    this.tear.scale.z = .75 + .25 * this.tear.scale.x + .08 * Math.sin(t * 2.6);
+    this.webs.visible = apart > .04 && !dead;
+    this.webs.scale.set(.76 + .24 * apart, 1, .76 + .24 * apart);
     const pulse = state.enraged ? 0.5 + 0.5 * Math.sin(this.clock * Math.PI * 4) : 0;
-    this.coreMaterial.color.setHex(state.stunned ? OPEN : GLOW).lerp(new THREE.Color(0xffffff), pulse * 0.4);
+    this.core.scale.set(1,1.15+.62*apart+.16*pulse,1);
+    this.liquid.heat.value=state.stunned?.95:.12+.47*apart+.73*pulse;
     if (state.enraged && !dead) {
-      this.surface.position.y += 0.25 + pulse * 0.2;
-      this.gelMaterial.emissive.setHex(pulse > 0.5 ? 0xaa3a20 : 0x6a1a0a);
+      this.gel.scale.y+=.1+.06*pulse;
+      this.surface.position.y=.35+2.36*this.gel.scale.y;
+
     }
     this.reach(dead ? null : state.sweep, this.root.rotation.y);
     if (dead) {
@@ -262,8 +182,11 @@ class Tank {
       const k = Math.min(1, state.death / 2);
       b.rotation.z = 1.25 * k * k;
       b.position.set(-0.6 * k, -0.35 * k, 0);
-      this.gel.scale.y = 0.9 * (1 - 0.8 * k);
-      this.surface.position.y = 0.62 + 1.7 * this.gel.scale.y;
+      this.gel.scale.y = .95*(1-.93*k);
+      this.core.scale.y=2*(1-k);
+      this.liquid.material.emissive.multiplyScalar(1-k);
+      this.pool.scale.set(1.84+1.15*k,.08,1.84+.92*k);
+      this.surface.position.y = .35 + 2.36 * this.gel.scale.y;
       for (const rope of this.ropes) rope.scale.set(1 + k * 0.5, 1 - k * 0.8, 1 + k * 0.5);
       this.root.position.y = -Math.max(0, state.death - 2.5) * 0.7;
     } else this.root.position.y = 0;
@@ -271,19 +194,6 @@ class Tank {
 }
 
 interface Mound { group: THREE.Group; hp: number; hitT: number; seed: number }
-
-/** A mat of gel that grows runners. A map quest's root cluster travels as one, drawn darker. */
-function nest(root: boolean) {
-  const skin = root ? 0x4a3a30 : 0x5b3a38;
-  const bulb = root ? 0x8a6a55 : GEL;
-  const parts = [cylinder(skin, 0.5, 0.82, 0.18, 0, 0, 0, 12), ball(skin, 0.38, 0, 0.24, 0, 1)];
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4, d = 0.34 + (i % 3) * 0.12;
-    parts.push(ball(i % 2 ? bulb : skin, 0.13 + (i % 3) * 0.05, Math.cos(a) * d, 0.24 + (i % 2) * 0.1, Math.sin(a) * d, 1));
-    parts.push(rod(skin, [0, 0.14, 0], [Math.cos(a + 1) * 0.95, 0.03, Math.sin(a + 1) * 0.95], 0.05));
-  }
-  return mesh(parts);
-}
 
 const pod = () => mesh([
   box(0x6f7748, 0.62, 0.42, 0.5), box(0xc8b25a, 0.64, 0.07, 0.52, 0, 0.16), box(0x55603a, 0.66, 0.08, 0.54, 0, 0.42),
@@ -325,7 +235,7 @@ export class Fixtures {
       let m = this.mounds.get(e.id);
       if (!m) {
         const group = new THREE.Group();
-        group.add(e.kind === podType ? pod() : nest(!!(e.flags & EF.root)));
+        group.add(e.kind === podType ? pod() : colony(!!(e.flags & EF.root)));
         this.scene.add(group);
         m = { group, hp: e.extra, hitT: 1e9, seed: (e.id * 0.618) % 1 };
         this.mounds.set(e.id, m);
@@ -426,7 +336,7 @@ export class Fixtures {
   }
 
   private dropTank() {
-    if (this.tank) this.remove(this.tank.root);
+    if (this.tank) { this.tank.dispose(); this.remove(this.tank.root); }
     this.tank = null;
     this.boss = null;
     this.dying = -1;
