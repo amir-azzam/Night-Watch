@@ -15,7 +15,7 @@ import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, MAP_IDS, type MapId } from '../shared/data/map';
 import { RUN_LENGTHS, SNAP_HZ, TICK_HZ, type RunLength } from '../shared/data/rules';
 import type { ClientMsg, ServerMsg } from '../shared/protocol';
-import { snapshotDecoder } from '../shared/wire';
+import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { makeBrain } from './bot-brain';
 
 const TICK_BUDGET_MS = 10;
@@ -72,6 +72,7 @@ function fastRun(seed: number, duel: boolean): Run {
   }
   const out: Run = { levelAtBoss: null, bossSpawnedAt: null, bossSeconds: null, end: '', ticks: 0, total: 0, max: 0, world };
   let snapOwed = 0;
+  const encoders = world.players.map(() => snapshotEncoder());
   // Twice the run is enough for any boss fight, enrage included.
   const limit = (runSeconds * 2 + 400) * TICK_HZ;
   for (let n = 0; n < limit && world.state.kind !== 'won' && world.state.kind !== 'lost'; n++) {
@@ -91,7 +92,7 @@ function fastRun(seed: number, duel: boolean): Run {
     if (snapOwed >= 1) {
       snapOwed -= 1;
       const shared = sharedFrame(world);
-      for (const p of world.players) JSON.stringify(snapshotFor(world, p.id, 1, shared, 0, map));
+      for (const p of world.players) encoders[p.id - 1](snapshotFor(world, p.id, 1, shared, 0, map));
       world.fx = [];
     }
     const took = performance.now() - began;
