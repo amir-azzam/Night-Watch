@@ -4,6 +4,7 @@ import { abilityBar, ABILITY_KEYS } from '../../shared/data/abilityBar';
 import { BUILD_SETS, EVOLUTIONS, ITEMS, MAP_QUESTS } from '../../shared/data/design';
 import { WEAPON_ICON, cardFace } from '../../shared/data/cards';
 import { HEROES } from '../../shared/data/heroes';
+import { evoTaskText, mapQuestTargets } from '../../shared/data/goals';
 import { PASSIVES } from '../../shared/data/passives';
 import { DODGE } from '../../shared/data/rules';
 import { WEAPONS } from '../../shared/data/weapons';
@@ -78,12 +79,12 @@ function renderTasks(s: Snapshot, hero: HeroId) {
       const data = EVOLUTIONS[hero];
       out.push(evo.state === 'evolved' ? task(data.name, 'Your class weapon has evolved', null, true)
         : evo.state === 'ready' ? task(data.name, 'Ready. It comes with your next level up.', 1, true)
-        : task(`Evolve: ${data.name}`, `${data.task} ${Math.min(evo.n, evo.need)} of ${evo.need}`, evo.n / evo.need));
+        : task(`Evolve: ${data.name}`, `${evoTaskText(hero, evo.need)} ${Math.floor(Math.min(evo.n, evo.need))} of ${evo.need}`, evo.n / evo.need));
     }
     if (mq) {
       const data = MAP_QUESTS[s.map];
       out.push(mq.phase === 'done' ? task(data.name, data.reward.text, null, true)
-        : task(data.name, `${data.goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
+        : task(data.name, `${mapQuestTargets(s.map, s.bossAt).goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
     }
     if (chest) out.push(task('Item chest', `Hold G next to it. It leaves in ${clock(chest.left)}`, null));
     return out;
