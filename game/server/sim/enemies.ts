@@ -225,7 +225,6 @@ export function hurtEnemy(
     const certain = crit || (source === 'weapon' && world.time < by.deadeyeUntil);
     if (certain || world.rng() < by.stats.crit) {
       critical = true;
-      by.run.crits++;
       amount *= by.stats.critMult;
       if (source !== 'extra' && has(by, 'blood_trail')) {
         pool.bleedDps[i] = world.time < pool.bleedUntil[i] ? Math.max(25, pool.bleedDps[i]) : 25;

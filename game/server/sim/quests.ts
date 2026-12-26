@@ -1,8 +1,8 @@
 // The crate timetable and the four quests a crate can start.
 import { MAP_SIZE, type EventZone } from '../../shared/data/map';
-import { questScale } from '../../shared/data/rules';
+import { QUEST_CIRCLE, questFillRate, questScale } from '../../shared/data/rules';
 import type { QuestKind } from '../../shared/types';
-import { forEachInCircle, ringPoint, spawnEnemy, typeOf } from './enemies';
+import { ringPoint, spawnEnemy } from './enemies';
 import { ROLE } from './enemyPool';
 import { collide, dist2 } from './geometry';
 import { CRATE_ITEM_QUESTS } from './loot';
@@ -27,7 +27,7 @@ export const DROPS: Drop[] = [
 ];
 
 export const CRATE = { warn: 10, wait: 40, reach: 100, hold: 1 };
-export const DOMINATION = { radius: 180, seconds: 10 };
+export const DOMINATION = { radius: 180 * QUEST_CIRCLE.scale, seconds: 10 };
 export const FLAG = { touch: 80, deliver: 120, runners: 2, every: 6, recover: 12 };
 export const DEFEND = { hp: 1200, hpPerPlayer: 400, every: 5, shamblers: 3, dps: 35, range: 90, from: 700 };
 export const HUNT = { hp: 2400, walk: 700 };
@@ -180,17 +180,10 @@ const touching = (p: Player, at: { x: number; y: number }, r: number) => dist2(p
 function domination(world: World, q: Quest, players: Player[], dt: number) {
   for (const z of q.zones) {
     if (z.done) continue;
-    if (!players.some((p) => touching(p, z, z.r))) {
-      z.progress = Math.max(0, z.progress - dt);
-      continue;
-    }
-    let contested = false;
-    forEachInCircle(world, z.x, z.y, z.r, (i) => {
-      const type = typeOf(world, i);
-      if (type !== 'pod' && type !== 'nest') contested = true;
-    });
-    if (contested) continue;
-    z.progress += dt;
+    // It waits while empty. Zombies inside do not hold it up.
+    const inside = players.filter((p) => touching(p, z, z.r)).length;
+    if (!inside) continue;
+    z.progress += dt * questFillRate(inside);
     z.done = z.progress >= z.need - 1e-9;
   }
   if (q.zones.every((z) => z.done)) endQuest(world, true);
@@ -274,7 +267,7 @@ export function updateQuest(world: World, dt: number) {
     return;
   }
   if (q.phase === 'waiting') {
-    const working = players.some((p) => p.input.u && touching(p, q, CRATE.reach));
+    const working = players.some((p) => touching(p, q, CRATE.reach));
     q.hold = working ? q.hold + dt : 0;
     if (q.hold >= CRATE.hold - 1e-9) startQuest(world);
     else if (q.left <= 0) endQuest(world, false);

@@ -88,3 +88,10 @@ export const bruteStride = (runSeconds: number) => (runSeconds >= FULL_RUN_SECON
 
 /** Quest clocks and goals in a short run. Movement is not sped up, so they shrink by half at most. */
 export const questScale = (runSeconds: number) => Math.max(0.5, Math.min(1, (runSeconds * 1.5) / FULL_RUN_SECONDS));
+
+/** A quest circle is this many times the width in the data, and fills faster with more heroes in it. */
+export const QUEST_CIRCLE = { scale: 1.5, perExtraHero: 0.5 };
+export const questFillRate = (inside: number) => 1 + (inside - 1) * QUEST_CIRCLE.perExtraHero;
+
+/** A pause takes a majority of connected players within the window. Resuming takes the same. */
+export const PAUSE = { window: 10, callsPerPlayer: 3 };

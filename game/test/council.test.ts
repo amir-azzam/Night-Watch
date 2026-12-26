@@ -101,8 +101,8 @@ describe('leaving early', () => {
     const { join } = await import('node:path');
     const dir = mkdtempSync(join(tmpdir(), 'starter-'));
     const file = join(dir, 'profiles.json');
-    expect(new ProfileStore(file).pay(PID, 12, []).starter).toBe(38);
-    expect(new ProfileStore(file).pay(PID, 12, []).starter).toBe(0);
+    expect(new ProfileStore(file).pay(PID, 12).starter).toBe(38);
+    expect(new ProfileStore(file).pay(PID, 12).starter).toBe(0);
     rmSync(dir, { recursive: true });
   });
 });
@@ -267,7 +267,7 @@ describe('Magnesium rain', () => {
     const p = world.players[0];
     Object.assign(p.weapons[0], { evolved: true, level: 5 });
     p.stats.crit = 0;
-    p.aimMode = 'auto';
+    p.aimMode = 'cursor';
     const i = spawnEnemy(world, 'brute', p.x + 300, p.y);
     world.enemies.stunUntil[i] = Infinity;
     world.enemies.hp[i] = world.enemies.maxHp[i] = 1e6;

@@ -46,18 +46,17 @@ describe('crates', () => {
     }
   });
 
-  it('opens when a hero holds interact beside it for a second', () => {
+  it('opens when a hero stands beside it for a second', () => {
     const world = arena();
     markCrate(world, dropOf('domination'));
     play(world, CRATE.warn + 0.1);
-    put(world, 0, { x: world.quest!.x + 50, y: world.quest!.y });
-    const hold = { mx: 0, my: 0, ax: 0, ay: 0, am: 'auto' as const, k: 0, u: true };
-    world.setInput(1, hold);
+    const beside = { x: world.quest!.x + 50, y: world.quest!.y };
+    put(world, 0, beside);
     play(world, 0.5);
-    world.setInput(1, { ...hold, u: false });
+    put(world, 0, { x: beside.x + 500, y: beside.y });
     play(world, 0.1);
     expect(world.quest!.hold).toBe(0);
-    world.setInput(1, hold);
+    put(world, 0, beside);
     play(world, 1.1);
     expect(world.quest!.phase).toBe('active');
     expect(world.questStats.started).toBe(1);
@@ -73,7 +72,7 @@ describe('crates', () => {
 });
 
 describe('domination', () => {
-  it('captures each zone in ten seconds, paused by zombies and lost when left', () => {
+  it('captures each zone in ten seconds, and keeps the count when left', () => {
     const world = opened('domination');
     const q = world.quest!;
     expect(q.zones).toHaveLength(2);
@@ -82,15 +81,9 @@ describe('domination', () => {
     play(world, 4);
     expect(q.zones[0].progress).toBeCloseTo(4, 1);
 
-    const i = spawnEnemy(world, 'shambler', q.zones[0].x + 60, q.zones[0].y);
-    world.enemies.stunUntil[i] = 1e9;
-    play(world, 2);
-    expect(q.zones[0].progress).toBeCloseTo(4, 1);
-    world.enemies.release(i);
-
     put(world, 0, { x: q.zones[0].x + 1000, y: q.zones[0].y });
     play(world, 1);
-    expect(q.zones[0].progress).toBeCloseTo(3, 1);
+    expect(q.zones[0].progress).toBeCloseTo(4, 1);
 
     for (const z of q.zones) {
       put(world, 0, z);

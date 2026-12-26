@@ -86,8 +86,9 @@ export type LifeState =
   | { kind: 'dead'; respawnIn: number };
 
 /**
- * manual: weapons and abilities follow the cursor. auto: weapons pick the nearest zombie and
- * abilities cast the way you face. cursor: weapons pick for themselves, abilities follow the cursor.
+ * manual: weapons and abilities follow the cursor. auto (full auto): weapons pick the nearest
+ * zombie and abilities cast by themselves when they are of use. cursor (auto basic): weapons pick
+ * for themselves, abilities are cast by the player toward the cursor and never by themselves.
  */
 export const AIM_MODES = ['manual', 'auto', 'cursor'] as const;
 export type AimMode = (typeof AIM_MODES)[number];

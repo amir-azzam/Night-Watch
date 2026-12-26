@@ -132,7 +132,7 @@ export function makeBrain(turn = 0) {
       mx, my, ax: Math.round(look.x), ay: Math.round(look.y), am: 'cursor' as const,
       // Dodge out of a crowd, cast as soon as anything is ready.
       k: (tick % 10 === 0 ? 15 : 0) | (nearest < 110 ** 2 ? DODGE_BIT : 0),
-      u: q?.phase === 'waiting' && Math.hypot(q.x - p.x, q.y - p.y) < 90,
+      u: false,
     };
   };
 }

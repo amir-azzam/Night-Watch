@@ -383,7 +383,7 @@ Each source gives every living player their own pick of 3 items. One of the 3 al
     "whenFull": "chests, crates and elites give a normal 3-card pick instead",
     "sharing": "one chest or crate gives every living player their own pick",
     "sources": [
-      {"id": "chest", "at": [210, 420, 660], "staysSeconds": 60, "openSeconds": 1.5, "openRadius": 100, "distanceFromTeam": [700, 1100], "gives": "item"},
+      {"id": "chest", "at": [210, 420, 660], "staysSeconds": 60, "openSeconds": 0.5, "openRadius": 100, "distanceFromTeam": [700, 1100], "gives": "item"},
       {"id": "questCrate", "quests": [1, 3, 5], "gives": "item", "note": "on top of the heal, shield and damage rewards. Quests 2 and 4 keep their card reward."},
       {"id": "elite", "chance": 0.1, "guaranteedAfter": 9, "gives": "item", "note": "replaces the Access card of that brute, so it adds no extra pause"},
       {"id": "levelCard", "chance": 0.08, "gives": "one of the 3 cards in a normal pick is an item", "note": "at most one per pick, never in an endgame pick"}
@@ -430,7 +430,7 @@ A player who leaves before 0:30 with fewer than 10 team kills gets nothing.
 
 ### Heroes
 
-Six heroes are free from the start, one for each of six classes. The other four unlock through a task or for 300 gold. All ten are open today, so this is the one change that takes something away. If that feels wrong in the playtest, empty the `locked` list and nothing else has to change.
+Six heroes are free from the start, one for each of six classes. The other four cost 300 gold each. They had unlock tasks until v4, which removed them (docs/plan-v4.md). All ten are open today, so this is the one change that takes something away. If that feels wrong in the playtest, empty the `locked` list and nothing else has to change.
 
 ```json
 {
@@ -467,7 +467,7 @@ Six heroes are free from the start, one for each of six classes. The other four 
     "refund": {"button": "Refund all", "returns": "100% of gold spent on upgrades", "heroUnlocks": "not refunded"},
     "heroes": {
       "freeFromStart": ["torven", "pella", "sivra", "brontel", "kestil", "dorrum"],
-      "locked": [{"id": "ombru", "gold": 300, "task": "Reach 1,800 max HP in one run"}, {"id": "veskir", "gold": 300, "task": "Land 300 critical hits in one run"}, {"id": "nacreth", "gold": 300, "task": "Reach the boss on the quarantine camp"}, {"id": "tullo", "gold": 300, "task": "Evolve two weapons in one run"}]
+      "locked": [{"id": "ombru", "gold": 300}, {"id": "veskir", "gold": 300}, {"id": "nacreth", "gold": 300}, {"id": "tullo", "gold": 300}]
     }
   }
 }
@@ -537,8 +537,8 @@ All points use props and open ground that exist on the current maps. The team ca
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "search", "points": [{"x": 940, "y": 1345}, {"x": 3840, "y": 2330}, {"x": 2575, "y": 3560}, {"x": 1220, "y": 4445}, {"x": 2368, "y": 550}], "radius": 190, "seconds": 5, "progressWhenEmpty": "kept", "onDone": {"spawn": "runner", "perPlayer": 4}},
-        {"kind": "hold", "points": [{"x": 1320, "y": 2325}], "radius": 320, "seconds": 20, "progressWhenEmpty": "kept", "every": 5, "spawn": "shambler", "perPlayer": 4}
+        {"kind": "search", "points": [{"x": 940, "y": 1345}, {"x": 3840, "y": 2330}, {"x": 2575, "y": 3560}, {"x": 1220, "y": 4445}, {"x": 2368, "y": 550}], "radius": 190, "seconds": 5, "onDone": {"spawn": "runner", "perPlayer": 4}},
+        {"kind": "hold", "points": [{"x": 1320, "y": 2325}], "radius": 320, "seconds": 20, "every": 5, "spawn": "shambler", "perPlayer": 4}
       ],
       "reward": {"text": "Whole team: +10% move speed, and dodge cooldown is 20% shorter.", "stats": [{"stat": "moveSpeed", "op": "mul", "value": 1.1}], "rule": {"dodgeCooldown": 0.8}, "lasts": "rest of the run"},
       "testRun": {"points": 3, "timeScale": 0.5}
@@ -553,7 +553,7 @@ All points use props and open ground that exist on the current maps. The team ca
       "timeLimit": null,
       "steps": [
         {"kind": "carry", "from": [{"x": 950, "y": 1059}, {"x": 4150, "y": 1059}, {"x": 950, "y": 3879}, {"x": 4150, "y": 3879}], "pickupRadius": 170, "to": [{"x": 1340, "y": 1940}, {"x": 2700, "y": 2980}], "deliverRadius": 190, "perTarget": 2, "carrierSpeed": 0.85, "dropsWhenDowned": true, "canExpires": false, "onDone": {"spawn": "runner", "perPlayer": 4}},
-        {"kind": "hold", "points": [{"x": 2040, "y": 1760}], "radius": 260, "seconds": 25, "progressWhenEmpty": "loses 1 second per second", "every": 5, "spawn": "shambler", "perPlayer": 4}
+        {"kind": "hold", "points": [{"x": 2040, "y": 1760}], "radius": 260, "seconds": 25, "every": 5, "spawn": "shambler", "perPlayer": 4}
       ],
       "reward": {"text": "Every 45 seconds, a mortar shell hits the largest crowd for 500.", "rule": {"every": 45, "damage": 500, "radius": 280, "warnSeconds": 1, "hurtsPlayers": false}, "lasts": "rest of the run"},
       "testRun": {"points": 2, "timeScale": 0.5}
