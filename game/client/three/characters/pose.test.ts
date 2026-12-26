@@ -5,6 +5,8 @@ import { costume } from '../heroMesh';
 import { pose } from './pose';
 import { hullOf, joints, makeRig } from './rig';
 import { patterns } from './wardrobe';
+import { HeroView } from '../heroes';
+import { infected, type Variant } from './infected';
 import { expect, it } from 'vitest';
 import { HeroMotion } from './motion';
 import type { PlayerSnap } from '../../../shared/protocol';
@@ -66,17 +68,18 @@ it('keeps the evolved sword tip off the ground all the way through a dodge',()=>
 const everyone=(Object.keys(patterns) as HeroId[]).flatMap(id=>[[id,'base',false],[id,'evolved',true]] as const);
 it.each(everyone)('keeps %s (%s) and what they carry above the ground in every action',(id,_,ev)=>{
   const body=costume(id,ev), {position,skinIndex}=body.attributes, v=new T.Vector3();
-  const actions={idle:1,run:40,fire:30,cast:30,roll:22,down:60,revive:45,win:60};
+  const actions={idle:1,run:40,fire:30,cast:30,heavyCast:40,help:30,roll:22,down:60,revive:45,win:60};
   for(const [action,frames] of Object.entries(actions)) {
     const p:PlayerSnap={...start,h:id}, m=new HeroMotion(p), rig=makeRig();
     rig.hull=hullOf(body);
     if(action==='revive') m.update({...p,ls:1},.7,0,false);
     if(action==='fire') m.fire(0);
     if(action==='cast') m.spell(0);
+    if(action==='heavyCast') m.spell(0,true);
     let lowest=Infinity;
     for(let frame=0;frame<frames;frame++) {
       if(action==='run'||action==='roll') p.x+=6;
-      m.update({...p,ls:action==='down'?1:0,dsh:action==='roll'&&frame===0},1/60,0,action==='win');
+      m.update({...p,ls:action==='down'?1:0,dsh:action==='roll'&&frame===0},1/60,0,action==='win',action==='help'?{helping:true}:undefined);
       pose(rig,id,m);
       rig.pivot.updateMatrixWorld(true);
       const world=joints.map(j=>rig.bones[j].matrixWorld);
@@ -86,6 +89,79 @@ it.each(everyone)('keeps %s (%s) and what they carry above the ground in every a
     expect(lowest,action).toBeGreaterThan(-3);
   }
   body.dispose();
+});
+
+it('counter-scales wide hero heads, shows Kestil blade forward, and keeps Veskir hand outside poncho', () => {
+  for (const id of ['dorrum', 'brontel'] as HeroId[]) {
+    const m = new HeroMotion({ ...start, h: id }), rig = makeRig();
+    m.update({ ...start, h: id }, 1 / 60, 0, false);
+    pose(rig, id, m);
+    expect(rig.bones.head.scale.x).toBeCloseTo(1 / patterns[id].width, 5);
+  }
+  const km = new HeroMotion({ ...start, h: 'kestil' }), krig = makeRig();
+  km.update({ ...start, h: 'kestil' }, 1 / 60, 0, false);
+  pose(krig, 'kestil', km);
+  krig.pivot.updateMatrixWorld(true);
+  const tip = krig.bones.handR.localToWorld(new T.Vector3(0, 0, 102));
+  expect(tip.z).toBeGreaterThan(25);
+  expect(tip.y).toBeGreaterThan(20);
+
+  const vm = new HeroMotion({ ...start, h: 'veskir' }), vrig = makeRig();
+  vm.update({ ...start, h: 'veskir' }, 1 / 60, 0, false);
+  pose(vrig, 'veskir', vm);
+  expect(vrig.bones.handR.position.x).toBeLessThan(-20);
+});
+
+it('supports normal cast (0.35s), heavy ultimate cast (0.6s), and revive-helper crouch', () => {
+  const p: PlayerSnap = { ...start, h: 'pella' };
+  const idleRig = makeRig(), idleM = new HeroMotion(p);
+  idleM.update(p, 1 / 60, 0, false);
+  pose(idleRig, 'pella', idleM);
+
+  // Normal cast ~0.35 s: distinct torso lean + forward arm thrust
+  const castM = new HeroMotion(p), castRig = makeRig();
+  castM.spell(0);
+  castM.update(p, 0.12, 0, false);
+  pose(castRig, 'pella', castM);
+  expect(castM.state).toBe('cast');
+  expect(castRig.bones.spine.rotation.x - idleRig.bones.spine.rotation.x).toBeGreaterThan(0.15);
+  expect(castRig.bones.handL.position.z - idleRig.bones.handL.position.z).toBeGreaterThan(15);
+  castM.update(p, 0.25, 0, false);
+  expect(castM.state).toBe('idle');
+
+  // Heavy ultimate cast ~0.6 s: still active at 0.45 s, both arms raised high
+  const ultM = new HeroMotion(p), ultRig = makeRig();
+  ultM.spell(0, true);
+  ultM.update(p, 0.25, 0, false);
+  pose(ultRig, 'pella', ultM);
+  expect(ultM.state).toBe('cast');
+  expect(ultRig.bones.handL.position.y).toBeGreaterThan(150);
+  expect(ultRig.bones.handR.position.y).toBeGreaterThan(150);
+  ultM.update(p, 0.2, 0, false);
+  expect(ultM.state).toBe('cast');
+  ultM.update(p, 0.2, 0, false);
+  expect(ultM.state).toBe('idle');
+
+  // Revive helper pose via optional 5th parameter (and backward-compat HeroView signature)
+  const helpM = new HeroMotion(p), helpRig = makeRig();
+  helpM.update(p, 0.25, 0, false, { helping: true });
+  pose(helpRig, 'pella', helpM);
+  expect(helpM.state).toBe('help');
+  expect(helpRig.bones.hips.position.y).toBeLessThan(65);
+  expect(helpRig.bones.spine.rotation.x).toBeGreaterThan(0.4);
+  expect(typeof HeroView.prototype.cast).toBe('function');
+});
+
+it('builds all infected variants cleanly in near and far LOD', () => {
+  const variants: Variant[] = ['gown', 'vest', 'coat', 'jogger', 'barefoot', 'office', 'overalls', 'joined'];
+  for (const v of variants) {
+    for (const far of [false, true]) {
+      const g = infected(v, far);
+      g.computeBoundingSphere();
+      expect(Number.isFinite(g.boundingSphere!.radius)).toBe(true);
+      g.dispose();
+    }
+  }
 });
 
 it('lowers a downed hero, lets them get up, and resolves the end of the match',()=>{

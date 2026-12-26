@@ -23,11 +23,11 @@ export class HeroView {
 
   get state(){ return this.motion.state; }
   fire(aim:number){ this.motion.fire(aim); }
-  cast(aim:number){ this.motion.spell(aim); }
+  cast(aim:number, heavy = false){ this.motion.spell(aim, heavy); }
 
-  update(p:PlayerSnap,dt:number,ownAim:number|null,victory:boolean) {
+  update(p:PlayerSnap,dt:number,ownAim:number|null,victory:boolean,opts?:{helping?:boolean}) {
     const m=this.motion, body=this.body;
-    m.update(p,dt,ownAim,victory);
+    m.update(p,dt,ownAim,victory,opts);
     this.root.position.set(p.x*S,0,p.y*S);
     this.root.rotation.y=Math.PI/2-m.facing;
     this.root.visible=m.fallen<1.6;

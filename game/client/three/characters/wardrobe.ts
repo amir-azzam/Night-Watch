@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, IcosahedronGeometry, Vector3 } from 'three';
 import type { HeroId } from '../../../shared/types';
 import limbs from './limbs.json';
 import { block, cut, joints, oval, ring, tube, type Lay, type Tailor, type Panel } from './rig';
@@ -11,12 +11,12 @@ interface Pattern {
   face:number; chin:number; brow:number;
 }
 export const patterns:Record<HeroId,Pattern> = {
-  pella:   { height:184,width:.96,front:292,back:772,girth:57,coat:0x2b2a2b,pants:0x2b2a2b,boots:0x1a1a1b,glove:0x5b3a24,crown:0x15110f, face:0x7a4b32,chin:210,brow:166 },
+  pella:   { height:184,width:.96,front:292,back:772,girth:57,coat:0x2b2a2b,pants:0x2b2a2b,boots:0x1a1a1b,glove:0x5b3a24,crown:0x15110f, face:0x7a4b32,chin:206,brow:166 },
   sivra:   { height:178,width:1.04,front:288,back:741,girth:76,coat:0x1e2a44,pants:0x1e2a44,boots:0x141416,glove:0x3e7fc1,crown:0xc4c8cc, face:0x5a3a28,chin:188,brow:130 },
   brontel: { height:198,width:1.38,front:288,back:797,girth:96,coat:0x3b4148,pants:0x3b4148,boots:0x141619,glove:0x17181b,crown:0x2e3338, face:0xb7896b,chin:190,brow:145 },
   ombru:   { height:194,width:1.16,front:302,back:760,girth:88,coat:0xc9ced3,pants:0x39393d,boots:0x23262a,glove:0x898986,crown:0xc9ced3, face:0x17181b,chin:214,brow:135 },
   kestil:  { height:182,width:.89,front:295,back:767,girth:56,coat:0xe23b3b,pants:0x17181b,boots:0x272427,glove:0x17181b,crown:0xe23b3b, face:0xe3b393,chin:186,brow:134 },
-  dorrum:  { height:206,width:1.36,front:309,back:770,girth:98,coat:0xf5c518,pants:0x5b432c,boots:0x3a2a1c,glove:0xd9b49a,crown:0xd9b49a, face:0xd9b49a,chin:180,brow:121 },
+  dorrum:  { height:206,width:1.36,front:309,back:770,girth:98,coat:0xf5c518,pants:0x5b432c,boots:0x3a2a1c,glove:0xb88b6e,crown:0xd9b49a, face:0xd9b49a,chin:180,brow:121 },
   veskir:  { height:196,width:.94,front:266,back:800,girth:62,coat:0x34373b,pants:0x3a3d40,boots:0x4a3522,glove:0x3b271d,crown:0x0f0d0c, face:0x3b271d,chin:178,brow:123 },
   nacreth: { height:176,width:1,front:303,back:753,girth:75,coat:0xe6e4dc,pants:0x3a434d,boots:0xc9ccc8,glove:0x27272a,crown:0x101012, face:0xc49a74,chin:174,brow:125 },
   tullo:   { height:158,width:.97,front:318,back:755,girth:64,coat:0x6e757b,pants:0x6e757b,boots:0x1b1c1f,glove:0x1b1c1f,crown:0xb6e03a, face:0xe3b797,chin:192,brow:141 },
@@ -72,8 +72,11 @@ export function dress(t:Tailor,id:HeroId) {
   const u = hood?47:armored?46:id==='pella'?29:id==='nacreth'||id==='sivra'?39:32;
   // The eyes are drawn on row brow+11 and sit 10 cm above the neck joint.
   const row = (y:number) => id==='ombru' ? 202-5*y : y<10 ? mix(chin,brow+11,(y+4)/14) : mix(brow+11,96,(y-10)/15);
-  t.cloth('head',face,panel,([[-5,.2,.2,1,3],[-4,w*.52,7,u*.52,3],[0,w*.77,10,u*.72,2],
-    [5,w*.97,11.4,u*.91,1],[10,w,12,u,.6],[14,w,12,u,0],[18,w*.96,11.3,u*.91,0],[22,w*.74,9,u*.72,0],[24,w*.48,6,u*.44,0],[25,.15,.15,1,0]] as const)
+  const jawW = id==='pella'?.65:.77;
+  const jawU = id==='pella'?.48:.72;
+  const cheekU = id==='pella'?.64:.91;
+  t.cloth('head',face,panel,([[-5,.2,.2,1,3],[-4,w*.52,7,u*(id==='pella'?.36:.52),3],[0,w*jawW,10,u*jawU,2],
+    [5,w*.95,11.4,u*cheekU,1],[10,w,12,u,.6],[14,w,12,u,0],[18,w*.96,11.3,u*.91,0],[22,w*.74,9,u*.72,0],[24,w*.48,6,u*.44,0],[25,.15,.15,1,0]] as const)
     .map(([y,wide,deep,half,z])=>[y,wide,deep,row(y),half,0,z]),hood?.022:.003,silver?.46:.06);
   if(id==='pella') t.put('head',oval(0,12,-5,10.6,12,10),crown);
   if(!hood && !armored && id!=='tullo') {
@@ -148,18 +151,34 @@ export function dress(t:Tailor,id:HeroId) {
     }
     // The shell carries the drawn straps, seams and lamp mount from its rim to its crown.
     const rim = id==='brontel'?55:id==='tullo'?58:52;
-    const shell = (view:0|1,y:number,x:number) => [(view?b-x*50:f+x*(id==='brontel'?52:44)),mix(view?rim+22:rim,11,(y-12)/15)] as const;
-    t.cloth('head',crown,shell,[[12,13,14],[13,13.7,15.2],[15,13.3,14.8],[20,12.6,13.6],[24,10,11],[26,7,8],[27,.1,.1]],0,.3);
+    const topY = id==='tullo'?16:11;
+    const shell = (view:0|1,y:number,x:number) => [(view?b-x*50:f+x*(id==='brontel'?52:44)),mix(view?rim+22:rim,topY,(y-12)/15)] as const;
+    // Blend Tullo's vivid #B6E03A safety-lime pigment into her helmet shell so lighting never washes it pale yellow.
+    t.cloth('head',crown,shell,[[12,13,14],[13,13.7,15.2],[15,13.3,14.8],[20,12.6,13.6],[24,10,11],[26,7,8],[27,.1,.1]],0,id==='tullo'?.14:.3,0,id==='tullo'?.58:1);
     t.put('head',tube([0,12.2,0],[0,13.6,0],14,13.8,20).scale(1,1,1.11),0x1e1d1d,.25);
-    t.print('head',block(0,17,14.6,9.4,6.4,4.4,1),(x,y)=>[f+x*3.4,mix(rim,11,(y-12)/15)],.3);
+    t.print('head',block(0,17,14.6,9.4,6.4,4.4,1),(x,y)=>[f+x*3.4,mix(rim,topY,(y-12)/15)],.3);
     if(id!=='torven') t.put('head',block(0,17.2,16.7,6,3.6,1,.4),armored?0x3f7dff:0xfff4d7,.5,1);
   }
   if (id==='pella') {
-    t.put('head',oval(0,19,-6,14,13,13,16),crown);
-    for(let i=0;i<53;i++){
-      const a=i*2.4, y=i/26-1, r=Math.sqrt(1-y*y);
-      t.put('head',oval(13*r*Math.cos(a),19+11*y,-6+12*r*Math.sin(a),3.7,3.6,3.9,6),i%3?crown:0x241b18);
-    }
+    // Sculpted layered afro silhouette with organic matte curl undulation (no discrete black beads).
+    const puff=(cx:number,cy:number,cz:number,wx:number,hy:number,dz:number,detail:number,phase:number)=>{
+      const g=new IcosahedronGeometry(1,detail), p=g.attributes.position, v=new Vector3();
+      for(let i=0;i<p.count;i++){
+        v.fromBufferAttribute(p,i);
+        const ripple=1
+          +.075*Math.sin(v.x*6.5+phase)*Math.cos(v.y*6.2-phase*.7)
+          +.055*Math.sin(v.z*7.4+v.y*5.8+phase*1.3)
+          +.038*Math.cos(v.x*11.5-v.z*10.2+v.y*9.6);
+        p.setXYZ(i,cx+v.x*wx*ripple,cy+v.y*hy*ripple,cz+v.z*dz*ripple);
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    t.put('head',puff(0,20.0,-5.4,14.8,12.6,14.0,3,0),0x1c1512,0);
+    t.put('head',puff(0,24.2,-6.0,11.6,8.8,11.0,2,1.7),0x241b17,0);
+    t.put('head',puff(-9.0,17.8,-6.6,8.2,8.8,8.4,2,3.1),0x201814,0);
+    t.put('head',puff(9.0,17.8,-6.6,8.2,8.8,8.4,2,4.4),0x201814,0);
+    t.put('head',puff(0,11.8,-9.8,9.8,7.2,7.8,2,5.6),0x1a1310,0);
     for(const s of [-1,1]) {
       t.put('head',ring(4.9*s,20.4,9.4,3.7,1.1,12).rotateX(-.12),0x4a423b,.5);
       t.put('head',oval(s*4.9,20.6,8.2,3.45,3.3,1.45),0x6d7a80,.9);

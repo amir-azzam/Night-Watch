@@ -310,28 +310,37 @@ export function rupture(gelled:T.Material){
   return group;
 }
 
-/** What has run out of her: a slick with an uneven edge and wet highlights. */
+/** What has run out of her: a dark wet gel slick that fades smoothly into the floor. */
 export function spill(){
-  const g=new T.SphereGeometry(1,56,12), p=g.attributes.position;
+  const g=new T.SphereGeometry(1,56,12,0,tau,0,Math.PI*.5), p=g.attributes.position;
+  const edge=new Float32Array(p.count);
   for(let i=0;i<p.count;i++){
-    const a=Math.atan2(p.getZ(i),p.getX(i)), r=1+.07*Math.sin(3*a+1)+.06*Math.sin(5*a)+.045*Math.sin(11*a+2);
-    p.setX(i,p.getX(i)*r); p.setZ(i,p.getZ(i)*r);
+    const x=p.getX(i), z=p.getZ(i), a=Math.atan2(z,x);
+    edge[i]=Math.hypot(x,z);
+    const r=1+.07*Math.sin(3*a+1)+.06*Math.sin(5*a)+.045*Math.sin(11*a+2);
+    p.setX(i,x*r); p.setZ(i,z*r);
   }
+  g.setAttribute('edge',new T.BufferAttribute(edge,1));
   g.computeVertexNormals();
-  const m=new T.MeshPhongMaterial({color:0x451418,emissive:0x1c0405,specular:0xb08a84,shininess:90});
+  const m=new T.MeshPhongMaterial({color:0x361014,emissive:0x140304,specular:0x381416,shininess:24,transparent:true,depthWrite:false});
   m.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 slick;').replace('#include <begin_vertex>','#include <begin_vertex>\nslick=position.xz;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 slick;')
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nattribute float edge; varying vec2 slick; varying float vEdge;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nslick=position.xz; vEdge=edge;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec2 slick; varying float vEdge;')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        vec2 w=slick*9.; float r=length(slick);
+        vec2 w=slick*9.; float r=vEdge;
         float swirl=sin(w.x+1.7*sin(w.y*.8)+r*9.)+cos(w.y*1.3-1.4*sin(w.x*.9));
-        normal=normalize(normal+.16*vec3(cos(w.x+1.7*sin(w.y*.8)+r*9.),sin(w.y*1.3),0.));`)
+        normal=normalize(normal+.12*vec3(cos(w.x+1.7*sin(w.y*.8)+r*9.),sin(w.y*1.3),0.));`)
       .replace('#include <emissivemap_fragment>',`
-        diffuseColor.rgb*=.62+.24*swirl;
-        totalEmissiveRadiance+=vec3(.42,.045,.03)*(1.-smoothstep(.0,.16,abs(swirl)))*(1.-smoothstep(.55,1.,r));
-        totalEmissiveRadiance+=vec3(.16,.09,.09)*pow(saturate(dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(-.3,.86,.42)))),22.);`);
+        diffuseColor.rgb*=.58+.22*swirl;
+        diffuseColor.a*=1.-smoothstep(.45,1.,r);
+        totalEmissiveRadiance+=vec3(.34,.035,.025)*(1.-smoothstep(.0,.16,abs(swirl)))*(1.-smoothstep(.45,.92,r));`);
   };
-  return new T.Mesh(g,m);
+  const out=new T.Mesh(g,m);
+  out.position.y=.015;
+  return out;
 }
 
 /** Ropes of gel across the three gaps once the drum has come apart. */
@@ -372,21 +381,66 @@ export function pipes(r:number){
 }
 
 export function colony(root:boolean){
-  const parts=[dyed(new T.CylinderGeometry(.62,.92,.09,22,1).translate(0,.045,0),root?0x493029:dark)];
-  for(let i=0;i<3;i++){
-    const a=i*tau/3+.4, tall=1+.24*Math.sin(i*2.3);
-    const put=(g:T.BufferGeometry)=>parts.push(g.rotateY(a));
-    // Each mound is a sac of gel in a net of cords.
-    put(bulb(gel,0,.24*tall,.36,.28,.37*tall,.28,GEL,12));
-    for(let j=0;j<5;j++) {
-      const b=j*tau/5+i;
-      put(strand(j%2?dark:flesh,[[Math.cos(b)*.33,.02,.36+Math.sin(b)*.33],[Math.cos(b+.3)*.3,.32*tall,.36+Math.sin(b+.3)*.3],[Math.cos(b+.7)*.12,.6*tall,.36+Math.sin(b+.7)*.12]],.052,7,FLESH,.5,6));
-    }
-    for(let j=0;j<4;j++) put(strand(j%2?dark:flesh,[[.06,.14,.5],[.12+.05*j,.12,.74],[.1*(j-1),.03,1.02+.1*Math.sin(i+j)]],.062,6,FLESH,.25,6).rotateY(j*.42-.6));
-    blisters(.13,.42*tall,.58,.075).forEach(put);
+  // Irregular creeping wet gel mat hugging the ground (no flat circular disc).
+  const matGeo=new T.SphereGeometry(1,36,10,0,tau,0,Math.PI*.5), mp=matGeo.attributes.position;
+  for(let i=0;i<mp.count;i++){
+    const x=mp.getX(i), y=mp.getY(i), z=mp.getZ(i), a=Math.atan2(z,x);
+    const spread=.95+.11*Math.sin(3*a+.4)+.07*Math.cos(5*a-1)+.04*Math.sin(7*a);
+    const ripple=1+.2*Math.sin(x*4.8+z*3.9)*Math.cos(z*4.3-x*3.1);
+    mp.setXYZ(i,x*spread,Math.max(.004,y*.11*ripple),z*spread);
   }
-  // The foot of a bed sticks out of the middle, with a drip tube.
-  parts.push(rail([-.42,.02,-.1],[-.3,.74,.02],.036),rail([.34,.02,-.22],[.42,.66,-.04],.036),rail([-.3,.7,.02],[.42,.63,-.04],.034),
-    rail([-.05,.1,-.04],[.02,.67,-.01],.022),strand(gel,[[.4,.6,-.04],[.5,.3,.2],[.3,.08,.5]],.024,8,GEL,.8,5));
+  matGeo.computeVertexNormals();
+  const matColor=root?0x38231e:0x361518;
+  const sacColor=root?0x5e2a25:0x601e22;
+  const bedRail=(a:Point,b:Point,r:number)=>dyed(tube(a,b,r,r,8),0x8f948f,METAL);
+  const bedBent=(points:Point[],r:number,n=8)=>
+    dyed(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),n,r,7),0x8f948f,METAL);
+  const parts:T.BufferGeometry[]=[dyed(matGeo,matColor,FLESH)];
+  // Ground-hugging organic gel veins extending smoothly into the floor.
+  for(let i=0;i<8;i++){
+    const a=i*tau/8+.2*Math.sin(i*3.1), reach=.96+.16*Math.sin(i*2.3);
+    const s=Math.sin(a), c=Math.cos(a);
+    parts.push(strand(i%2?matColor:0x4a1d20,[[c*.4,.04,s*.4],[c*.74,.025,s*.74],[c*reach,.008,s*reach]],.065,7,FLESH,.18,6));
+  }
+  // Three low, broad organic pulsing gel mounds tucked under tangled sinew.
+  for(let i=0;i<3;i++){
+    const a=i*tau/3+.35, wide=1+.08*Math.sin(i*2.1), tall=.88+.12*Math.sin(i*2.7);
+    const put=(g:T.BufferGeometry)=>parts.push(g.rotateY(a));
+    const sac=new T.SphereGeometry(1,16,10), sp=sac.attributes.position;
+    for(let k=0;k<sp.count;k++){
+      const vx=sp.getX(k), vy=sp.getY(k), vz=sp.getZ(k);
+      const bump=1+.1*Math.sin(vx*4.0+i)+.08*Math.cos(vy*3.6-vz*3.2);
+      sp.setXYZ(k,vx*.32*wide*bump,Math.max(.02,(vy*.20*tall+.14*tall)*bump),vz*.30*wide*bump+.32);
+    }
+    sac.computeVertexNormals();
+    put(dyed(sac,sacColor,GEL));
+    // Tightly hugging dark sinew webbing draped flush over each mound.
+    for(let j=0;j<4;j++){
+      const b=j*tau/4+i*.7, r0=.33*wide;
+      put(strand(j%2?matColor:0x542225,[
+        [Math.cos(b)*r0,.02,.32+Math.sin(b)*r0],
+        [Math.cos(b+.25)*r0*.76,.19*tall,.32+Math.sin(b+.25)*r0*.76],
+        [Math.cos(b+.55)*r0*.18,.31*tall,.32+Math.sin(b+.55)*r0*.18],
+      ],.034,7,FLESH,.4,6));
+    }
+  }
+  // Mangled hospital bed frame: pale chipped-steel side rails, crooked footboard, slats, bent IV pole & tubes.
+  parts.push(
+    bedBent([[-.78,.06,-.38],[-.1,.11,-.32],[.72,.07,-.22]],.036,8),
+    bedBent([[-.66,.05,.46],[.08,.09,.48],[.74,.04,.32]],.036,8),
+    bedRail([-.48,.07,-.35],[-.4,.08,.45],.024),
+    bedRail([.04,.1,-.3],[.1,.09,.46],.024),
+    bedRail([.48,.07,-.26],[.44,.06,.38],.024),
+    // Crooked tubular hospital bed footboard rising through the gel mat
+    bedBent([[-.5,.07,-.26],[-.44,.44,-.18],[-.36,.66,-.08]],.036,8),
+    bedBent([[.4,.06,-.32],[.46,.38,-.2],[.48,.58,-.08]],.036,8),
+    bedBent([[-.36,.64,-.08],[.06,.62,-.11],[.48,.56,-.08]],.034,8),
+    bedRail([-.15,.12,-.22],[-.11,.62,-.1],.021),
+    bedRail([.18,.12,-.25],[.2,.59,-.1],.021),
+    // Bent IV drip pole and draped gel-filled tubes
+    bedBent([[.48,.08,.12],[.58,.44,.04],[.66,.74,-.06]],.02,8),
+    strand(sacColor,[[.64,.7,-.05],[.46,.42,.18],[.22,.2,.34],[.02,.05,.56]],.022,9,GEL,.75,6),
+    strand(matColor,[[-.36,.62,-.08],[-.16,.36,.12],[-.02,.15,.28],[.12,.04,.46]],.028,8,FLESH,.55,6),
+  );
   return soft(parts);
 }
