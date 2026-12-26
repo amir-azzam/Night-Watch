@@ -16,7 +16,7 @@ import { settings } from '../settings';
 import { AIM_ICON, AIM_LABEL } from '../ui/parts';
 import { icon } from '../ui/icons';
 import { itemIcon, setCount } from '../ui/itemIcons';
-import type { Arrow } from './Game';
+import type { Arrow } from '../controls';
 
 /** Countdowns round up, so they reach 0:00 only when the time is really out. */
 export const clock = (seconds: number, round = Math.ceil) => {

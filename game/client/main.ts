@@ -1,5 +1,3 @@
-import Phaser from 'phaser';
-import { findSheets } from './anim/sheets';
 import { audio } from './audio/audio';
 import { cuesFor, musicFor } from './audio/cues';
 import { ROOM_CODE, type ServerMsg, type Snapshot } from '../shared/protocol';
@@ -8,7 +6,7 @@ import { Interpolator } from './interp';
 import { newRoomCode } from './invite';
 import { Net } from './net';
 import { hideEnd, updateEnd, type Payout } from './scenes/End';
-import { GameScene, type GameDeps } from './scenes/Game';
+import type { GameDeps, Renderer } from './controls';
 import { hudBoxes, mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
 import { updateLevelUp } from './scenes/LevelUp';
 import { hideLobby, showLobby } from './scenes/Lobby';
@@ -30,7 +28,6 @@ let payout: Payout | null = null;
 let lobbyMsg: Extract<ServerMsg, { t: 'lobby' }> | null = null;
 let shopping = false; // the shop is open over the lobby, so lobby news must not redraw over it
 const pid = profileId();
-const scene = new GameScene();
 
 const net = new Net(receive, () => {
   const node = document.getElementById('end')!;
@@ -186,6 +183,24 @@ function receive(msg: ServerMsg) {
 
 mountHud();
 void audio.load();
+const deps: GameDeps = {
+  net,
+  interp,
+  you: () => you,
+  hudBoxes,
+  onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
+  sound: (cue, loudness) => audio.play(cue, loudness),
+};
+// 3D unless the address asks for the old 2D renderer. Only the one in use is downloaded.
+const scene: Renderer = query.get('renderer') === '2d'
+  ? await (await import('./scenes/start2d')).start2D(deps)
+  : new (await import('./three/game3d')).Renderer3D(deps, document.getElementById('game')!);
+if (showDebug) {
+  Object.assign(window, {
+    animReport: () => ({ ...scene.animReport(), sounds: audio.counts, music: audio.track }),
+    gameScene: scene,
+  });
+}
 net.send({ t: 'profile', pid });
 const invited = (query.get('room') ?? '').toUpperCase();
 if (ROOM_CODE.test(invited)) {
@@ -195,30 +210,3 @@ if (ROOM_CODE.test(invited)) {
   const seat = savedSeat();
   if (seat?.room === invited) enter(invited, seat.name);
 } else showMenu(menu);
-
-// Sprite sheets are optional, so look for them before the renderer starts loading.
-const sheets = await findSheets();
-const deps: GameDeps = {
-  net,
-  interp,
-  sheets,
-  you: () => you,
-  hudBoxes,
-  onFrame: ({ arrows, fps, entities }) => updateOverlayInfo(arrows, fps, entities, showDebug),
-  sound: (cue, loudness) => audio.play(cue, loudness),
-};
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-  render: { antialias: true },
-  banner: false,
-  audio: { noAudio: true },
-});
-game.scene.add('game', scene, true, deps);
-if (showDebug) {
-  Object.assign(window, {
-    animReport: () => ({ ...scene.animReport(), sounds: audio.counts, music: audio.track }),
-    gameScene: scene,
-  });
-}
