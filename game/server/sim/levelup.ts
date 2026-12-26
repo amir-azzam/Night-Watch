@@ -1,11 +1,11 @@
 // Pure rules for team XP and the cards offered at each pick.
-import { BOON_TABLE, LATE_LEVEL, RARITY_ODDS, cardKey } from '../../shared/data/cards';
+import { BOON_TABLE, LATE_LEVEL, RARITY_ODDS, addsOnlyProjectiles, cardKey } from '../../shared/data/cards';
 import { PASSIVES, PASSIVE_IDS } from '../../shared/data/passives';
-import { SHARED_WEAPON_IDS, WEAPONS } from '../../shared/data/weapons';
+import { SHARED_WEAPON_IDS, WEAPONS, usesProjectiles } from '../../shared/data/weapons';
 import {
   CARDS_PER_PICK, ENDGAME_CARDS, LEVEL_CAP, PASSIVE_MAX, PASSIVE_SLOTS, WEAPON_MAX, WEAPON_SLOTS, xpToNext,
 } from '../../shared/data/rules';
-import type { BoonSlot, Choice, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
+import type { BoonSlot, Choice, PassiveId, PassiveSlot, PickSource, Rarity, Team, WeaponSlot } from '../../shared/types';
 
 /** Adds XP to the team and returns how many levels it gained. */
 export function gainXp(team: Team, amount: number): number {
@@ -50,12 +50,15 @@ function candidates(build: Build): Card[] {
       if (!build.weapons.some((w) => w.id === id)) add({ t: 'weapon', id, level: 1 }, WEAPONS[id].rarity);
     }
   }
+  // A rank that only adds a projectile is dead when nothing held can fire one more.
+  const fires = build.weapons.some((w) => usesProjectiles(w.id));
+  const useful = (id: PassiveId, stacks: number) => id !== 'projectiles' || fires || !addsOnlyProjectiles(stacks);
   for (const p of build.passives) {
-    if (p.stacks < PASSIVE_MAX) add({ t: 'passive', id: p.id, stacks: p.stacks + 1 }, PASSIVES[p.id].rarity);
+    if (p.stacks < PASSIVE_MAX && useful(p.id, p.stacks + 1)) add({ t: 'passive', id: p.id, stacks: p.stacks + 1 }, PASSIVES[p.id].rarity);
   }
   if (build.passives.length < PASSIVE_SLOTS) {
     for (const id of PASSIVE_IDS) {
-      if (!build.passives.some((p) => p.id === id)) add({ t: 'passive', id, stacks: 1 }, PASSIVES[id].rarity);
+      if (!build.passives.some((p) => p.id === id) && useful(id, 1)) add({ t: 'passive', id, stacks: 1 }, PASSIVES[id].rarity);
     }
   }
   for (const [id, def] of Object.entries(BOON_TABLE)) {

@@ -1,14 +1,15 @@
 // One room: its members, its lobby and its world. Talks to members through a send callback,
 // so it runs the same with sockets or in a test.
+import { randomUUID } from 'node:crypto';
 import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, type RunLength } from '../shared/data/rules';
-import type { ClientMsg, LobbyPlayer, ServerMsg } from '../shared/protocol';
+import type { ClientMsg, LobbyPlayer, PayoutParts, ServerMsg } from '../shared/protocol';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, type MapId } from '../shared/data/map';
 import type { HeroId } from '../shared/types';
 import { snapshotEncoder } from '../shared/wire';
 import { PingTracker } from './ping';
 import { ProfileStore } from './profiles';
-import { payoutFor, earnedHeroes } from './sim/payout';
+import { payoutFor, earnedHeroes, leftTooEarly } from './sim/payout';
 import { sharedFrame, snapshotFor } from './snapshot';
 import { World } from './sim/world';
 
@@ -23,6 +24,7 @@ export interface Member {
   encode: ReturnType<typeof snapshotEncoder>;
   ping: PingTracker;
   pid: string; // profile id, '' for none
+  seat: string; // this member's reconnect token. Two tabs can share a pid, never a seat
   away: number; // seconds left to rejoin, 0 while connected
   payout: ServerMsg | null; // the last run's, sent again on a rejoin
 }
@@ -50,32 +52,41 @@ export class Room {
     return this.fixedSeconds || RUN_LENGTHS[this.length].seconds;
   }
 
-  join(name: string, send: Send, busy = () => false, pid = ''): Member | string {
+  join(name: string, send: Send, busy = () => false, pid = '', token = ''): Member | string {
     if (this.world) {
-      const seat = this.seatOf(pid);
-      if (seat) return this.rejoin(seat, send, busy);
+      const held = this.seatOf(pid, token);
+      if (held) return this.rejoin(held, send, busy);
       return 'That run has already started';
     }
     if (this.members.size >= MAX_PLAYERS) return 'That room is full';
     const member: Member = {
       id: this.nextId++, name, hero: 'pella', ready: false, send, busy, encode: snapshotEncoder(), ping: new PingTracker(),
-      pid, away: 0, payout: null,
+      pid, seat: randomUUID(), away: 0, payout: null,
     };
     // Give each newcomer a hero nobody has picked yet.
     const taken = new Set([...this.members.values()].map((m) => m.hero));
     member.hero = HERO_IDS.find((h) => !taken.has(h) && this.profiles.mayPick(pid, h)) ?? 'pella';
     this.members.set(member.id, member);
     this.host ||= member.id;
-    this.sendTo(member, { t: 'joined', you: member.id, room: this.code });
+    this.sendJoined(member);
     this.sendLobby();
     return member;
   }
 
-  /** The seat of this profile. One that is waiting comes first, a second tab may share the id. */
-  private seatOf(pid: string) {
+  /**
+   * The seat a returning player takes. The token names it. Without one, a profile gets its seat
+   * back only when it holds exactly one, so a second tab cannot take the other tab's hero.
+   */
+  private seatOf(pid: string, token: string) {
     if (!pid) return undefined;
     const mine = [...this.members.values()].filter((m) => m.pid === pid);
-    return mine.find((m) => m.away > 0) ?? mine[0];
+    if (token) return mine.find((m) => m.seat === token);
+    return mine.length === 1 ? mine[0] : undefined;
+  }
+
+  private sendJoined(member: Member) {
+    const aim = this.world?.players.find((p) => p.id === member.id)?.aimMode;
+    this.sendTo(member, { t: 'joined', you: member.id, room: this.code, seat: member.seat, ...(aim ? { aim } : {}) });
   }
 
   private rejoin(member: Member, send: Send, busy: () => boolean): Member {
@@ -88,7 +99,7 @@ export class Room {
     }
     // Nobody was watching, so the run waited. Count back in.
     if (paused) this.world?.countIn();
-    this.sendTo(member, { t: 'joined', you: member.id, room: this.code });
+    this.sendJoined(member);
     this.sendLobby();
     if (member.payout && this.paid.has(member.pid)) member.send(JSON.stringify(member.payout));
     return member;
@@ -119,7 +130,7 @@ export class Room {
   leave(id: number) {
     const member = this.members.get(id);
     if (!member) return;
-    this.pay(member);
+    this.pay(member, true);
     this.members.delete(id);
     if (this.host === id) this.host = [...this.members.values()].find((m) => !m.away)?.id ?? this.members.keys().next().value ?? 0;
     this.world?.removePlayer(id);
@@ -127,14 +138,18 @@ export class Room {
   }
 
   /** Pays a member's profile for this run, once. */
-  private pay(member: Member) {
+  private pay(member: Member, leaving = false) {
     const world = this.world;
     const player = world?.players.find((p) => p.id === member.id);
     if (!world || !player || !member.pid || this.paid.has(member.pid)) return;
     this.paid.add(member.pid);
-    const { parts, total } = payoutFor(world, player.ranks.gold_gain ?? 0);
-    const { gold, unlocked } = this.profiles.pay(member.pid, total, earnedHeroes(world, player));
-    member.payout = { t: 'payout', parts, total, gold, unlocked };
+    const over = world.state.kind === 'won' || world.state.kind === 'lost';
+    const nothing = leaving && !over && leftTooEarly(world);
+    const run = payoutFor(world, player.ranks.gold_gain ?? 0);
+    const parts = nothing ? Object.fromEntries(Object.keys(run.parts).map((k) => [k, 0])) as unknown as PayoutParts : run.parts;
+    const earned = nothing ? 0 : run.total;
+    const { gold, starter, unlocked } = this.profiles.pay(member.pid, earned, earnedHeroes(world, player));
+    member.payout = { t: 'payout', parts, total: earned + starter, gold, unlocked, ...(starter ? { starter } : {}) };
     this.sendTo(member, member.payout);
   }
 

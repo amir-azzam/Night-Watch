@@ -121,7 +121,7 @@ describe('shop', () => {
     room.step(DT);
     expect(a.of('payout')).toHaveLength(1);
     const [paid] = a.of('payout');
-    expect(paid.total).toBe(payoutFor(world).total);
+    expect(paid.total - paid.starter!).toBe(payoutFor(world).total);
     expect(paid.total).toBeGreaterThanOrEqual(10);
     expect(profiles.view(PID).gold).toBe(paid.total);
     room.leave(a.id);

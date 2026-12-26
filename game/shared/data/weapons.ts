@@ -141,6 +141,10 @@ export const SHARED_WEAPON_IDS = Object.keys(SHARED) as SharedWeaponId[];
 
 export const signatureOf = (hero: HeroId): WeaponId => `sig_${hero}`;
 
+/** Weapon kinds that are one ring, pulse, beam or wire, so a projectile count does nothing. */
+const ONE_SHOT: ReadonlySet<WeaponKind> = new Set(['aura', 'nova', 'beam', 'wire']);
+export const usesProjectiles = (id: WeaponId) => !ONE_SHOT.has(WEAPONS[id].kind);
+
 const cardOf = (kind: 'weapon' | 'evolution', id: string) => CARD_ROWS.find((c) => c.kind === kind && c.id === id);
 
 /** A class weapon evolved at one level: the level's numbers times the hero's scale. */

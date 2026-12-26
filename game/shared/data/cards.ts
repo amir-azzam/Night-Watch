@@ -6,7 +6,7 @@ import { PASSIVES } from './passives';
 import type { LevelRow } from './heroes';
 import { PASSIVE_MAX, WEAPON_MAX } from './rules';
 import type { CardOffer, SetProgress } from '../protocol';
-import { WEAPONS } from './weapons';
+import { WEAPONS, usesProjectiles } from './weapons';
 
 /**
  * Odds of each rarity for one card slot. A rarity with nothing left to offer is skipped and the
@@ -187,14 +187,26 @@ export function cardFace(c: Choice): CardFace {
 }
 
 /** A choice with everything its card shows. `set` is for item cards. */
-export function cardOffer(c: Choice, set: SetProgress | null = null): CardOffer {
+/** True for a rank of Extra projectile that only adds a projectile. Ranks 2 and 4 add damage. */
+export const addsOnlyProjectiles = (stacks: number) =>
+  rowOfCard('passive', 'projectiles').rankStats![stacks - 1].every((o) => o.stat === 'projectiles');
+
+/** Says which held weapons such a rank does nothing for. */
+function noEffectNote(c: Choice, held: readonly WeaponId[]) {
+  if (c.t !== 'passive' || c.id !== 'projectiles' || !addsOnlyProjectiles(c.stacks)) return '';
+  const idle = held.filter((id) => !usesProjectiles(id)).map((id) => WEAPONS[id].name);
+  return idle.length ? ` No effect on ${idle.join(', ')}.` : '';
+}
+
+/** `held` is the viewer's weapons, for notes that depend on them. */
+export function cardOffer(c: Choice, set: SetProgress | null = null, held: readonly WeaponId[] = []): CardOffer {
   const face = cardFace(c);
   const kind = cardKind(c);
   const boon = c.t === 'boon' ? BOON_TABLE[c.id] : null;
   const rank = c.t === 'weapon' ? c.level : c.t === 'passive' || c.t === 'boon' ? c.stacks : 1;
   const maxRank = c.t === 'weapon' ? WEAPON_MAX : c.t === 'passive' ? PASSIVE_MAX : boon && boon.max === Infinity ? 0 : 1;
   return {
-    ...c, key: face.key, kind, name: face.name, effect: face.summary, rarity: face.rarity, tag: cardTag(c),
+    ...c, key: face.key, kind, name: face.name, effect: face.summary + noEffectNote(c, held), rarity: face.rarity, tag: cardTag(c),
     rank, maxRank, endgame: kind === 'endgame', evolution: kind === 'evolution', set,
   };
 }

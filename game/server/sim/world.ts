@@ -259,7 +259,16 @@ export class World {
   }
 
   private finishPicksIfDone() {
-    if (this.state.kind !== 'levelup' || this.players.some((p) => p.choices)) return;
+    if (this.state.kind !== 'levelup') return;
+    // Away players can still pick while someone else is choosing. After that they get the first card.
+    // With nobody connected the pick waits.
+    if (this.players.some((p) => p.choices && !p.away)) return;
+    if (this.players.some((p) => !p.away)) {
+      for (const p of this.players) {
+        if (p.choices) this.apply(p, p.choices[0]);
+        p.choices = null;
+      }
+    } else if (this.players.some((p) => p.choices)) return;
     if (this.pickQueue.length && this.players.length) this.openPick();
     // openPick can find nothing it is able to open.
     if (this.state.kind === 'levelup' && !this.players.some((p) => p.choices)) {
@@ -277,8 +286,8 @@ export class World {
           if (p.choices) this.apply(p, p.choices[0]);
           p.choices = null;
         }
-        this.finishPicksIfDone();
       }
+      this.finishPicksIfDone();
       return;
     }
     if (s.kind === 'countdown') {
