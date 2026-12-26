@@ -34,8 +34,8 @@ const GROAN_EVERY = 5; // seconds, on average
 const BOSS_LOOK = { shift: 0.15, max: 120, within: 1200, rate: 5 };
 const NEST = ENEMY_TYPES.indexOf('nest'), POD = ENEMY_TYPES.indexOf('pod'), BOSS_TYPE = ENEMY_TYPES.indexOf('hive_mother');
 const SPLAT: Record<EnemyTypeId, [color: number, radius: number]> = {
-  shambler: [0x4f7a2a, 40], runner: [0x6a7a2a, 36], spitter: [0x8fd030, 46], bloater: [0x9aa030, 90],
-  brute: [0x3f6a30, 100], nest: [0x7a4660, 100], hive_mother: [0x6d4560, 260], pod: [0x8a6a3a, 0],
+  shambler: [0x57292d, 40], runner: [0x602c33, 36], spitter: [0x733338, 46], bloater: [0x682c33, 90],
+  brute: [0x522127, 100], nest: [0x7a4660, 100], hive_mother: [0x6d4560, 260], pod: [0x8a6a3a, 0],
 };
 const HEAD: Record<string, number> = { brontel: 2.35, dorrum: 2.4, veskir: 2.25, tullo: 2.0, torven: 2.2, ombru: 2.25 };
 
@@ -485,7 +485,7 @@ export class Renderer3D implements Renderer {
         this.heroes.set(p.id, held);
       }
       const mine = p.id === this.deps.you();
-      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null);
+      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won');
       // Streaks behind a hero the moment a dodge or a dash starts.
       const moved = Math.hypot(p.x - held.x, p.y - held.y);
       if (p.dsh && !held.dashing && p.ls === 0) {

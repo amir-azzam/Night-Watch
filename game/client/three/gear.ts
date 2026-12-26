@@ -1,268 +1,296 @@
-// What makes each of the ten heroes themselves: the base model, its colours, and the gear and
-// weapon hung on its bones. Looks follow characters/heroes.json, and colours the swatches
-// on the sheets in characters/maps/heroes.
-import * as THREE from 'three';
+import * as T from 'three';
 import type { HeroId } from '../../shared/types';
-import { ball, box, cone, cylinder, rod, tint } from './shapes';
+import { block, cut, joints, oval, ring, tube, type Point, type Tailor } from './characters/rig';
 
-/**
- * Hangs pieces on a bone. Pieces are authored in the hero's own space, in world units: +z is
- * forward, +y up and +x the hero's left. `at` gives where a bone is in that space.
- */
-export interface Fitting {
-  at(bone: Bone): THREE.Vector3;
-  put(bone: Bone, solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[]): void;
-}
+const steel=0x8a9096, iron=0x4a4f55, black=0x17181b, leather=0x4a3522;
+const pink=0xff5fa2, blue=0x3f7dff, cyan=0x6fe0ff, violet=0xa77bff, amber=0xff7a1a;
+const both = [-1,1];
+const circle = (i:number,n:number,r:number):Point => [Math.sin(i*2*Math.PI/n)*r,0,Math.cos(i*2*Math.PI/n)*r];
 
-export type Bone = 'Head' | 'Neck' | 'Chest' | 'Hips' | 'WristL' | 'WristR' | 'LowerArmL' | 'LowerArmR' | 'ShoulderL' | 'ShoulderR' | 'LowerLegL' | 'LowerLegR';
-
-export interface HeroBuild {
-  model: string;
-  height: number;
-  /** Stretches the body sideways, for the broad and the slight. */
-  width: number;
-  /** New colours by the base model's material names. */
-  tint: Record<string, number>;
-  /** Covers the bare skin of the base model's legs. */
-  trousers?: number;
-  /** Meshes of the base model that are taken off. */
-  hide?: RegExp;
-  idle: string;
-  attack: string;
-  cast: string;
-  gear(fit: Fitting): void;
-}
-
-/** Offsets a set of pieces to a point. */
-const shift = (at: THREE.Vector3, parts: THREE.BufferGeometry[], dx = 0, dy = 0, dz = 0) => {
-  for (const g of parts) g.translate(at.x + dx, at.y + dy, at.z + dz);
-  return parts;
-};
-
-const hair = (fit: Fitting, parts: THREE.BufferGeometry[]) => fit.put('Head', shift(fit.at('Head'), parts));
-
-const goggles = (color: number) => [box(0x26282c, 0.34, 0.07, 0.05, 0, 0.3, 0.14), box(color, 0.11, 0.08, 0.03, -0.08, 0.29, 0.17), box(color, 0.11, 0.08, 0.03, 0.08, 0.29, 0.17)];
-
-export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
-  // Special forces: helmet with a night vision mount, plate carrier, wolf patch, carbine.
-  torven: {
-    model: 'swat', height: 1.92, width: 1.08,
-    tint: { Swat: 0x4b5240, Swat_Black: 0x23262a, Skin: 0x17181b, Visor: 0x3b4a42 },
-    idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Interact',
-    gear(fit) {
-      fit.put('Head', shift(fit.at('Head'), [box(0x17181b, 0.1, 0.09, 0.08, 0, 0.45, 0.2), cylinder(0x15170f, 0.035, 0.035, 0.14, -0.06, 0.38, 0.22), cylinder(0x15170f, 0.035, 0.035, 0.14, 0.06, 0.38, 0.22)]));
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [
-        box(0x4b5240, 0.44, 0.34, 0.12, 0, -0.16, 0.15), box(0x6a6248, 0.11, 0.15, 0.07, -0.13, -0.14, 0.23), box(0x6a6248, 0.11, 0.15, 0.07, 0, -0.14, 0.23), box(0x6a6248, 0.11, 0.15, 0.07, 0.13, -0.14, 0.23),
-        box(0x4b5240, 0.4, 0.34, 0.1, 0, -0.14, -0.17), box(0x17181b, 0.09, 0.16, 0.08, 0.16, 0.06, -0.2), cylinder(0x17181b, 0.012, 0.012, 0.35, 0.16, 0.2, -0.2),
-      ]));
-      fit.put('ShoulderL', shift(fit.at('ShoulderL'), [box(0x9aa0a3, 0.03, 0.12, 0.12, 0.17, -0.07, 0)]));
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [
-        box(0xc9b48a, 0.09, 0.12, 0.46, 0, -0.04, 0.14), box(0x1d1e1c, 0.05, 0.05, 0.36, 0, 0.0, 0.52), box(0x1d1e1c, 0.085, 0.085, 0.24, 0, -0.015, 0.78),
-        box(0xc9b48a, 0.06, 0.2, 0.09, 0, -0.22, 0.2), box(0xc9b48a, 0.07, 0.11, 0.2, 0, -0.06, -0.14), box(0x2a2c29, 0.05, 0.07, 0.16, 0, 0.09, 0.16),
-      ]));
-    },
-  },
-  // Fireworks: a puff of black hair, goggles, blast apron, gauntlets, a three tube launch staff.
-  pella: {
-    model: 'punkw', height: 1.84, width: 0.96,
-    tint: { Skin: 0x7a4b32, Pink: 0x2b2a2b, Black: 0x2b2a2b, Grey: 0x343434, Hair_Brown: 0x15110f, Brown: 0x5b3a24 },
-    idle: 'Idle_Gun', attack: 'Punch_Right', cast: 'Punch_Right',
-    gear(fit) {
-      const curls = Array.from({ length: 11 }, (_, i) => {
-        const a = (i / 11) * Math.PI * 2;
-        const top = i % 3 === 0;
-        return ball(i % 2 ? 0x15110f : 0x241a15, 0.085, Math.sin(a) * (top ? 0.07 : 0.15), top ? 0.55 : 0.45, Math.cos(a) * (top ? 0.07 : 0.14) - 0.07);
-      });
-      hair(fit, [...curls, ...goggles(0x9fd0e8)]);
-      fit.put('Hips', shift(fit.at('Hips'), [box(0x343434, 0.42, 0.55, 0.05, 0, -0.45, 0.15)]));
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [
-        rod(0x5b3a24, [-0.2, 0.14, 0.17], [0.2, -0.3, 0.17], 0.035),
-        ...[0, 1, 2, 3].flatMap((i) => [cylinder(0xd9d4c8, 0.035, 0.035, 0.14, -0.15 + i * 0.1, 0.02 - i * 0.1, 0.22), cylinder(0xff5fa2, 0.038, 0.038, 0.04, -0.15 + i * 0.1, 0.16 - i * 0.1, 0.22)]),
-      ]));
-      for (const side of ['L', 'R'] as const) fit.put(`LowerArm${side}`, shift(fit.at(`Wrist${side}`), [box(0x5b3a24, 0.15, 0.17, 0.15, 0, -0.06, -0.02)]));
-      // The staff leans out past the shoulder, so from above it reads as one long diagonal.
-      const side = -0.45, back = -0.45;
-      const staff = [
-        cylinder(0x7c8288, 0.035, 0.035, 2.1, 0, -0.75, 0),
-        ...[[-0.07, 0], [0.07, 0], [0, 0.08]].flatMap(([x, z]) => [cylinder(0x4b5058, 0.06, 0.06, 0.34, x, 1.25, z), cylinder(0xff5fa2, 0.068, 0.068, 0.07, x, 1.55, z)]),
-      ];
-      for (const g of staff) g.rotateZ(side).rotateX(back).translate(0, 0, 0.08);
-      const flame = new THREE.Vector3(0, 1.72, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), side).applyAxisAngle(new THREE.Vector3(1, 0, 0), back);
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, staff), [ball(0xff9ac6, 0.13, hand.x + flame.x, hand.y + flame.y, hand.z + flame.z + 0.08)]);
-    },
-  },
-  // Paramedic: navy with grey bands, silver bun, a big green pack with a white cross, vial launcher.
-  sivra: {
-    model: 'womanB', height: 1.78, width: 1.06,
-    tint: { White: 0x1e2a44, Skin: 0x5a3a28, Grey: 0x1e2a44, Hair_Blond: 0xc4c8cc, Hair_Brown: 0xc4c8cc, Brown: 0x141416, Orange: 0x1e2a44 },
-    idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Interact',
-    gear(fit) {
-      hair(fit, [ball(0xc4c8cc, 0.13, 0, 0.46, -0.16, 1)]);
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [
-        box(0x3f9e58, 0.4, 0.46, 0.18, 0, -0.3, -0.24), box(0x2f7a43, 0.42, 0.05, 0.2, 0, -0.12, -0.24),
-        box(0xe4e8e4, 0.24, 0.03, 0.08, 0, 0.165, -0.24), box(0xe4e8e4, 0.08, 0.031, 0.17, 0, 0.165, -0.24),
-        box(0xe4e8e4, 0.22, 0.07, 0.02, 0, -0.08, -0.34), box(0xe4e8e4, 0.07, 0.22, 0.02, 0, -0.155, -0.341),
-        box(0xc9ced3, 0.46, 0.05, 0.3, 0, -0.14, 0.01), rod(0x1c1d20, [-0.1, 0.12, 0.14], [0, -0.06, 0.18], 0.015),
-      ]));
-      for (const side of ['L', 'R'] as const) fit.put(`Wrist${side}`, shift(fit.at(`Wrist${side}`), [ball(0x3e7fc1, 0.075, 0, -0.03, 0, 1)]));
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [
-        box(0x565c63, 0.1, 0.11, 0.36, 0, -0.03, 0.14), cylinder(0x6a7077, 0.05, 0.05, 0.3, 0, -0.15, 0).rotateX(Math.PI / 2).translate(0, 0.12, 0.42),
-        cylinder(0x454a50, 0.13, 0.13, 0.11, 0, 0, 0, 10).rotateZ(Math.PI / 2).translate(0.055, -0.05, 0.14),
-      ]), [0, 1, 2, 3, 4, 5].map((i) => ball(0x66ff8a, 0.033, hand.x + 0.07, hand.y - 0.05 + Math.sin(i) * 0.08, hand.z + 0.14 + Math.cos(i) * 0.08)));
-    },
-  },
-  // Bomb suit: quilted bulk, a collar past the ears, domed helmet and visor, a tall ballistic shield.
-  brontel: {
-    model: 'swat', height: 1.98, width: 1.42,
-    tint: { Swat: 0x3b4148, Swat_Black: 0x141619, Skin: 0xb7896b, Visor: 0x141619 },
-    idle: 'Idle', attack: 'Punch_Left', cast: 'Punch_Right',
-    gear(fit) {
-      fit.put('Head', shift(fit.at('Head'), [
-        ball(0x2b3036, 0.2, 0, 0.38, -0.03, 1), box(0x8a5f45, 0.16, 0.04, 0.03, 0, 0.19, 0.19), box(0x9ea2a6, 0.14, 0.035, 0.04, 0, 0.19, 0.2),
-      ]), [ball(0x3f7dff, 0.035, 0.2, 0.55, 0.05)].map((g) => g.translate(fit.at('Head').x, fit.at('Head').y, fit.at('Head').z)));
-      fit.put('Head', shift(fit.at('Head'), [box(0x7d98ab, 0.3, 0.13, 0.04, 0, 0.3, 0.23)]));
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [
-        cylinder(0x2e3338, 0.27, 0.25, 0.18, 0, 0.06, -0.06, 8), box(0x141619, 0.52, 0.34, 0.12, 0, -0.2, 0.15), box(0x2e3338, 0.56, 0.4, 0.12, 0, -0.2, -0.17),
-      ]));
-      for (const side of ['L', 'R'] as const) fit.put(`LowerLeg${side}`, shift(fit.at(`LowerLeg${side}`), [box(0x141619, 0.17, 0.3, 0.07, 0, -0.34, 0.11)]));
-      const arm = fit.at('WristL');
-      fit.put('WristL', shift(arm, [
-        box(0x16181b, 0.52, 1.0, 0.07, 0.02, -0.52, 0.2), box(0x3f7dff, 0.54, 0.2, 0.075, 0.02, 0.18, 0.2), box(0x9fd4ee, 0.28, 0.07, 0.08, 0.02, 0.1, 0.2),
-        box(0x5c6068, 0.05, 1.0, 0.085, -0.24, -0.52, 0.2), box(0x5c6068, 0.05, 1.0, 0.085, 0.28, -0.52, 0.2),
-      ]));
-      fit.put('WristR', shift(fit.at('WristR'), [cylinder(0x5c6068, 0.06, 0.06, 0.34, 0, 0, 0).rotateX(Math.PI / 2).translate(0, -0.03, -0.08), box(0x2b2d31, 0.14, 0.14, 0.1, 0, -0.1, 0.28)]));
-    },
-  },
-  // Furnace hand: a foil suit and hood with a dark window, a fuel cylinder, a belt of nozzles.
-  ombru: {
-    model: 'astronaut', height: 1.94, width: 1.22,
-    tint: { SciFi_Light_Accent: 0xaab0b6, SciFi_Light: 0xc9ced3, SciFi_MainDark: 0x23262a, SciFi_Main: 0xc9ced3, Grey: 0x2b2e33 },
-    idle: 'Idle_Gun', attack: 'Punch_Right', cast: 'Interact',
-    gear(fit) {
-      const hips = fit.at('Hips');
-      const flames: THREE.BufferGeometry[] = [];
-      const belt = [cylinder(0x4a4f55, 0.31, 0.33, 0.1, 0, -0.02, 0, 14), cylinder(0xc9ced3, 0.3, 0.44, 0.55, 0, -0.55, 0, 12)];
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a);
-        belt.push(rod(0x2b2e33, [x * 0.3, 0.03, z * 0.3], [x * 0.46, 0.03, z * 0.46], 0.028));
-        flames.push(ball(0xff7a1a, 0.05, hips.x + x * 0.49, hips.y + 0.05, hips.z + z * 0.49));
+export function outfit(t:Tailor,id:HeroId,ev:boolean) {
+  const back = (g:T.BufferGeometry,c:number,m=.2,e=0)=>t.put('spine',g,c,m,e);
+  const belt = (g:T.BufferGeometry,c:number,m=.2,e=0)=>t.put('hips',g,c,m,e);
+  const right = (g:T.BufferGeometry,c:number,m=.44,e=0)=>t.put('handR',g,c,m,e);
+  const left = (g:T.BufferGeometry,c:number,m=.44,e=0)=>t.put('handL',g,c,m,e);
+  function hose(from:Point,to:Point){
+    const curve = new T.CatmullRomCurve3([from, new T.Vector3(-27,19,-13).toArray(),[-25,7,9],to].map(p=>new T.Vector3(...p)));
+    back(new T.TubeGeometry(curve,18,2,7),black);
+    for(let i=0;i<20;i++) {
+      const p = curve.getPoint(i/20);
+      back(tube(p.toArray(),p.addScaledVector(curve.getTangent(i/20),.8).toArray(),2.2,2.2,6),iron);
+    }
+  }
+  if(['torven','sivra','ombru','nacreth','tullo'].includes(id)) for(const s of both){
+    back(block(12*s,32,10.5,5,38,3,1).rotateZ(-s*.03),0x29282a);
+    back(block(s*13,48,0,5.3,5,23,2),0x363332);
+    back(block(s*13,39,12.5,5.6,6,1.8,.6),steel,.62);
+    back(block(s*13,39,13.6,4,4.7,.8),black);
+  }
+  if(id!=='ombru' && id!=='kestil') for(const s of both) {
+    belt(block(17*s,4,-2,8,12,12,1.7),id==='dorrum'?leather:0x29272a);
+    belt(block(18*s,8,-2,8.5,5,13,1.4),id==='dorrum'?0x6e4e35:0x403c39);
+  }
+  switch(id) {
+    case 'pella': {
+      for(let i=0;i<8;i++){
+        const x=-12+i*3.6, y=19+i*3.4, z=14-Math.abs(x)*.21;
+        back(tube([x-2,y+2,z],[x+3,y-3,z],1.6),iron,.54);
+        back(tube([x-3,y+3,z],[x-1.5,y+1.5,z],1.7),pink,.3,.55);
       }
-      fit.put('Hips', shift(hips, belt), flames);
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [cylinder(0x4a4f55, 0.17, 0.17, 0.72, 0, -0.42, -0.32, 10), ball(0x4a4f55, 0.17, 0, 0.3, -0.32, 1), rod(0x2a2d31, [0.12, -0.36, -0.3], [0.3, -0.5, -0.05], 0.03)]));
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [cylinder(0x4a4f55, 0.035, 0.035, 0.5, 0, 0, 0).rotateX(Math.PI / 2).translate(0, -0.03, -0.1), cylinder(0x30343a, 0.11, 0.05, 0.16, 0, 0, 0, 10).rotateX(Math.PI / 2).translate(0, -0.03, 0.46)]),
-        [ball(0xff9a3a, 0.08, hand.x, hand.y - 0.03, hand.z + 0.6)]);
-    },
-  },
-  // Courier: a signal red hood, black tights, a flat black bag and a long one edged blade.
-  kestil: {
-    model: 'hooded', height: 1.82, width: 0.9, hide: /sword/i,
-    tint: { Metal: 0x6b7075, Brown2: 0xe23b3b, Metal_Dark: 0x26282c, Black: 0x17181b, LightBrown: 0xe23b3b, DarkBrown: 0x1a1b1f, Skin: 0xe3b393, Gold: 0x8a8f96, White: 0xd8d8d8, Brown: 0x8c2222 },
-    idle: 'Idle_Sword', attack: 'Sword_Slash', cast: 'Punch_Left',
-    gear(fit) {
-      const head = fit.at('Head');
-      fit.put('Head', shift(head, [ball(0xe23b3b, 0.18, 0, 0.37, -0.08, 1), box(0xa8522b, 0.2, 0.05, 0.06, 0, 0.36, 0.16), cone(0xe23b3b, 0.16, 0.26, 0, 0.36, -0.22).rotateX(-0.1)]));
-      fit.put('Chest', shift(fit.at('Chest'), [box(0x1b1c20, 0.4, 0.3, 0.14, 0, -0.24, -0.22), rod(0x3a3d42, [-0.2, 0.12, 0.14], [0.2, -0.3, 0.14], 0.025)]));
-      for (const side of ['L', 'R'] as const) fit.put(`LowerLeg${side}`, shift(fit.at(`LowerLeg${side}`), [box(0x6b7075, 0.14, 0.14, 0.08, 0, -0.08, 0.09)]));
-      const hand = fit.at('WristR');
-      // Grip behind the hand, then a long straight blade: dark spine, bright edge, chisel tip.
-      const blade = [box(0x1a1b1e, 0.05, 0.06, 0.26, 0, -0.03, -0.08), box(0x5a6067, 0.028, 0.07, 1.06, 0, -0.035, 0.58), box(0xe4eaf0, 0.034, 0.03, 1.06, 0, -0.06, 0.58), box(0xe4eaf0, 0.028, 0.05, 0.1, 0, -0.045, 1.15)];
-      fit.put('WristR', shift(hand, blade));
-    },
-  },
-  // Demolition: a yellow vest with grey bands, bald head, braided grey beard, a rail hammer.
-  dorrum: {
-    model: 'worker', height: 2.06, width: 1.24,
-    tint: { Black: 0x222224, Grey: 0x9aa0a6, Brown2: 0x5b432c, Brown: 0x5b432c, Worker_Yellow: 0xd9b49a, Worker_Vest: 0xf5c518, LightBrown: 0x5b432c, Skin: 0xd9b49a, Eyebrows: 0x8f9294, Moustache: 0x8f9294 },
-    idle: 'Idle_Sword', attack: 'Sword_Slash', cast: 'Punch_Right',
-    gear(fit) {
-      hair(fit, [cone(0x8f9294, 0.14, 0.34, 0, 0, 0).rotateX(Math.PI).translate(0, 0.42, 0.18), box(0x8f9294, 0.24, 0.08, 0.08, 0, 0.17, 0.16)]);
-      fit.put('Chest', shift(fit.at('Chest'), [
-        box(0xf5c518, 0.4, 0.36, 0.25, 0, -0.24, 0), box(0xb9bec2, 0.41, 0.05, 0.26, 0, -0.19, 0), box(0xb9bec2, 0.41, 0.05, 0.26, 0, -0.04, 0),
-      ]));
-      fit.put('Hips', shift(fit.at('Hips'), [box(0x4a3522, 0.5, 0.11, 0.34, 0, -0.06, 0), box(0x4a3522, 0.13, 0.2, 0.1, 0.2, -0.22, 0.16)]));
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [
-        cylinder(0x8a9097, 0.035, 0.035, 1.35, 0, -0.45, 0.04),
-        // An I shaped length of rail.
-        box(0x7a4a32, 0.52, 0.09, 0.22, 0, 0.84, 0.04), box(0x7a4a32, 0.52, 0.16, 0.08, 0, 0.93, 0.04), box(0x7a4a32, 0.52, 0.09, 0.22, 0, 1.09, 0.04),
-        box(0xc3c7cc, 0.02, 0.1, 0.23, -0.265, 1.085, 0.04), box(0xc3c7cc, 0.02, 0.1, 0.23, 0.265, 1.085, 0.04),
-      ]));
-    },
-  },
-  // Ranger: a charcoal triangle of a poncho edged in violet, braids, a wide bow and a quiver.
-  veskir: {
-    model: 'advw', height: 1.96, width: 0.92,
-    tint: { LightGreen: 0x3a3d40, Skin: 0x3b271d, Green: 0x3a3d40, White: 0x34373b, Brown2: 0x4a3522, Gold: 0x6a6e74, Brown_02: 0x3b2a1c, Hair_Brown: 0x0f0d0c, Brown: 0x5a3c26 },
-    idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Punch_Left',
-    gear(fit) {
-      hair(fit, [ball(0x0f0d0c, 0.19, 0, 0.42, -0.06, 1), ...[-0.1, 0, 0.1].map((x) => cylinder(0x0f0d0c, 0.035, 0.025, 0.42, x, -0.02, -0.19))]);
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [tint(new THREE.ConeGeometry(0.56, 0.66, 4).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, -0.18, -0.02), 0x34373b), tint(new THREE.TorusGeometry(0.39, 0.02, 4, 4).rotateX(Math.PI / 2).rotateY(Math.PI / 4).scale(1, 1, 0.72).translate(0, -0.52, -0.02), 0xa77bff)]));
-      fit.put('Hips', shift(fit.at('Hips'), [
-        box(0x4a3522, 0.12, 0.42, 0.14, -0.28, -0.24, -0.12),
-        ...[0, 1, 2].flatMap((i) => [cylinder(0x8a6a45, 0.01, 0.01, 0.24, -0.31 + i * 0.03, 0.16, -0.12), box(0xa77bff, 0.02, 0.09, 0.07, -0.31 + i * 0.03, 0.34, -0.12)]),
-      ]));
-      const hand = fit.at('WristL');
-      const bow: THREE.BufferGeometry[] = [];
-      // The limbs curve back from the grip, and a string runs between the cams.
-      const limb: [number, number, number][] = [[0, 0, 0.16], [0, 0.34, 0.12], [0, 0.62, -0.02]];
-      for (const s of [-1, 1]) {
-        bow.push(rod(0x16181b, [limb[0][0], 0, limb[0][2]], [0, s * limb[1][1], limb[1][2]], 0.028), rod(0x16181b, [0, s * limb[1][1], limb[1][2]], [0, s * limb[2][1], limb[2][2]], 0.022));
-        bow.push(cylinder(0x4a4f56, 0.06, 0.06, 0.03, 0, 0, 0, 10).rotateZ(Math.PI / 2).translate(0.015, s * 0.64, -0.03));
+      right(tube([0,-86,0],[0,99,0],2.1,2.5),steel);
+      for(const y of [-86,-39,-7,7,45,82,96]) right(tube([0,y,0],[0,y+4,0],3.2),black);
+      right(tube([0,85,0],[0,102,0],3,8),iron);
+      const count=ev?6:3;
+      for(let i=0;i<count;i++) {
+        const [x,,z]=circle(i,count,ev?7.5:4.8);
+        right(tube([x,99,z],[x,123,z],3.7,4.1),iron);
+        for (const y of [102,119]) right(tube([x,y,z],[x,y+2,z],4.3),steel);
+        right(tube([x,122,z],[x,124,z],3.6),pink,.35,1);
+        right(tube([x,124,z],[x*.7+2,128+7*(i%3),z*.6],2.9,.1,6),pink,0,1.6);
       }
-      bow.push(rod(0xd7dbe0, [0, 0.64, -0.06], [0, -0.64, -0.06], 0.006, 3), box(0xa77bff, 0.03, 0.03, 0.12, 0.04, 0.12, 0.16));
-      fit.put('WristL', shift(hand, bow, 0, 0, 0.04));
-    },
-  },
-  // Cold chain: an off white parka, black bob, a milk can flask ringed in cyan, a canister launcher.
-  nacreth: {
-    model: 'womanA', height: 1.76, width: 0.96,
-    tint: { Skin: 0xc49a74, Red: 0xe6e4dc, Brown: 0x101012, LimeGreen: 0x3a434d, Gold: 0xaeb6bc },
-    trousers: 0x3a434d,
-    idle: 'Idle_Gun', attack: 'Idle_Gun_Shoot', cast: 'Interact',
-    gear(fit) {
-      hair(fit, [ball(0x121016, 0.22, 0, 0.4, -0.05, 1), box(0x121016, 0.4, 0.2, 0.24, 0, 0.17, -0.09)]);
-      fit.put('Hips', shift(fit.at('Hips'), [cylinder(0xe6e4dc, 0.25, 0.36, 0.52, 0, -0.42, 0, 10), cylinder(0x8e9498, 0.07, 0.07, 0.07, 0.3, -0.02, 0.1, 10).rotateZ(Math.PI / 2).translate(0.3, -0.3, 0)]));
-      const chest = fit.at('Chest');
-      const frost = [cylinder(0xaeb6bc, 0.3, 0.3, 0.3, 0, -0.14, -0.34, 12), cylinder(0xf4f8fb, 0.31, 0.31, 0.26, 0, -0.38, -0.34, 12)];
-      fit.put('Chest', shift(chest, [...frost, cylinder(0x8e9498, 0.23, 0.3, 0.1, 0, 0.16, -0.34, 12), cylinder(0x767c84, 0.12, 0.12, 0.1, 0, 0.26, -0.34, 12), cylinder(0xaeb6bc, 0.21, 0.21, 0.07, 0, 0.08, -0.03, 10), rod(0x55595f, [0.18, -0.28, -0.32], [0.3, -0.36, 0.06], 0.035)]),
-        [tint(new THREE.TorusGeometry(0.265, 0.035, 6, 14).rotateX(Math.PI / 2).translate(chest.x, chest.y + 0.19, chest.z - 0.34), 0x6fe0ff)]);
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [box(0x565c63, 0.16, 0.14, 0.34, 0, -0.06, 0.16), box(0x2c3036, 0.19, 0.17, 0.1, 0, -0.075, 0.46)]), [box(0x6fe0ff, 0.09, 0.09, 0.02, hand.x, hand.y - 0.035, hand.z + 0.52)]);
-    },
-  },
-  // Warehouse mechanic: a lime helmet with a lamp, red plaits, a remote tray, antennas, a grabber.
-  tullo: {
-    model: 'womanB', height: 1.58, width: 1.0,
-    tint: { White: 0x6e757b, Skin: 0xe3b797, Grey: 0x6e757b, Hair_Blond: 0xa8452e, Hair_Brown: 0xa8452e, Brown: 0x1b1c1f, Orange: 0x3a3d42 },
-    idle: 'Idle_Gun', attack: 'Punch_Right', cast: 'Interact',
-    gear(fit) {
-      const head = fit.at('Head');
-      fit.put('Head', shift(head, [
-        ball(0xb6e03a, 0.22, 0, 0.5, -0.02, 1), cylinder(0x8fb02c, 0.26, 0.26, 0.04, 0, 0.44, -0.02, 12),
-        ...[-1, 1].flatMap((s) => [ball(0xa8452e, 0.07, s * 0.2, 0.22, -0.08), ball(0xa8452e, 0.055, s * 0.24, 0.11, -0.08)]),
-      ]), [box(0xffffff, 0.09, 0.06, 0.04, head.x, head.y + 0.52, head.z + 0.2)]);
-      const chest = fit.at('Chest');
-      fit.put('Chest', shift(chest, [
-        box(0x17181b, 0.52, 0.05, 0.3, 0, -0.2, 0.3), rod(0x55595f, [-0.12, -0.14, 0.3], [-0.12, -0.04, 0.3], 0.025), rod(0x55595f, [0.12, -0.14, 0.3], [0.12, -0.04, 0.3], 0.025),
-        box(0x4ad0a0, 0.16, 0.01, 0.1, 0, -0.145, 0.33),
-        ...[-1, 1].flatMap((s) => [rod(0x17181b, [s * 0.16, 0.05, -0.18], [s * 0.32, 0.72, -0.24], 0.012), ball(0x17181b, 0.04, s * 0.32, 0.74, -0.24)]),
-      ]));
-      fit.put('Hips', shift(fit.at('Hips'), [box(0x17181b, 0.42, 0.09, 0.3, 0, -0.06, 0), ...[-0.2, -0.07, 0.07, 0.2].map((x) => box(0x26282c, 0.1, 0.13, 0.08, x, -0.17, 0.17))]));
-      const hand = fit.at('WristR');
-      fit.put('WristR', shift(hand, [
-        cylinder(0x8a9096, 0.022, 0.022, 0.8, 0, 0, 0).rotateX(Math.PI / 2).translate(0, -0.03, -0.1),
-        rod(0x55595f, [0, -0.03, 0.7], [-0.09, -0.03, 0.88], 0.02), rod(0x55595f, [0, -0.03, 0.7], [0.09, -0.03, 0.88], 0.02),
-      ]));
-    },
-  },
-};
+      right(oval(0,128,0,4,11,4),ev?0xffe3eb:pink,0,2);
+      break;
+    }
+    case 'sivra': {
+      for(const s of both) {
+        back(tube([9*s,53,6],[6*s,44,14],.95),black);
+        back(tube([6*s,44,14],[1,36,16],1),black);
+      }
+      back(tube([1,36,16],[1,36,18],2.7),steel,.57);
+      back(block(0,29,-19,42,50,24,5),0x24552e);
+      back(block(0,28,-29,39,44,12,4),0x4cc46a);
+      back(block(0,43,-32,39,10,9,2),0x38763a);
+      for(const y of [13,44]) back(block(0,y,-36,35,1.4,1.3),0x1e3721);
+      for(const x of [-14,14]) back(block(x,54,-20,4,2.5,19),0x242a28);
+      back(block(0,26,-35,23,7,1),0xfff9de);
+      back(block(0,26,-35,7,23,1),0xfff9de);
+      for(const s of both){
+        back(block(15*s,28,-36,3,43,2,.8),0x242a28);
+        back(block(s*15,40,-37,5,4,1),steel);
+        back(block(s*20,31,-20,6,31,15,2),0x38763a);
+        back(block(s*5,55,-19,2,6,3),black);
+      }
+      back(block(0,58,-19,12,2,3),black);
+      back(tube([0,27,0],[0,31,0],19.5,20,20).scale(1,.99,.72),0xc9ced3);
+      right(block(0,8,10,9,10,35,2),iron);
+      right(tube([0,9,23],[0,9,51],3.7),steel);
+      right(tube([0,9,45],[0,9,52],4),black);
+      right(tube([-9,-1,19],[9,-1,19],10,10,14),black);
+      const n = ev?9:6;
+      for(let i=0;i<n;i++){
+        const [y,,z]=circle(i,n,9.5);
+        right(tube([-8,y-1,z+19],[8,y-1,z+19],2.3),0x4cc46a,.33,.39);
+      }
+      if(ev) right(tube([0,15,15],[0,15,37],2.8),0x4cc46a,.2,.66);
+      break;
+    }
+    case 'brontel': {
+      back(cut([[43,17,15],[48,20,17],[57,21,18],[59,21,18],[60,17,15],[53,16,14]],24),0x2e3338);
+      for(let i=0;i<3;i++) back(block(0,22+10*i,11,33,10,7,2),0x141619);
+      for(const s of both) t.put(s<0?'armR':'armL',block(s*7,-9,0,6,16,15,2),0x141619);
+      left(block(0,-7,8,64,121,7,3.4),0x16181b);
+      for(let i=0;i<35;i++){
+        const x=Math.sin(i*37.5)*25,y=-13+Math.cos(i*7.1)*39;
+        left(tube([x,y,11.52],[x+Math.cos(i*3.5)*3,y+Math.sin(i*2.4)*6,11.54],.18,.04,4),0x796655);
+      }
+      for(const s of both) {
+        left(block(s*30,-7,9,3.6,115,9,1.6),iron);
+        for(let i=0;i<6;i++) left(oval(27*s,-57+i*20,12.3,1.3,1.3,.7,6),steel);
+      }
+      left(block(0,34,12,42,16,3,1.4),iron);
+      left(block(0,34,14,37,11,2,.9),0x40494d,.84);
+      left(block(0,16,12,59,13,1),blue,.27,.13);
+      if(ev) {
+        left(block(0,5,12,59,5,1),blue,.27,.33);
+        for(let i=0;i<4;i++) left(block(-22+i*15,-50,17,8,10,14,1.8),steel);
+      }
+      right(tube([0,0,-8],[0,0,40],4,5),iron);
+      right(tube([0,0,37],[0,0,41],5.6),steel);
+      break;
+    }
+    case 'ombru': {
+      t.put('head',block(0,8,13,22,15,4,1.8),iron,.41);
+      t.put('head',block(0,8,15,19,12,1),black,.8);
+      t.put('head',block(0,4,15.6,17,2,.6),amber,.35,.5);
+      back(tube([0,8,-22],[0,57,-22],11,11,14),iron,.6);
+      for(const y of [8,57]) back(oval(0,y,-22,11,6,11),iron,.6);
+      for(const y of [12,32,51]) back(tube([0,y,-22],[0,y+4,-22],11.7,11.7,14),black);
+      back(tube([0,61,-22],[0,67,-22],3.5),steel);
+      hose([0,66,-22],[-19,17,22]);
+      for(let i=0;i<(ev?24:12);i++) {
+        const [x,,z]=circle(i,12,23), y=i<12?4:13;
+        belt(tube([x*.8,y+5,z*.65],[x,y-3,z*.8],3.5,2.6,7),0x2b2e33,.6);
+        belt(tube([x,y-3,z*.8],[x*1.1,y-10,z*.9],2.6,.2,6),i>=12?0xffdaa0:amber,.1,1);
+      }
+      right(tube([0,0,-11],[0,0,37],3.5,4.2),iron);
+      right(tube([0,0,34],[0,0,52],4,ev?16:10,14),steel);
+      for(const z of [0,12,27,31,36]) right(tube([0,0,z],[0,0,z+2],5.3),black);
+      right(ring(0,0,52,ev?16:10,1.2),iron);
+      right(block(0,6,24,4,3,14),iron);
+      right(tube([0,0,52],[0,0,53],ev?14:9),0x962b09,.3,.42);
+      right(tube([0,0,53],[0,0,53.5],ev?8:5),amber,.3,.77);
+      break;
+    }
+    case 'kestil': {
+      back(block(0,15,-13,35,24,11,3).rotateZ(-.18),0x201f21);
+      back(block(0,20,-19,35,12,3,1.3).rotateZ(-.18),0x353032);
+      for(const s of both) back(block(11*s,14,-21,3,7,1).rotateZ(-.18),0x806758);
+      back(tube([-14,11,9],[14,50,10],2.7,2.7,6),0x17181b);
+      right(tube([0,0,-12],[0,0,10],2),black);
+      for(let j=0;j<7;j++) right(tube([0,0,j*3-11],[0,0,j*3-10],2.15),iron);
+      const len = ev?132:102;
+      right(cut([[9,1.4,3],[18,1.5,3.8],[len-18,1.4,3.4],[len,.15,.2,0,0,0,2]],8).rotateX(Math.PI/2),0x5a6067,.79);
+      right(tube([0,-3.6,11],[0,-3.3,len-15],.8,.75,5),ev?0xff3530:0xe8eef2,.72,ev?1:.16);
+      break;
+    }
+    case 'dorrum': {
+      for(const y of [14,22]) back(tube([0,y,0],[0,y+4,0],18,18.5,18).scale(1,1,.76),0xb9bec2,.26);
+      for(const s of both) {
+        back(block(s*10,36,12,13,10,4,1.6),0xe3ad16);
+        back(block(s*10,40,14,13,3,2),0xf5c518);
+        belt(block(s*13,0,11,10,15,6,1.5),leather);
+      }
+      belt(ring(13,-4,15,4.3,1.6),steel);
+      right(tube([0,-40,0],[0,101,0],3.4,3.7),iron);
+      for(const y of [-40,-34,-9,9,65,71]) right(tube([0,y,0],[0,y+2.2,0],4.1),0x312825);
+      for(let i=0;i<(ev?2:1);i++){
+        const y=ev?86+i*23:97;
+        right(block(0,y,0,8,22,44),0x7a4a32);
+        for(const z of [-19,19]) right(block(0,y,z,9,21,3),0x42281c);
+        for(const s of both){
+          right(block(0,y+s*10,0,25,5,46,1),0x794531);
+          right(block(0,y+s*10,23,25,5,1),steel);
+          right(block(0,y+s*10,-23,25,5,1),steel);
+          right(tube([-6,y,s*10],[6,y,s*10],2.4),ev?0xf5c518:iron);
+        }
+      }
+      break;
+    }
+    case 'veskir': {
+      const edge = [[22,34,19],[24,33,18.5],[34,29,16],[46,24,14],[53,13,12],[56,9,9]] as const;
+      t.cloth('spine',0x34373b,[266,800,.83],edge.map(([y,w,d])=>[y,w,d,390-(y-22)*5.6,w*3.1]),.053,.17,29);
+      const trim=cut([[20.8,34,19],[22.2,34,19]],20,undefined,.053);
+      const pos=trim.attributes.position;
+      for(let i=0;i<pos.count;i++) pos.setY(i,pos.getY(i)-29*Math.min(1,Math.abs(pos.getZ(i)/19))**3);
+      back(trim,violet);
+      belt(tube([-20,-25,1],[-24,10,-5],7,8),leather);
+      for(let i=0;i<10;i++) {
+        const [x,,z]=circle(i,10,6);
+        belt(tube([-24+x,8,-5+z],[-26+x,23,-7+z],.7),iron);
+        belt(tube([-26+x,20,-7+z],[-27+x,26,-8+z],1.5,.6,5),violet,.4,.3);
+      }
+      for(const s of both) {
+        left(tube([0,0,0],[0,32*s,9],2.3,2.7),black);
+        left(tube([0,32*s,9],[0,58*s,-3],2.6,1.7),iron);
+        left(tube([0,58*s,-3],[0,70*s,-16],1.9,1.4),black);
+        for(const x of ev?[-3,3]:[0]){
+          left(ring(16,70*s,x,7.5,1.5,14).rotateY(Math.PI/2),iron);
+          for(let j=0;j<3;j++) {
+            const [y,,z]=circle(j,3,7);
+            left(tube([x,70*s,-16],[x,70*s+y,z-16],.65),steel);
+          }
+        }
+        // The middle of the bowstring belongs to the drawing hand.
+        const g=left(tube([0,70*s,-22],[0,0,-22],.48,.48,5),0xe2d9cd);
+        const {position,skinIndex} = g.attributes;
+        for(let i=0;i<position.count;i++) if(Math.abs(position.getY(i))<2) skinIndex.setX(i,joints.indexOf('string'));
+      }
+      left(tube([0,6,2],[0,6,ev?29:15],1.6),violet,.4,.6);
+      break;
+    }
+    case 'nacreth': {
+      back(ring(0,0,52,15,5,18).rotateX(-Math.PI/2),0x8e9498);
+      back(tube([0,33,-11],[0,33,-38],24,24,24),ev?0xe1edf1:0xaeb6bc,.54);
+      back(tube([0,33,-36],[0,33,-39],21,21,24),iron);
+      back(ring(0,33,-39,21,2,24),steel,.73);
+      back(ring(0,33,-40,18,1.3,24),cyan,.48,1);
+      back(block(0,33,-41,4,17,4,1),steel);
+      back(block(0,56,-29,17,6,4,1.8),iron);
+      for(let i=0;i<8;i++){
+        const [x,,y]=circle(i,8,21);
+        back(oval(x,33+y,-40,1.6,1.6,1.3,6),black);
+        back(oval(x,33+y,-41,1,1,.8,6),steel);
+      }
+      for(let i=-3;i<=3;i++) back(tube([i*4,15,-39],[i*4,7+3*Math.cos(i*7.5),-40],1.6,.12,5),0xd0f1ff,.52);
+      back(block(0,31,12,23,24,5,1.6),0x3a434d);
+      for(let i=0;i<4;i++) back(block(0,23+i*5,15,23,1.3,1),0x212124);
+      for(const s of both) belt(block(s*13,-14,13,10,12,4,1),0xa79e90);
+      belt(tube([17,0,-4],[25,0,-4],9),iron,.52);
+      hose([-16,29,-26],[-17,18,25]);
+      for(const z of [-18,-32]) back(ring(0,33,z,23.6,1.5,24),iron,.6);
+      back(tube([-8,58,-29],[-8,63,-29],1.7),iron);
+      back(tube([8,58,-29],[8,63,-29],1.7),iron);
+      back(tube([-8,63,-29],[8,63,-29],1.7),black);
+      right(block(0,5,7,14,16,34,2),iron);
+      right(tube([0,15,-3],[0,15,24],3.6),cyan,.5,.36);
+      for(const z of [-3,4,20]) right(tube([0,15,z],[0,15,z+2],4.2),black);
+      right(block(0,-1,11,8,5,20,1),black);
+      right(tube([0,10,13],[0,10,35],5),cyan,.33,.55);
+      for(const x of ev?[-9,9]:[0]){
+        right(block(x,7,40,18,19,20,3.3),steel);
+        for(const s of both) for(const z of [34,39,44])
+          right(block(x+8.9*s,8,z,1,9,1.8),iron);
+        for(const s of both) right(oval(x+7*s,14,49.9,.9,.9,.9,6),black);
+        right(block(x,7,50,14,14,2,1),black);
+        right(block(x,7,51,9,9,1),cyan,.3,.65);
+      }
+      break;
+    }
+    case 'tullo': {
+      t.put('head',oval(0,13,5,15,1.4,15),0xb6e03a,.3);
+      for(const s of both) {
+        t.put('tail',tube([s*14,39,-10],[s*22,79,-14],1,.7),black);
+        t.put('tail',oval(s*22,79,-14,1.3,2,1.3,6),steel);
+        back(tube([s*12,19,20],[s*12,26,20],1.5),black);
+        back(oval(s*12,26,20,2,2,2,6),steel);
+      }
+      back(block(0,18,18,34,8,17,2),0x17181b);
+      back(block(0,22,20,13,1,8),0x84b6a8,.32,.31);
+      right(tube([0,-35,0],[0,68,0],2.2),steel);
+      for(const y of [-35,-10,17,42,64]) right(tube([0,y,0],[0,y+4,0],2.8),black);
+      for(const s of both) {
+        right(tube([0,68,0],[s*10,77,0],2.8,2.6,6),iron);
+        right(tube([s*10,77,0],[s*6,88,0],2.6,1.2,6),steel);
+        if(ev) right(tube([s*10,77,0],[s*11,93,0],1.9,.6),0xb6e03a,.33,.8);
+      }
+      break;
+    }
+    case 'torven': {
+      back(block(0,30,11,34,32,8,3),0x262525);
+      for(let i=0;i<4;i++) back(block(0,24+i*5,15,33,2,2),0x3c3934);
+      for(let i=-1;i<=1;i++){
+        back(block(i*10,22,16,9,16,6,1.4),0x6a6248);
+        back(block(i*10,27,20,9,5,2),0x4c4936);
+      }
+      back(block(16,41,12,8,14,6,1),black);
+      t.put('head',tube([-13,7,0],[-12,2,8],.87),iron);
+      t.put('head',tube([-12,2,8],[-5,1,13],.87),iron);
+      t.put('head',oval(-5,1,13,2.3,1.7,1.8),black);
+      t.put('head',block(0,9,11,19,6,3,1.4),black,.75);
+      for(const s of both) t.put('head',block(4.5*s,9,12.6,7.6,4.2,1,.5),0x333636,.77);
+      for(let j=0;j<4;j++)back(block(16,39+j*1.4,15,6,.5,.8),iron);
+      back(tube([17,46,12],[17,68,12],.75),black);
+      t.put('armL',block(8,-8,0,3,12,11,1),0x242326);
+      for(const s of both) t.put('armL',tube([10,-11,0],[10,-4,s*4],2,1,5),0x9aa0a3);
+      const tan=0xc9b48a;
+      right(block(0,8,8,7,10,30,1),tan);
+      for(let j=0;j<7;j++) right(block(0,8,25+j*4,7.6,3,1.9),black);
+      for(const x of [-4,4]) right(block(x,8,4,1.1,5,13),0x796b52);
+      right(block(0,0,0,4,14,6,1),black);
+      right(tube([0,9,-5],[0,9,-28],2.6),iron);
+      right(block(0,6,-24,6,11,17,1),tan);
+      right(block(0,5,-33,6,14,3,.8),black);
+      right(block(0,9,39,7,8,36,1.4),tan);
+      for(let i=0;i<10;i++) right(block(0,13,20+i*3.7,8,1.6,1.4),iron);
+      right(tube([0,9,56],[0,9,87],2),black);
+      right(tube([0,9,65],[0,9,ev?105:92],3.5),tan);
+      right(tube([0,9,ev?105:92],[0,9,ev?106:93],2),black);
+      right(block(0,14,6,5,4,9),black);
+      right(tube([0,18,-6],[0,18,16],3.3),tan);
+      right(tube([0,18,13],[0,18,17],4.1),iron);
+      if(ev) right(tube([-8,-5,13],[8,-5,13],9,9,14),iron);
+      else right(block(0,-5,13,6,17,9,1).rotateX(-.14),tan);
+      break;
+    }
+  }
+}
