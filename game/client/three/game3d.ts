@@ -359,7 +359,7 @@ export class Renderer3D implements Renderer {
         held = undefined;
       }
       if (!held) {
-        held = { view: new HeroView(p.h, p), x: p.x, y: p.y, dashing: p.dsh, aim: p.aim };
+        held = { view: new HeroView(p.h, p, p.id === this.deps.you()), x: p.x, y: p.y, dashing: p.dsh, aim: p.aim };
         this.stage.scene.add(held.view.root);
         this.heroes.set(p.id, held);
       }

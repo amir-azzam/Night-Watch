@@ -3,7 +3,7 @@
 // on the sheets in characters/maps/heroes.
 import * as THREE from 'three';
 import type { HeroId } from '../../shared/types';
-import { ball, box, cone, cylinder, glowing, merge, painted, rod, tint } from './shapes';
+import { ball, box, cone, cylinder, rod, tint } from './shapes';
 
 /**
  * Hangs pieces on a bone. Pieces are authored in the hero's own space, in world units: +z is
@@ -11,7 +11,7 @@ import { ball, box, cone, cylinder, glowing, merge, painted, rod, tint } from '.
  */
 export interface Fitting {
   at(bone: Bone): THREE.Vector3;
-  put(bone: Bone, solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[], see?: THREE.Material): void;
+  put(bone: Bone, solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[]): void;
 }
 
 export type Bone = 'Head' | 'Neck' | 'Chest' | 'Hips' | 'WristL' | 'WristR' | 'LowerArmL' | 'LowerArmR' | 'ShoulderL' | 'ShoulderR' | 'LowerLegL' | 'LowerLegR';
@@ -30,8 +30,6 @@ export interface HeroBuild {
   cast: string;
   gear(fit: Fitting): void;
 }
-
-const glass = new THREE.MeshLambertMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.35 });
 
 /** Offsets a set of pieces to a point. */
 const shift = (at: THREE.Vector3, parts: THREE.BufferGeometry[], dx = 0, dy = 0, dz = 0) => {
@@ -120,8 +118,8 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     gear(fit) {
       fit.put('Head', shift(fit.at('Head'), [
         ball(0x141619, 0.27, 0, 0.38, -0.03, 1), box(0x8a5f45, 0.16, 0.04, 0.03, 0, 0.19, 0.19), box(0x9ea2a6, 0.14, 0.035, 0.04, 0, 0.19, 0.2),
-      ]), [ball(0x3f7dff, 0.035, 0.2, 0.55, 0.05)].map((g) => g.translate(fit.at('Head').x, fit.at('Head').y, fit.at('Head').z)), undefined);
-      fit.put('Head', shift(fit.at('Head'), [box(0xa9cbe0, 0.3, 0.13, 0.04, 0, 0.3, 0.23)]), undefined, glass);
+      ]), [ball(0x3f7dff, 0.035, 0.2, 0.55, 0.05)].map((g) => g.translate(fit.at('Head').x, fit.at('Head').y, fit.at('Head').z)));
+      fit.put('Head', shift(fit.at('Head'), [box(0x7d98ab, 0.3, 0.13, 0.04, 0, 0.3, 0.23)]));
       const chest = fit.at('Chest');
       fit.put('Chest', shift(chest, [
         cylinder(0x2e3338, 0.34, 0.3, 0.22, 0, 0.06, -0.06, 8), box(0x141619, 0.52, 0.34, 0.12, 0, -0.2, 0.15), box(0x2e3338, 0.56, 0.4, 0.12, 0, -0.2, -0.17),
@@ -260,15 +258,3 @@ export const HERO_BUILDS: Record<HeroId, HeroBuild> = {
     },
   },
 };
-
-/** Builds the meshes of one `put`, ready to be attached to a bone. */
-export function pieces(solid: THREE.BufferGeometry[], glow?: THREE.BufferGeometry[], see?: THREE.Material) {
-  const out: THREE.Mesh[] = [];
-  if (solid.length) {
-    const m = new THREE.Mesh(merge(solid), see ?? painted.clone());
-    m.castShadow = !see;
-    out.push(m);
-  }
-  if (glow?.length) out.push(new THREE.Mesh(merge(glow), glowing));
-  return out;
-}

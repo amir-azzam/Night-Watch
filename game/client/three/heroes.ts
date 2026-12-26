@@ -5,7 +5,8 @@ import { HEROES } from '../../shared/data/heroes';
 import type { HeroId } from '../../shared/types';
 import { easeAngle } from '../anim/direction';
 import { slotColor } from '../palette';
-import { HERO_BUILDS, pieces, type Bone, type Fitting } from './gear';
+import { HERO_BUILDS, type Bone, type Fitting } from './gear';
+import { heroMeshes, mergeHero, type GearPiece } from './heroMesh';
 import { Animator, instance, loadModel } from './models';
 import { S } from './stage';
 
@@ -20,44 +21,8 @@ const HURT = 0x8a120a;
 const HEAD_DROP = 0.19;
 const EVOLVED = 0x5a4310;
 
-const BODY_ORDER = 2;
-const SILHOUETTE_ORDER = 1;
-
-/**
- * Heroes have to read against a dark street and a crowd, so they keep some light of their own and
- * a pale edge, whatever colour their parts are.
- */
-function lifted(material: THREE.Material) {
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      outgoingLight += diffuseColor.rgb * 0.45 + vec3(0.22) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-      #include <opaque_fragment>`);
-  };
-  material.customProgramCacheKey = () => 'hero';
-}
-
-/**
- * The body again in one flat colour, drawn only where something is in front of it. It goes after
- * the zombies and before the hero, so a hero in a crowd still shows where they are.
- */
-function silhouette(meshes: THREE.SkinnedMesh[], color: number) {
-  const material = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false });
-  for (const mesh of meshes) {
-    if (!mesh.visible) continue;
-    const copy = new THREE.SkinnedMesh(mesh.geometry, material);
-    copy.bind(mesh.skeleton, mesh.bindMatrix);
-    copy.position.copy(mesh.position);
-    copy.quaternion.copy(mesh.quaternion);
-    copy.scale.copy(mesh.scale);
-    copy.frustumCulled = false;
-    copy.renderOrder = SILHOUETTE_ORDER;
-    mesh.parent!.add(copy);
-  }
-  return material;
-}
-
 /** A hero's body with its gear, loaded once per view. */
-async function assemble(id: HeroId, color: number) {
+async function assemble(id: HeroId, color: number, mine: boolean) {
   const build = HERO_BUILDS[id];
   const template = await loadModel(build.model);
   const { root, model, meshes } = instance(template, build.height);
@@ -65,16 +30,9 @@ async function assemble(id: HeroId, color: number) {
   // Gear is fitted to the pose it is mostly seen in, so held things sit right in the hands.
   animator.play(build.idle, { fade: 0 });
   animator.update(0);
-  if (build.hide) {
-    for (const mesh of meshes) if (build.hide.test(mesh.name) || build.hide.test(mesh.parent?.name ?? '')) mesh.visible = false;
-  }
-  for (const mesh of meshes) {
-    const material = mesh.material as THREE.MeshLambertMaterial;
-    const color = build.tint[material.name];
-    if (color !== undefined) material.color.setHex(color);
-  }
   root.updateMatrixWorld(true);
   const bone = (name: Bone) => model.getObjectByName(name);
+  const gear: GearPiece[] = [];
   const fit: Fitting = {
     at: (name) => {
       const found = bone(name)?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, 1, 0);
@@ -82,36 +40,31 @@ async function assemble(id: HeroId, color: number) {
       if (name === 'Head') found.y -= HEAD_DROP;
       return found;
     },
-    put: (name, solid, glow, see) => {
-      const target = bone(name);
-      if (!target) return;
-      for (const mesh of pieces(solid, glow, see)) {
-        root.add(mesh);
-        mesh.updateMatrixWorld(true);
-        target.attach(mesh);
-      }
+    put: (name, solid, glow) => {
+      for (const geometry of solid) gear.push({ bone: name, geometry, glow: false });
+      for (const geometry of glow ?? []) gear.push({ bone: name, geometry, glow: true });
     },
   };
   build.gear(fit);
+  const { geometry, skeleton, unit } = mergeHero(meshes, gear, bone, (mesh) => {
+    if (build.hide && (build.hide.test(mesh.name) || build.hide.test(mesh.parent?.name ?? ''))) return null;
+    const material = mesh.material as THREE.MeshLambertMaterial;
+    const tint = build.tint[material.name];
+    return tint === undefined ? material.color : new THREE.Color(tint);
+  });
+  for (const mesh of meshes) (mesh.material as THREE.Material).dispose();
   // The body is broadened after fitting, so the gear broadens with it.
   model.scale.x *= build.width;
   model.scale.z *= 1 + (build.width - 1) * 0.6;
-  const materials: THREE.MeshLambertMaterial[] = [];
-  root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    o.renderOrder = BODY_ORDER;
-    if (o.material instanceof THREE.MeshLambertMaterial && !o.material.transparent) materials.push(o.material);
-  });
-  for (const material of materials) lifted(material);
-  const through = silhouette(meshes, new THREE.Color(color).multiplyScalar(0.75).getHex());
-  return { root, animator, materials, through };
+  const parts = heroMeshes(geometry, skeleton, color, (mine ? 0.024 : 0.016) * unit);
+  root.add(parts.group);
+  return { root, animator, geometry, ...parts };
 }
 
 export class HeroView {
   readonly root = new THREE.Group();
   state: HeroState = 'idle';
   private body: Awaited<ReturnType<typeof assemble>> | null = null;
-  private colors: THREE.Color[] = [];
   private look: number;
   private last: { x: number; y: number } | null = null;
   private speed = 0;
@@ -130,16 +83,15 @@ export class HeroView {
   private clock = Math.random() * 10;
   private gone = false;
 
-  constructor(readonly hero: HeroId, p: PlayerSnap) {
+  constructor(readonly hero: HeroId, p: PlayerSnap, mine: boolean) {
     this.look = p.aim;
     this.hp = p.hp;
     this.shield = p.sh;
     this.life = p.ls;
     this.root.visible = false;
-    void assemble(hero, slotColor(p.c)).then((body) => {
+    void assemble(hero, slotColor(p.c), mine).then((body) => {
       if (this.gone) return;
       this.body = body;
-      this.colors = body.materials.map((m) => m.color.clone());
       this.root.add(body.root);
     });
   }
@@ -235,22 +187,18 @@ export class HeroView {
     const glow = flash ? HURT : p.ev ? EVOLVED : 0;
     if (grey !== this.grey) {
       this.grey = grey;
-      body.materials.forEach((m, i) => {
-        m.color.copy(this.colors[i]);
-        if (grey) m.color.lerp(new THREE.Color(0x555555), 0.75);
-      });
+      body.grey.value = grey ? 0.75 : 0;
     }
     if (faded !== this.faded) {
       this.faded = faded;
-      for (const m of body.materials) {
-        m.transparent = faded;
-        m.opacity = faded ? 0.45 : 1;
-        m.needsUpdate = true;
-      }
+      body.outline.visible = !faded;
+      body.body.transparent = faded;
+      body.body.opacity = faded ? 0.45 : 1;
+      body.body.needsUpdate = true;
     }
     if (glow !== this.glow) {
       this.glow = glow;
-      for (const m of body.materials) m.emissive.setHex(glow);
+      body.body.emissive.setHex(glow);
     }
     // Blinks while it cannot be hurt.
     if (p.inv && p.ls === 0 && Math.floor(this.clock * 8) % 2) this.root.visible = false;
@@ -259,10 +207,10 @@ export class HeroView {
   destroy() {
     this.gone = true;
     this.root.removeFromParent();
-    this.body?.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      (o.material as THREE.Material).dispose();
-    });
-    this.body?.through.dispose();
+    if (!this.body) return;
+    this.body.geometry.dispose();
+    this.body.body.dispose();
+    this.body.outline.dispose();
+    this.body.through.dispose();
   }
 }
