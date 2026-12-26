@@ -7,7 +7,7 @@ import { S } from './stage';
 const PARTICLES = 600;
 const BOLTS = 48;
 const LIGHTS = 6;
-/** Sim units per world unit, for the speeds and sizes given here in world units. */
+/** World units a second squared. */
 const GRAVITY = 9;
 
 interface Particle { x: number; y: number; z: number; vx: number; vy: number; vz: number; fall: number; age: number; life: number; size: number }
