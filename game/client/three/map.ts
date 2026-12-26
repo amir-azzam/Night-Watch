@@ -1,44 +1,18 @@
-// Builds one map: tiled ground, decals, a 3D blocker on every solid rectangle of the sim, and the
-// few flat things that do not block.
 import * as THREE from 'three';
-import { MAP_SIZE, MAPS, type MapDef, type MapId, type Rect } from '../../shared/data/map';
-import { builderFor, noise, rubble, type Built } from './props';
-import { V4_PROPS } from './propsV4';
-import { box, glowing, merge, mesh, painted } from './shapes';
+import { MAPS, type MapDef, type MapId, type Prop, type Rect } from '../../shared/data/map';
+import { props, rubble, signal } from './props';
+import { orangeBarrier, turntable, v4 } from './propsV4';
 import { PITCH, S } from './stage';
+import { type Builder, type Lamp, Model, noise, Finish } from './world/model';
+import { halos, materials } from './world/materials';
+import { lightField, pavement, reflection } from './world/ground';
+import { bridge } from './world/nature';
+import { air } from './world/air';
+import { dress } from './world/scenery';
 
-/** Side of one merged chunk of low props, in world units, so what is off screen is skipped. */
-const CHUNK = 12;
-/** Props at least this tall fade when they hide your hero. */
-const TALL = 1.1;
-
-/**
- * The prop materials, with one more vertex number: `ghost` 1 keeps only one pixel in four, so a
- * prop can fade without leaving the merged mesh it is part of.
- */
-function ghostable<M extends THREE.Material>(base: M): M {
-  const material = base.clone() as M;
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float ghost;\nvarying float vGhost;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGhost = ghost;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGhost;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + 2.0 * floor(gl_FragCoord.y), 4.0) > 0.5) discard;');
-  };
-  material.customProgramCacheKey = () => 'ghost';
-  return material;
-}
-const propPainted = ghostable(painted);
-const propGlowing = ghostable(glowing);
-
-/** A tall prop's share of the merged meshes: which vertices to fade, and when. */
-interface Tall { parts: { mesh: THREE.Mesh; from: number; count: number }[]; rect: Rect; reach: number; faded: boolean }
-
-interface Chunk { solid: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[]; tall: { tall: Tall; solid: [number, number]; glow: [number, number] }[] }
-
-const unfaded = (g: THREE.BufferGeometry) => g.setAttribute('ghost', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
-const vertices = (list: THREE.BufferGeometry[]) => list.reduce((n, g) => n + g.attributes.position.count, 0);
+interface Occluder { rect: Rect; reach: number; from: number; to: number; opacity: number }
+interface Cell { model: Model; props: Occluder[] }
+interface CellView { mesh: THREE.Mesh; veil: THREE.Mesh; props: Occluder[] }
 
 /**
  * The v4 art, for the images of each map that it replaces. `size` keeps the old footprint in image
@@ -91,34 +65,41 @@ function artFor(map: MapId, image: string, n: number) {
   return { url: `maps/v4/${art.files[n % art.files.length]}.webp`, size: art.size, turn: !!art.turn };
 }
 
+export function propBuilder(id: MapId, prop: Prop): Builder {
+  const name=prop.image.replace(/^.*\/|\.png$/g,'');
+  if(id==='city'&&name==='lamp_post'&&prop.x===2030) return signal;
+  if(id==='farm'&&name==='fence') return props.farmFence;
+  if(id==='hospital'&&name==='jersey_barrier_h') return orangeBarrier;
+  return v4[name]??props[name];
+}
+
 export class MapScene {
   id: MapId | null = null;
   private root = new THREE.Group();
-  private tall: Tall[] = [];
+  private cells: CellView[] = [];
   private textures = new Map<string, Promise<THREE.Texture>>();
   private loader = new THREE.TextureLoader();
+  private paints = materials();
+  private lamps: Lamp[] = [];
+  private localLights = [new THREE.PointLight(), new THREE.PointLight()];
+  private current?: { map: MapDef; light: ReturnType<typeof lightField> };
 
-  constructor(scene: THREE.Scene) {
-    scene.add(this.root);
-  }
+  constructor(scene: THREE.Scene, private renderer: THREE.WebGLRenderer) { scene.add(this.root, ...this.localLights); }
 
   show(id: MapId) {
     if (id === this.id) return false;
     this.id = id;
-    this.clear();
-    this.build(MAPS[id]);
-    return true;
-  }
-
-  private clear() {
-    this.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      // The shared prop materials stay. Ground and decal materials belong to this map.
-      if (o.userData.own) (o.material as THREE.Material).dispose();
+    this.current?.light.dispose();
+    this.root.traverse(o => {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+        if (o.material !== this.paints.ghost) o.geometry.dispose();
+        if (o.userData.own) o.material.dispose();
+      }
     });
     this.root.clear();
-    this.tall = [];
+    this.cells = [];
+    this.build(MAPS[id]);
+    return true;
   }
 
   private texture(url: string) {
@@ -141,22 +122,28 @@ export class MapScene {
    * rectangle is worked out once the image size is known.
    */
   private flats(map: MapId, url: string, decal: boolean, quads: ((w: number, h: number) => { corners: [number, number][]; uv: number[]; y: number })[]) {
+    const owner = this.current!;
     void this.texture(url).then((t) => {
-      if (this.id !== map) return;
+      if (this.current !== owner) return;
       const picture = t.image as { width: number; height: number };
-      const position: number[] = [], uv: number[] = [], index: number[] = [];
+      const border: number[] = [], position: number[] = [], uv: number[] = [], index: number[] = [];
       quads.forEach((quad, i) => {
         const made = quad(picture.width, picture.height);
-        for (const [cx, cz] of made.corners) position.push(cx * S, made.y, cz * S);
+        const [x0,z0]=made.corners[0], [x1,z1]=made.corners[2];
+        for (const [cx, cz] of made.corners) {
+          position.push(cx * S, made.y, cz * S);
+          border.push((cx-(x0+x1)/2)*S,(cz-(z0+z1)/2)*S,Math.abs(x1-x0)*S/2,Math.abs(z1-z0)*S/2);
+        }
         uv.push(...made.uv);
         index.push(...[0, 2, 1, 0, 3, 2].map((k) => k + i * 4));
       });
       const g = new THREE.BufferGeometry();
+      g.setAttribute('border',new THREE.Float32BufferAttribute(border,4));
       g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(index);
-      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, transparent: decal, depthWrite: !decal }));
+      const m = new THREE.Mesh(g, pavement(owner.map, t, url, decal, owner.light));
       m.receiveShadow = true;
       m.renderOrder = decal ? -50 : -100;
       m.userData.own = true;
@@ -172,6 +159,11 @@ export class MapScene {
       if (!found) groups.set(key, (found = { url, decal, quads: [] }));
       return found.quads;
     };
+    const apron = artFor(map.id, map.ground[0].texture, 0);
+    for (const [x,z,u,v] of [[-2400,-2400,7200,0],[-2400,4800,7200,7200],[-2400,0,0,4800],[4800,0,7200,4800]]) {
+      const corners: [number,number][]=[[x,z],[u,z],[u,v],[x,v]];
+      group(apron.url,false).push(()=>({corners,uv:corners.flatMap(([a,b])=>[a/512,b/512]),y:-.046}));
+    }
     map.ground.forEach((ground, i) => {
       const [x, y, w, h] = ground.rect;
       const corners: [number, number][] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
@@ -180,7 +172,7 @@ export class MapScene {
       const art = artFor(map.id, ground.texture, i);
       group(art.url, false).push((tw, th) => {
         const [w2, h2] = art.size ?? [tw, th];
-        return { corners, uv: corners.flatMap(([cx, cy]) => [cx / w2, cy / h2]), y: i * 0.001 };
+        return { corners, uv: corners.flatMap(([cx, cy]) => [cx / w2, cy / h2]), y: i * 0.00065 };
       });
     });
     // Rails: the image repeats along each line.
@@ -197,11 +189,14 @@ export class MapScene {
       }
     }
     map.decals.forEach((decal, i) => {
+      if (decal.image.endsWith('/turntable.png') || decal.image.endsWith('/track.png')) return;
       const art = artFor(map.id, decal.image, i);
       group(art.url, true).push((tw, th) => {
         // New art keeps the footprint of the image it replaces.
         const [pw, ph] = (decal.size as [number, number] | undefined) ?? art.size ?? [tw, th];
-        const size = new THREE.Vector2(pw * decal.scale, ph * decal.scale);
+        const shrink = /leaves|newsprint|rations|casings|planks|straw|tracks|manhole|stones|puddle/.test(art.url) ? .59 :
+          art.url.includes('crossing') ? .848 : 1;
+        const size = new THREE.Vector2(pw * decal.scale * shrink, ph * decal.scale * shrink);
         const cos = Math.cos(decal.rot), sin = Math.sin(decal.rot);
         const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]): [number, number] => {
           const dx = (sx * size.x) / 2, dy = (sy * size.y) / 2;
@@ -214,103 +209,118 @@ export class MapScene {
   }
 
   private build(map: MapDef) {
-    const edge = 1400;
-    // Beyond the fence: dark ground, so the edge of the map reads as an edge.
-    const outside = new THREE.Mesh(
-      new THREE.PlaneGeometry((MAP_SIZE + edge * 2) * S, (MAP_SIZE + edge * 2) * S).rotateX(-Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0x0d0f10 }),
-    );
-    outside.position.set((MAP_SIZE / 2) * S, -0.03, (MAP_SIZE / 2) * S);
-    outside.userData.own = true;
-    this.root.add(outside);
-    this.ground(map);
-
-    // Props are merged by chunk, so a whole block of them is one draw.
-    const chunks = new Map<string, Chunk>();
-    const place = (built: Built, x: number, z: number, rect: Rect | null) => {
-      const solid = built.solid, glow = built.glow ?? [];
-      for (const g of [...solid, ...glow]) unfaded(g.translate(x, 0, z));
-      const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
-      let chunk = chunks.get(key);
-      if (!chunk) chunks.set(key, (chunk = { solid: [], glow: [], tall: [] }));
-      if (rect && built.height >= TALL) {
-        // Seen from the camera, this much ground north of it is hidden.
-        const tall: Tall = { parts: [], rect, reach: (built.height / Math.tan(PITCH)) / S, faded: false };
-        chunk.tall.push({ tall, solid: [vertices(chunk.solid), vertices(solid)], glow: [vertices(chunk.glow), vertices(glow)] });
-        this.tall.push(tall);
-      }
-      chunk.solid.push(...solid);
-      chunk.glow.push(...glow);
+    const cells = new Map<string, Cell>();
+    const lights: Lamp[] = [];
+    const footprints: Parameters<typeof lightField>[1] = [];
+    const model = (x: number,z: number) => {
+      const key = Math.floor(x/9)+','+Math.floor(z/9);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key,cell={model:new Model(),props:[]});
+      return cell;
     };
-    const size = (r: Rect) => [(r.x1 - r.x0) * S, (r.y1 - r.y0) * S, ((r.x0 + r.x1) / 2) * S, ((r.y0 + r.y1) / 2) * S] as const;
-
-    // map.solids holds the props' boxes in order, then the fillers that close narrow gaps.
-    let n = 0;
-    for (const prop of map.props) {
-      if (!prop.collide) {
-        place(this.walkable(prop.image), prop.x * S, prop.y * S, null);
+    const place = (build: Builder, rect: Rect, seed: number, water = false) => {
+      const w=(rect.x1-rect.x0)*S, d=(rect.y1-rect.y0)*S;
+      const x=(rect.x0+rect.x1)*S/2,z=(rect.y0+rect.y1)*S/2;
+      const cell=model(x,z), m=cell.model, from=m.count;
+      m.solid(build,x,z,w,d,seed);
+      if(!water){
+        footprints.push({x,z,w,d});
+        const height=m.height(from);
+        if(height>.92) {
+          m.box(0x594c40,w,.079,d,x,.019,z,Finish.Footprint);
+          cell.props.push({rect,reach:height/Math.tan(PITCH)/S,from,to:m.count,opacity:0});
+        }
+      }
+    };
+    let n=0;
+    for(const p of map.props){
+      const name=p.image.replace(/^.*\/|\.png$/g,'');
+      if(!p.collide){
+        const x=p.x*S,z=p.y*S,m=model(x,z).model;
+        m.at(x,0,z,0,()=>{
+          if(name==='bridge') bridge(m,4.56,2.496,0);
+          else if(name==='log') m.pipe(0x725441,[-.53,.056,-.116],[.53,.056,.116],.087);
+          else m.rock(0x918679,.266,.106,.231,0,.038,0);
+        });
         continue;
       }
-      const rect = map.solids[n++];
-      const [w, d, x, z] = size(rect);
-      const builder = V4_PROPS[prop.image.replace(/^.*\/|\.png$/g, '')] ?? builderFor(prop.image);
-      place(builder(w, d, noise(prop.x + prop.y * 3)), x, z, rect);
+      place(propBuilder(map.id,p),map.solids[n++],noise(p.x+3*p.y),name==='rocks');
     }
-    for (const rect of map.solids.slice(n)) {
-      const [w, d, x, z] = size(rect);
-      place(rubble(w, d, noise(rect.x0 + rect.y0)), x, z, null);
+    for(const rect of map.solids.slice(n)) place(rubble,rect,noise(rect.x0+rect.y0));
+    const pit=map.decals.find(p=>p.image.endsWith('/turntable.png'));
+    if(pit){
+      const x=pit.x*S,z=pit.y*S,m=model(x,z).model;
+      m.at(x,0,z,0,()=>turntable(m,pit.size![0]*S/2));
     }
-    // The yellow beam the four crane legs carry. It blocks nothing and casts a shadow.
-    const legs = map.props.filter((p) => p.image.endsWith('crane_leg.png'));
-    if (legs.length) {
-      const xs = legs.map((p) => p.x * S), zs = legs.map((p) => p.y * S);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-      place({ solid: [x0, x1].map((x) => box(0xb08a2e, 0.18, 0.22, z1 - z0 + 0.3, x - (x0 + x1) / 2, 4, 0)), height: 0 }, (x0 + x1) / 2, (z0 + z1) / 2, null);
+    if(map.id==='railyard'){
+      const cell=model(39.75,42), m=cell.model, from=m.count;
+      for(const x of [37,42.5]) m.box(0xc68f30,.321,.31,5.39,x,4,42,Finish.Iron);
+      m.box(0xc68f30,5.83,.348,.444,39.75,4.312,42,Finish.Iron);
+      cell.props.push({rect:{x0:3680,x1:4270,y0:3930,y1:4470},reach:330,from,to:m.count,opacity:0});
     }
-
-    for (const chunk of chunks.values()) {
-      const solid = chunk.solid.length ? mesh(chunk.solid, propPainted) : null;
-      const glow = chunk.glow.length ? new THREE.Mesh(merge(chunk.glow), propGlowing) : null;
-      if (solid) solid.castShadow = solid.receiveShadow = true;
-      for (const m of [solid, glow]) if (m) this.root.add(m);
-      for (const t of chunk.tall) {
-        if (solid) t.tall.parts.push({ mesh: solid, from: t.solid[0], count: t.solid[1] });
-        if (glow && t.glow[1]) t.tall.parts.push({ mesh: glow, from: t.glow[0], count: t.glow[1] });
-      }
+    dress(map,(x,z)=>model(x,z).model);
+    for(const cell of cells.values()){
+      const mesh=new THREE.Mesh(cell.model.geometry(),this.paints.opaque);
+      mesh.castShadow=mesh.receiveShadow=true;
+      mesh.customDepthMaterial=this.paints.depth;
+      this.root.add(mesh);
+      lights.push(...cell.model.lights);
+      if(!cell.props.length) continue;
+      const veil = new THREE.Mesh(mesh.geometry,this.paints.ghost);
+      veil.visible=false;
+      veil.renderOrder=-8;
+      this.root.add(veil);
+      this.cells.push({ mesh, veil, props:cell.props });
     }
-
-    // The map's edge: a low wall just outside it.
-    const side = MAP_SIZE * S;
-    this.root.add(mesh([
-      box(0x2a201c, side + 0.6, 0.45, 0.3, side / 2, 0, -0.15), box(0x2a201c, side + 0.6, 0.45, 0.3, side / 2, 0, side + 0.15),
-      box(0x2a201c, 0.3, 0.45, side, -0.15, 0, side / 2), box(0x2a201c, 0.3, 0.45, side, side + 0.15, 0, side / 2),
-    ]));
+    this.lamps=lights;
+    const glow=halos(lights);
+    glow.userData.own=true;
+    this.root.add(glow);
+    const wet=map.id==='hospital'||map.id==='city';
+    const image=wet?reflection(this.renderer,this.root.children.filter((m): m is THREE.Mesh => m instanceof THREE.Mesh && m.material===this.paints.opaque),PITCH):undefined;
+    this.current={map,light:lightField(lights,footprints,image)};
+    this.root.add(air(map.id));
+    this.ground(map);
   }
 
-  /** Props without a collision box are walked over, so they are kept flat. */
-  private walkable(image: string): Built {
-    if (image.includes('bridge')) {
-      const solid = [];
-      for (let i = 0; i < 14; i++) solid.push(box(i % 2 ? 0x8d6c46 : 0x9b7a51, 0.33, 0.07, 2.5, -2.13 + i * 0.328, 0.03, 0));
-      for (const z of [-1.3, 1.3]) solid.push(box(0x5e4528, 4.7, 0.14, 0.12, 0, 0.03, z));
-      return { solid, height: 0.2 };
+  private illuminate(x:number,z:number,dt:number) {
+    // Keep the shader's light count fixed. Fade out a lamp before moving it to a new fixture.
+    const distance = (p:Lamp) => (p.x-x)**2+(p.z-z)**2;
+    this.lamps.sort((a,b)=>distance(a)-distance(b));
+    for(let i=0;i<this.localLights.length;i++){
+      const light=this.localLights[i];
+      const p=this.lamps[i];
+      if(!p){light.intensity=0;continue;}
+      const same=light.userData.fixture===p;
+      const intensity=same?Math.min(5,Math.max(0,8-Math.sqrt(distance(p))))*p.size:0;
+      light.intensity+=(intensity-light.intensity)*(1-Math.exp(-dt*13));
+      if(!same&&light.intensity<.06) {
+        light.position.set(p.x,Math.max(.5,p.y-.18),p.z+.105);
+        light.color.setHex(p.color);
+        light.distance=4.2;
+        light.userData.fixture=p;
+      }
     }
-    if (image.includes('log')) return { solid: [box(0x6b4d2f, 1.1, 0.08, 0.2, 0, 0.02, 0).rotateY(0.3)], height: 0.1 };
-    return { solid: [box(0x74756e, 0.3, 0.06, 0.3)], height: 0.1 };
   }
 
-  /** Fades whatever hides a living hero of the team. Positions are in sim units. */
-  reveal(heroes: { x: number; y: number }[]) {
-    for (const t of this.tall) {
-      const hides = heroes.some((h) => h.x > t.rect.x0 - 70 && h.x < t.rect.x1 + 70 && h.y < t.rect.y1 && h.y > t.rect.y0 - t.reach - 40);
-      if (hides === t.faded) continue;
-      t.faded = hides;
-      for (const { mesh: m, from, count } of t.parts) {
-        const ghost = m.geometry.attributes.ghost as THREE.BufferAttribute;
-        (ghost.array as Float32Array).fill(hides ? 1 : 0, from, from + count);
-        ghost.addUpdateRange(from, count);
-        ghost.needsUpdate = true;
+  reveal(heroes: {x:number;y:number}[], dt: number, focus?: {x:number;y:number}) {
+    this.paints.wind.value=performance.now()*.001;
+    if(focus) this.illuminate(focus.x*S,focus.y*S,dt);
+    for(const cell of this.cells){
+      let visible=false;
+      for(const p of cell.props){
+        const b=p.rect;
+        const hides=heroes.some(h=>h.x>b.x0-47 && h.x<b.x1+47 && h.y<b.y1+4 && h.y>b.y0-p.reach-44);
+        const next = hides ? Math.min(1,p.opacity+dt*6) : Math.max(0,p.opacity-dt*6);
+        visible ||= next>0;
+        if(next===p.opacity) continue;
+        p.opacity=next;
+        const attr=cell.mesh.geometry.attributes.fade as THREE.BufferAttribute;
+        attr.array.fill(next,p.from,p.to);
+        attr.addUpdateRange(p.from,p.to-p.from);
+        attr.needsUpdate=true;
       }
+      cell.veil.visible=visible;
     }
   }
 }
