@@ -1,5 +1,6 @@
 // Which sounds a change between two snapshots calls for. Pure, so it can be tested.
 import type { Fx, ProjKind, Snapshot } from '../../shared/protocol';
+import { mood } from './danger';
 
 export const SFX = [
   'shot_rifle', 'shot_cannon', 'shot_bow', 'shot_magic', 'hit', 'zombie_death', 'zombie_groan', 'player_hurt',
@@ -8,25 +9,52 @@ export const SFX = [
 export type Sfx = (typeof SFX)[number];
 export type Music = 'menu' | 'run' | 'boss';
 
-/** Seconds between two plays of one sound, how much its pitch varies, and its loudness. */
-export const SOUND_RULES: Record<Sfx, { gap: number; vary: number; gain: number }> = {
-  shot_rifle: { gap: 0.09, vary: 0.05, gain: 0.35 },
-  shot_cannon: { gap: 0.12, vary: 0.05, gain: 0.5 },
-  shot_bow: { gap: 0.1, vary: 0.06, gain: 0.45 },
-  shot_magic: { gap: 0.1, vary: 0.06, gain: 0.4 },
-  hit: { gap: 0.07, vary: 0.1, gain: 0.25 },
-  zombie_death: { gap: 0.09, vary: 0.2, gain: 0.45 },
-  zombie_groan: { gap: 3, vary: 0.15, gain: 0.35 },
-  player_hurt: { gap: 0.35, vary: 0.05, gain: 0.7 },
-  levelup: { gap: 0.3, vary: 0, gain: 0.8 },
-  card_pick: { gap: 0.1, vary: 0, gain: 0.6 },
-  countdown_tick: { gap: 0.2, vary: 0, gain: 0.7 },
-  countdown_go: { gap: 0.2, vary: 0, gain: 0.8 },
-  pickup_xp: { gap: 0.08, vary: 0.08, gain: 0.3 },
-  chest_open: { gap: 0.2, vary: 0.03, gain: 0.7 },
-  boss_roar: { gap: 4, vary: 0, gain: 1 },
-  ui_click: { gap: 0.05, vary: 0, gain: 0.5 },
+/**
+ * gap: seconds between two plays. vary and varyGain: how much pitch and loudness differ between
+ * plays. voices: how many may sound at once.
+ */
+export const SOUND_RULES: Record<Sfx, { gap: number; vary: number; gain: number; varyGain: number; voices: number }> = {
+  shot_rifle: { gap: 0.09, vary: 0.06, gain: 0.3, varyGain: 0.25, voices: 3 },
+  shot_cannon: { gap: 0.12, vary: 0.07, gain: 0.45, varyGain: 0.2, voices: 3 },
+  shot_bow: { gap: 0.1, vary: 0.08, gain: 0.4, varyGain: 0.25, voices: 3 },
+  shot_magic: { gap: 0.1, vary: 0.08, gain: 0.35, varyGain: 0.25, voices: 3 },
+  hit: { gap: 0.07, vary: 0.12, gain: 0.28, varyGain: 0.3, voices: 3 },
+  zombie_death: { gap: 0.09, vary: 0.2, gain: 0.4, varyGain: 0.3, voices: 3 },
+  zombie_groan: { gap: 3, vary: 0.15, gain: 0.35, varyGain: 0.3, voices: 2 },
+  player_hurt: { gap: 0.35, vary: 0.05, gain: 0.7, varyGain: 0.1, voices: 2 },
+  levelup: { gap: 0.3, vary: 0, gain: 0.75, varyGain: 0, voices: 1 },
+  card_pick: { gap: 0.1, vary: 0.02, gain: 0.55, varyGain: 0.1, voices: 2 },
+  countdown_tick: { gap: 0.2, vary: 0, gain: 0.6, varyGain: 0, voices: 2 },
+  countdown_go: { gap: 0.2, vary: 0, gain: 0.7, varyGain: 0, voices: 2 },
+  pickup_xp: { gap: 0.08, vary: 0.1, gain: 0.32, varyGain: 0.3, voices: 3 },
+  chest_open: { gap: 0.2, vary: 0.03, gain: 0.65, varyGain: 0.1, voices: 2 },
+  boss_roar: { gap: 4, vary: 0, gain: 0.9, varyGain: 0, voices: 1 },
+  ui_click: { gap: 0.05, vary: 0.04, gain: 0.4, varyGain: 0.1, voices: 2 },
 };
+
+/** Effects that may sound at once, all cues together. Calls that matter get through anyway. */
+export const MAX_VOICES = 14;
+const ALWAYS: ReadonlySet<string> = new Set<Sfx>(['player_hurt', 'levelup', 'countdown_tick', 'countdown_go', 'chest_open', 'boss_roar', 'ui_click']);
+
+/** Counts what is sounding now, so a crowd of the same effect cannot pile up. */
+export class Voices {
+  private now = new Map<string, number>();
+  private total = 0;
+
+  free(name: string, limit: number) {
+    return (this.now.get(name) ?? 0) < limit && (this.total < MAX_VOICES || ALWAYS.has(name));
+  }
+
+  /** Takes a voice and returns the function that gives it back. */
+  take(name: string) {
+    this.now.set(name, (this.now.get(name) ?? 0) + 1);
+    this.total++;
+    return () => {
+      this.now.set(name, this.now.get(name)! - 1);
+      this.total--;
+    };
+  }
+}
 
 export const SHOT_SOUND: Record<ProjKind, Sfx | null> = {
   round: 'shot_rifle', shell: 'shot_cannon', arrow: 'shot_bow', hook: 'shot_bow', seed: 'shot_magic', blade: null,
@@ -68,5 +96,9 @@ export function cuesFor(before: Snapshot | null, now: Snapshot, you: number): Sf
   return out;
 }
 
-export const musicFor = (s: Snapshot): Music =>
-  s.ph === 'won' || s.ph === 'lost' ? 'menu' : s.boss ? 'boss' : 'run';
+/** The track for a snapshot. It also tells the music how much danger this snapshot shows. */
+export const musicFor = (s: Snapshot): Music => {
+  if (s.ph === 'won' || s.ph === 'lost') return 'menu';
+  mood.observe(s);
+  return s.boss ? 'boss' : 'run';
+};
