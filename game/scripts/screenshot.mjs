@@ -1,5 +1,5 @@
 // Screenshots and frame times of the 3D client, against a real server in this process.
-//   npm run screenshot [-- menu maps crowd boss quests old perf circles heroes chest pause]
+//   npm run screenshot [-- menu maps crowd boss quests escort old perf circles heroes chest pause]
 // Writes to ../docs/screens/v4/. PORT sets the port (3130).
 import { register } from 'tsx/esm/api';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +14,7 @@ const { spawnEnemy } = await import('../server/sim/enemies.ts');
 const { rollChoices } = await import('../server/sim/levelup.ts');
 const { refreshStats } = await import('../server/sim/players.ts');
 const { startQuest, markCrate, endQuest, DROPS } = await import('../server/sim/quests.ts');
+const { startMapQuest } = await import('../server/sim/mapQuest.ts');
 const { makeBrain } = await import('./bot-brain.ts');
 const wire = await import('../shared/wire.ts');
 const { ENEMY_TYPES } = await import('../shared/types.ts');
@@ -171,6 +172,29 @@ function crowd(world, count) {
 
 const TEAM = ['sivra', 'brontel', 'torven'];
 const scenes = {
+  // The escort step of the rail yard: the powder car, its route and the circle that moves it.
+  async escort() {
+    const { page, world } = await run('ESCT', 'Brontel', { map: 4, others: ['sivra'] });
+    world.spawning = false;
+    clear(world);
+    startMapQuest(world);
+    const q = world.mapQuest;
+    const index = q.row.steps.findIndex((s) => s.kind === 'escort');
+    const step = q.row.steps[index];
+    const start = step.path[0];
+    Object.assign(q, { step: index, kind: 'escort', count: 0, cans: [], need: 1,
+      points: [{ x: start.x, y: start.y, r: step.radius * 1.2, need: step.seconds, progress: 0, done: false }] });
+    const hold = setInterval(() => {
+      const at = q.points[0];
+      world.players.forEach((o, k) => Object.assign(o, { x: at.x - 60 + k * 120, y: at.y + 130, hp: o.stats.maxHp }));
+    }, 20);
+    await sleep(4000);
+    await shot(page, 'quest-escort');
+    console.log('escort', JSON.stringify(q.points[0]));
+    clearInterval(hold);
+    await page.context().close();
+  },
+
   async menu() {
     const page = await visit('?debug=1');
     await sleep(2500);
