@@ -1,0 +1,27 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "directional": true,
+  "rows": {
+    "attack_down": {
+      "row": 0,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_up": {
+      "row": 1,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_right": {
+      "row": 2,
+      "frames": 4,
+      "fps": 14
+    },
+    "attack_left": {
+      "row": 3,
+      "frames": 4,
+      "fps": 14
+    }
+  }
+}
