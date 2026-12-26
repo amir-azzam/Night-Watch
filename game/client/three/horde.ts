@@ -14,6 +14,7 @@ import { bake, infected, kinds as KINDS, loops, strideLength, type Walker, type 
 export type ZombieClip = Clip | 'rise';
 const CAP = 420;
 const CORPSE_CAP = 40;
+const NEAR = 430; // units from your hero. Beyond this the lighter model is drawn.
 const RISE_SECONDS = .7;
 const WALKERS = Object.keys(KINDS) as Walker[];
 const TINTS = [[1,1,1],[.8,.88,.98],[.95,.86,.76],[1.1,1.02,.9],[.76,.72,.72]] as const;
@@ -134,7 +135,9 @@ interface Body {
 
 export class Horde {
   private poses: Poses | null = null;
-  private bodies = new Map<Variant, Body>();
+  // By variant, and once more with ' far' for the lighter model.
+  private bodies = new Map<string, Body>();
+  private focus: { x: number; y: number } | undefined;
   private uniforms = { bones: { value: null as THREE.Texture | null } };
   private shadows: THREE.InstancedMesh;
   private zombies = new Map<number, Zombie>();
@@ -146,6 +149,9 @@ export class Horde {
   private pos = new THREE.Vector3();
   private size = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
+  // What the camera saw in the last frame. Nobody outside it is drawn.
+  private view: THREE.Frustum | null = null;
+  private sphere = new THREE.Sphere();
   /** Hits taken this frame, for the damage numbers. */
   damage: EnemyDamage[] = [];
   /** Where something died this frame, for the splats. */
@@ -161,6 +167,11 @@ export class Horde {
     );
     this.shadows.frustumCulled = false;
     this.shadows.count = 0;
+    const seen = new THREE.Matrix4();
+    this.shadows.onBeforeRender = (_renderer, _scene, camera) => {
+      this.view ??= new THREE.Frustum();
+      this.view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    };
     scene.add(this.shadows);
     this.build(bake());
   }
@@ -175,8 +186,8 @@ export class Horde {
     const material = new THREE.MeshLambertMaterial({ map: painted() });
     animated(material, this.uniforms);
     for (const type of WALKERS) {
-      for (const variant of KINDS[type].bodies) {
-        const geometry = infected(variant);
+      for (const variant of KINDS[type].bodies) for (const far of [false, true]) {
+        const geometry = infected(variant, far);
         geometry.setAttribute('zcolor', geometry.attributes.color);
         geometry.deleteAttribute('color');
         const cap = type === 'brute' ? 60 : type === 'bloater' || type === 'spitter' ? 120 : CAP;
@@ -192,7 +203,7 @@ export class Horde {
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.count = 0;
         this.scene.add(mesh);
-        this.bodies.set(variant, { type, mesh, frames, tint, flash, count: 0 });
+        this.bodies.set(far ? variant + ' far' : variant, { type, mesh, frames, tint, flash, count: 0 });
       }
     }
   }
@@ -222,6 +233,7 @@ export class Horde {
   update(list: Lerped[], heroes: { x: number; y: number; ls: number }[], telegraphs: TelegraphSnap[], focus: { x: number; y: number } | undefined, dt: number) {
     // The first snapshot of a run or of a new place is not a summoning.
     const settled = this.zombies.size > 0;
+    this.focus = focus;
     this.damage.length = 0;
     this.deaths.length = 0;
     const present = new Set<number>();
@@ -367,7 +379,13 @@ export class Horde {
     const put = (z: Zombie, sink: number) => {
       if (n >= CAP + CORPSE_CAP) return;
       const kind = KINDS[z.type];
-      const body = this.bodies.get(kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length])!;
+      // Room for raised arms, and for the camera to move before the next frame.
+      this.sphere.center.set(z.x * S, kind.height * .5, z.y * S);
+      this.sphere.radius = kind.height * .8 + .6;
+      if (this.view && !this.view.intersectsSphere(this.sphere)) return;
+      const variant = kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length];
+      const far = z.clip === 'die' || !!this.focus && Math.hypot(z.x - this.focus.x, z.y - this.focus.y) > NEAR;
+      const body = this.bodies.get(far ? variant + ' far' : variant)!;
       const i = body.count;
       if (i >= body.mesh.instanceMatrix.count) return;
       body.count++;
@@ -383,12 +401,12 @@ export class Horde {
       body.mesh.setMatrixAt(i, this.matrix);
       const tint = TINTS[Math.floor(z.seed * 131) % TINTS.length];
       body.tint.setXYZ(i, tint[0], tint[1], tint[2]);
-      // Zombies are under fire most of the time, so the flash is faint.
+      // Zombies are under fire most of the time, so every tint is faint. Your hero has to stand out.
       if(z.clip==='die') body.flash.setXYZW(i,0,0,0,-Math.min(1,z.clipT*2.8));
       else if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 0.82, 0.74, 0.1);
       else if (z.swell) body.flash.setXYZW(i, 0.77, 0.12, 0.1, 0.36);
-      else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.45, 0.7, 0.22);
-      else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.2, 0.4, 0.7, 0.15);
+      else if (z.flags & EF.stun) body.flash.setXYZW(i, 0.25, 0.45, 0.7, 0.1);
+      else if (z.flags & EF.slow) body.flash.setXYZW(i, 0.2, 0.4, 0.7, 0.06);
       else body.flash.setXYZW(i, 0, 0, 0, 0);
       const current = this.frame(z.type,z.clip,z.clipT);
       if(z.blend < 1 || z.clip === 'rise') {

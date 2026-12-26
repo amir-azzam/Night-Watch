@@ -131,8 +131,12 @@ export class Tailor {
     return piece;
   }
 
+  /** The big pieces come first. `userData.bulk` is where the studs, straps and curls start. */
   finish() {
-    const g = mergeGeometries(this.parts,false)!;
+    const bulky = (p:T.BufferGeometry) => { p.computeBoundingSphere(); return p.boundingSphere!.radius>7; };
+    const big = this.parts.filter(bulky), small = this.parts.filter(p=>!big.includes(p));
+    const g = mergeGeometries([...big,...small],false)!;
+    g.userData.bulk = big.reduce((n,p)=>n+p.attributes.position.count,0);
     this.parts.forEach(p=>p.dispose());
     this.parts.length=0;
     return g;

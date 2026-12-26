@@ -159,11 +159,12 @@ try {
     if(parts.has('horde')) await capture('infected', kinds => {
       const g = window.gameScene, s = g.stage;
       for(const {view} of g.heroes.values()) view.root.visible=false;
+      // The horde leaves out whoever the last frame did not show, so point the camera first.
+      s.camera.position.set(24,4.3,34); s.camera.lookAt(24,1.3,24); s.render();
       const list = [0,1,2,3,4,5].map((kind,i)=>({id:11+i,kind:kinds.indexOf(['shambler','runner','spitter','bloater','brute','nest'][kind]),x:2010+i*150,y:2400,extra:100,flags:0}));
       const heroes = [{x:2400,y:4400,ls:0}];
       for(let i=0;i<45;i++) g.horde.update(list,heroes,[],undefined,1/60);
       g.fixtures.update(list,null,[],heroes,5,7,6,.016);
-      s.camera.position.set(24,4.3,34); s.camera.lookAt(24,1.3,24);
     }, ENEMY_TYPES);
     if(parts.has('boss')) for(const split of [false,true]) await capture(split?'split':'tank', split => {
       const g = window.gameScene, s = g.stage;
@@ -180,7 +181,9 @@ try {
       const ps=snap.ps.map((p,k)=>({...p,h:['pella','tullo','torven','sivra'][k],x:2150+165*k,y:2640,aim:-1.4,ls:0,inv:false}));
       const tank={id:999,x:2400,y:2280,kind:6,extra:40};
       const boss={hp:40,mhp:100,enraged:false,stunned:false,mark:0};
-      s.forget(); g.look(ps[0],tank,1);
+      s.forget();
+      // The camera that leans toward her lives in the renderer here and in the stage on the maps branch.
+      if(g.look) g.look(ps[0],tank,1); else s.follow(ps[0].x,ps[0].y,1,tank,[]);
       g.circles.begin(0); g.drawPlayers(ps,snap,0,.016); g.circles.commit();
       for(let i=0;i<25;i++) g.fixtures.update([tank],boss,i<16?[{a:1.02,arc:2.094,p:.87,o:0}]:[],ps,5,7,6,1/60);
     });
@@ -219,7 +222,7 @@ try {
     if(parts.has('maps')) for(const [i,map] of ['city','camp','farm','hospital','railyard'].entries()) {
       await capture(map, ({i,map,crew})=>{
         const g=window.gameScene,s=g.stage, snap=g.deps.interp.latest;
-        g.reset(); g.map.show(map); s.setLook(map); s.follow(2400,2400,1);
+        g.reset(); g.map.show(map); s.setLook(map); s.follow(2400,2400,1); s.render();
         const ps=snap.ps.map((p,k)=>({...p,h:crew[(i*2+k)%10],x:2150+165*k,y:2450,aim:.98,ls:0,ev:false,inv:false}));
         g.circles.begin(0); g.drawPlayers(ps,snap,0,.016);g.circles.commit();
         const list=Array.from({length:12},(_,k)=>({id:11+k,kind:k%5,x:1900+170*(k%6),y:2100+145*(k%2),extra:100,flags:0}));

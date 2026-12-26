@@ -109,7 +109,7 @@ it('batches 200 walkers, caps corpses and clears them after sinking',()=>{
   const count=()=>bodies.reduce((n,b)=>n+b.count,0);
   horde.update(enemies,[start],[],start,1/60);
   expect(count()).toBe(200);
-  expect(bodies.length).toBeLessThanOrEqual(8);
+  expect(bodies.length).toBeLessThanOrEqual(16); // eight people, each in a near and a far model
   horde.update([],[start],[],start,1/60);
   expect(horde.deaths).toHaveLength(200);
   expect(count()).toBe(40);

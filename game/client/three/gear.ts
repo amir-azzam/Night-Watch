@@ -266,7 +266,23 @@ export function outfit(t:Tailor,id:HeroId,ev:boolean) {
       for(const s of both) back(block(8*s,54,-27,3,7,4,1),iron,.5);
       for(let i=-4;i<=4;i++) back(tube([i*3.6,30-Math.sqrt(610-(i*3.6)**2),-37],[i*3.6,-3+5*Math.abs(Math.cos(i*7.5))-Math.abs(i),-38],1.8,.12,5),0xcfe9f2,.7,.12);
       for(const z of [-18,-32]) back(ring(0,30,z,25,1.4,28),iron,.6);
-      hose([-16,26,-26],[-17,18,25]);
+      // The hose from the flask to the cannon hangs between the spine and the hand. It is shaped as it
+      // looks when she aims, with the hand held at `aiming`. Each point is then moved to where the
+      // blend of both joints puts it back on that shape, so it stays joined to both in every pose.
+      const aiming=new T.Matrix4().fromArray([0.718,0.049,-0.694,0,0.125,0.972,0.197,0,0.685,-0.228,0.692,0,-16,24,28,1]);
+      const path=new T.CatmullRomCurve3([[-19,15,-34],[-34,1,-27],[-45,-7,-6],[-42,4,14],[-31,22,19],[-20,30,25]].map(p=>new T.Vector3(...p)));
+      const pipe=t.put('spine',new T.TubeGeometry(path,34,2.6,8),0x57524d,.4), {position:at,uv:along,skinIndex,skinWeight}=pipe.attributes;
+      const middle=new T.Vector3(), rim=new T.Vector3(), blend=new T.Matrix4(), still=new T.Matrix4().elements;
+      for(let i=0;i<at.count;i++) {
+        const u=along.getX(i), k=T.MathUtils.smoothstep(u,.15,.9);
+        path.getPointAt(u,middle);
+        rim.fromBufferAttribute(at,i).sub(middle).multiplyScalar(Math.round(u*34)%2?1.18:.88).add(middle);
+        rim.applyMatrix4(blend.fromArray(aiming.elements.map((v,j)=>k*v+(1-k)*still[j])).invert());
+        at.setXYZ(i,rim.x,rim.y,rim.z);
+        skinIndex.setY(i,joints.indexOf('handR'));
+        skinWeight.setXY(i,1-k,k);
+      }
+      pipe.computeVertexNormals();
       raise(0,'hips',[[240,358,254,372]],1);
       // A winch at the belt.
       belt(tube([-25,-10,2],[-17,-10,2],8.4,8.4,16),0x6d665e,.5);

@@ -13,10 +13,10 @@ interface Pattern {
 export const patterns:Record<HeroId,Pattern> = {
   pella:   { height:184,width:.96,front:292,back:772,girth:57,coat:0x2b2a2b,pants:0x2b2a2b,boots:0x1a1a1b,glove:0x5b3a24,crown:0x15110f, face:0x7a4b32,chin:210,brow:166 },
   sivra:   { height:178,width:1.04,front:288,back:741,girth:76,coat:0x1e2a44,pants:0x1e2a44,boots:0x141416,glove:0x3e7fc1,crown:0xc4c8cc, face:0x5a3a28,chin:188,brow:130 },
-  brontel: { height:198,width:1.28,front:288,back:797,girth:96,coat:0x3b4148,pants:0x3b4148,boots:0x141619,glove:0x17181b,crown:0x2e3338, face:0xb7896b,chin:190,brow:145 },
+  brontel: { height:198,width:1.38,front:288,back:797,girth:96,coat:0x3b4148,pants:0x3b4148,boots:0x141619,glove:0x17181b,crown:0x2e3338, face:0xb7896b,chin:190,brow:145 },
   ombru:   { height:194,width:1.16,front:302,back:760,girth:88,coat:0xc9ced3,pants:0x39393d,boots:0x23262a,glove:0x898986,crown:0xc9ced3, face:0x17181b,chin:214,brow:135 },
   kestil:  { height:182,width:.89,front:295,back:767,girth:56,coat:0xe23b3b,pants:0x17181b,boots:0x272427,glove:0x17181b,crown:0xe23b3b, face:0xe3b393,chin:186,brow:134 },
-  dorrum:  { height:206,width:1.22,front:309,back:770,girth:98,coat:0xf5c518,pants:0x5b432c,boots:0x3a2a1c,glove:0xd9b49a,crown:0xd9b49a, face:0xd9b49a,chin:180,brow:121 },
+  dorrum:  { height:206,width:1.36,front:309,back:770,girth:98,coat:0xf5c518,pants:0x5b432c,boots:0x3a2a1c,glove:0xd9b49a,crown:0xd9b49a, face:0xd9b49a,chin:180,brow:121 },
   veskir:  { height:196,width:.94,front:266,back:800,girth:62,coat:0x34373b,pants:0x3a3d40,boots:0x4a3522,glove:0x3b271d,crown:0x0f0d0c, face:0x3b271d,chin:178,brow:123 },
   nacreth: { height:176,width:1,front:303,back:753,girth:75,coat:0xe6e4dc,pants:0x3a434d,boots:0xc9ccc8,glove:0x27272a,crown:0x101012, face:0xc49a74,chin:174,brow:125 },
   tullo:   { height:158,width:.97,front:318,back:755,girth:64,coat:0x6e757b,pants:0x6e757b,boots:0x1b1c1f,glove:0x1b1c1f,crown:0xb6e03a, face:0xe3b797,chin:192,brow:141 },

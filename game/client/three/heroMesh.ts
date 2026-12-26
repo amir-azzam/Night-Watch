@@ -91,6 +91,11 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
   mesh.frustumCulled=false;
   mesh.castShadow=true;
   mesh.renderOrder=2;
+  // Small parts add nothing to a shadow or to a figure seen through a crowd.
+  const bulk=()=>{ mesh.geometry.setDrawRange(0,mesh.geometry.userData.bulk); };
+  const all=()=>{ mesh.geometry.setDrawRange(0,Infinity); };
+  mesh.onBeforeShadow=bulk;
+  mesh.onAfterShadow=all;
   group.add(mesh);
   // Your own hero shows through whoever stands in front. The alpha of the picture is not used for
   // anything else, so it marks what is still open: the hero writes 0 there and everything else 1.
@@ -112,12 +117,16 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         outgoingLight += vec3(1.9`);
   };
   ghost.customProgramCacheKey=()=>'crew-seen-through';
-  // Both draws test as if 30 cm closer, so ground over the edge of a sole does not count.
+  // Ground decals lie over the edge of a sole. That does not count as hidden, so leave out the
+  // lowest few centimetres.
   for(const layer of [clear,ghost]) {
     const patch=layer.onBeforeCompile;
     layer.onBeforeCompile=(shader,renderer)=>{
       patch.call(layer,shader,renderer);
-      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvec4 closer=projectionMatrix*(mvPosition+vec4(0.,0.,.3,0.)); gl_Position.z=closer.z/closer.w*gl_Position.w;');
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float standing;')
+        .replace('#include <project_vertex>','#include <project_vertex>\nstanding=(modelMatrix*vec4(transformed,1.)).y;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float standing;')
+        .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(standing<.09) discard;');
     };
   }
   const through=new T.Group();
@@ -126,6 +135,8 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
     layer.bind(rig.skeleton,new T.Matrix4());
     layer.frustumCulled=false;
     layer.renderOrder=2+i;
+    layer.onBeforeRender=bulk;
+    layer.onAfterRender=all;
     through.add(layer);
   }
   const seal=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3)),

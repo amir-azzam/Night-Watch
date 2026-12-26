@@ -36,7 +36,8 @@ const stalk=(a:Point,b:Point,r:number,tip:number,n=4)=>{
     .applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize())).translate(...p.lerp(q,.5).toArray());
 };
 
-export function infected(look:Variant) {
+/** `far` is the same person with fewer sides and no fingers, for the back of the crowd and for corpses. */
+export function infected(look:Variant,far=false) {
   const t=new Tailor(), cell=looks.indexOf(look);
   const large=look==='joined', gas=look==='overalls', runner=look==='jogger'||look==='barefoot';
   const bare=look==='gown'||look==='barefoot';
@@ -48,8 +49,10 @@ export function infected(look:Variant) {
     const [x,y,wide,tall,back]=patches[patch];
     return (view,height,across)=>at(x+(view?back:0)+wide*(.5+(view?-across:across)*.485),y+2+(tall-4)*Math.min(1,Math.max(0,(top-height)/(top-bottom))));
   }
-  const wear=(j:Joint,patch:Patch,g:Section[],sides:number,top:number,bottom:number,pleat=0)=>
-    t.put(j,cut(g,sides,lay(patch,top,bottom),pleat),0xffffff,0,0,1);
+  const wear=(j:Joint,patch:Patch,g:Section[],sides:number,top:number,bottom:number,pleat=0)=>{
+    const rows=far?g.filter((_,i)=>i===g.length-1||i%2===0):g;
+    return t.put(j,cut(rows,far?Math.max(6,sides-2):sides,lay(patch,top,bottom),pleat),0xffffff,0,0,1);
+  };
   const add=(j:Joint,g:T.BufferGeometry,c:number,glow=0)=>t.put(j,g,c,0,glow,0);
   /** Skin over a piece that has no seam of its own. */
   function flesh(j:Joint,g:T.BufferGeometry,patch:'hand'|'foot'|'bare'='hand',glow=0) {
@@ -65,6 +68,7 @@ export function infected(look:Variant) {
   const scaled=(rows:Section[],wide:number,deep=wide):Section[]=>rows.map(([y,a,b,v,u,x=0,z=0])=>[y,a*wide,b*deep,v,u,x*wide,z*deep]);
   // Gel that has grown out of a bite: one large lump, small ones around it and threads into the skin.
   function growth(j:Joint,x:number,y:number,z:number,r:number,side=1) {
+    if(far) { add(j,oval(x,y,z,r*1.05,r*1.05,r*.95,6),gel,.36); return; }
     add(j,oval(x,y,z-r*.3,r*1.14,r*1.14,r*.8,7),blood);
     add(j,blob(x,y+r*.1,z+r*.08,r*.84),gel,.3);
     add(j,oval(x+side*r*.62,y-r*.55,z+r*.1,r*.46,r*.42,r*.46,6),gel,.42);
@@ -81,7 +85,7 @@ export function infected(look:Variant) {
   wear('head','face',skull,10,24,-4);
   t.print('head',oval(0,7.4,11.2,1.5,2.6,1.7,6),(x,y)=>at(392+x*3.8,2+(24-y)*3.3));
   for(const s of [-1,1]) {
-    flesh('head',oval(9.2*s,8,-.4,1.2,2.8,1.9,5));
+    if(!far) flesh('head',oval(9.2*s,8,-.4,1.2,2.8,1.9,5));
     add('head',oval(s*3.8,9.6,9.9,1.15,1.05,.9,4),hot,1.1);
   }
   if(['coat','jogger','office','gown'].includes(look))
@@ -95,11 +99,12 @@ export function infected(look:Variant) {
     wear(`sleeve${side}`,'fore',scaled([[-31,3.7,3.9],[-24,4.8,4.8],[-12,6.9,6.9],[-3,6.7,6.9],[4,4,4]],thick*wasted*big),large?8:6,4,-31);
     const grip=thick*big;
     flesh(`hand${side}`,oval(0,-3.4,.6,4.4*grip,5.4*grip,2.8*grip,6));
-    for(let f=0;f<4;f++) {
+    if(far) flesh(`hand${side}`,stalk([0,-6*grip,1.4*grip],[0,-15*grip,3*grip],4*grip,2*grip));
+    else for(let f=0;f<4;f++) {
       const fx=(f-1.5)*2.3*grip, long=(f===1||f===2?11.4:8.8)*grip;
       flesh(`hand${side}`,stalk([fx,-6.4*grip,1.4*grip],[fx*1.4,-6.4*grip-long,(3+f%2)*grip],1.5*grip,.25));
     }
-    flesh(`hand${side}`,stalk([-s*3.6*grip,-2,1],[-s*5.8*grip,-9*grip,4*grip],1.6*grip,.4));
+    if(!far) flesh(`hand${side}`,stalk([-s*3.6*grip,-2,1],[-s*5.8*grip,-9*grip,4*grip],1.6*grip,.4));
     wear(`thigh${side}`,'leg',scaled([[-46,6.2,6.4],[-39,7,7.2],[-24,8.6,9.2],[-9,10.2,11],[4,9,10]],thick),8,4,-90,.03);
     wear(`shin${side}`,'leg',scaled([[-42,4.7,5],[-32,5.2,5.4],[-20,7,7.6],[-10,7.2,7.8],[0,6.9,7.4],[4,5.4,5.6]],thick),large?8:6,46,-42,.02);
     const boot=wear(`boot${side}`,'foot',[[-9,6,12],[-6,6.6,13],[-1,6,11.4,0,0,0,-1.4],[5,5,6.4,0,0,0,-4.4],[9,4.6,5.2,0,0,0,-4.6]],6,9,-9);
