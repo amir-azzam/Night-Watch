@@ -9,6 +9,8 @@ export const AIM_LABEL: Record<AimMode, string> = {
   cursor: 'Auto attack, mouse abilities',
 };
 
+export const AIM_ICON: Record<AimMode, string> = { manual: 'aim_manual', auto: 'aim_auto', cursor: 'aim_hybrid' };
+
 /** The room code as four tiles, like a radio channel. */
 export const codeTiles = (room: string) =>
   el('div', { class: 'code' }, ...[...room].map((letter) => el('span', { text: letter })));
@@ -47,6 +49,7 @@ const HELP: [title: string, lines: string[]][] = [
   ['Goal', [
     'Stay alive until the Hive Mother arrives, then kill it.',
     'Zombies drop gems. Gems fill the team experience bar.',
+    'Every run pays gold, win or lose. Spend it in the Shop on the main menu.',
     'Each level pauses the game. Everyone picks one of three cards, or two late in the run.',
   ]],
   ['Controls', [
@@ -57,9 +60,14 @@ const HELP: [title: string, lines: string[]][] = [
     'Your weapons fire by themselves.',
     'Press space to dodge. You cannot be hurt during it. It recharges in 4 seconds.',
     'Press Q, E, F and R to cast. They unlock at levels 1, 2, 4 and 6.',
-    'Hold G at a crate to open it.',
-    'Press 1, 2 or 3 to pick a card.',
+    'Hold G at a crate or a chest to open it.',
+    'Press 1 to 4 to pick a card.',
     'Hold Tab for the scoreboard. Press Esc for settings.',
+  ]],
+  ['Builds', [
+    'Chests, brutes and crates give items. Three items of one set turn its bonus on.',
+    'Each hero has a task. Finish it and the class weapon evolves at the next level up.',
+    'Each map has a quest of its own, shown under the timer.',
   ]],
   ['Crates', [
     'A column of light marks a crate. Opening it starts a quest.',

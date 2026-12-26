@@ -130,6 +130,25 @@ export function buildTextures(scene: Phaser.Scene) {
     });
   }
 
+  // A root cluster: pale gel roots around a knot, for the farm's quest.
+  make(scene, 'e_root', 180, 180, (c) => {
+    c.translate(90, 90);
+    c.lineCap = 'round';
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + 0.4;
+      for (const [width, color] of [[17, '#1c1710'], [9, '#8c7a55']] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(Math.cos(a + 0.5) * 48, Math.sin(a + 0.5) * 48, Math.cos(a) * 76, Math.sin(a) * 76);
+        c.stroke();
+      }
+    }
+    circle(c, 0, 0, 34, '#6c5c3e', '#1c1710', 5);
+    for (const [x, y, r] of [[-10, -8, 11], [12, 2, 9], [-4, 14, 7]]) circle(c, x, y, r, '#c3cf6a', '#3a3f14', 3);
+  });
+
   // A blotch with droplets, white so each zombie type can tint it.
   make(scene, 'splat', 96, 96, (c) => {
     let seed = 23;

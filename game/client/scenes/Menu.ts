@@ -2,6 +2,7 @@
 import { HEROES } from '../../shared/data/heroes';
 import { el } from '../dom';
 import { parseInvite } from '../invite';
+import { onProfile, profile } from '../profile';
 import { codeTiles, howToPlay, settingsForm } from '../ui/parts';
 
 const root = () => document.getElementById('lobby')!;
@@ -9,6 +10,7 @@ const root = () => document.getElementById('lobby')!;
 export interface MenuActions {
   play: (name: string) => void;
   join: (room: string, name: string) => void;
+  shop: () => void;
 }
 
 const show = (screen: string, ...children: Node[]) => {
@@ -35,6 +37,9 @@ function crew() {
     ...(['sivra', 'brontel', 'torven', 'kestil'] as const).map((id) => el('img', { src: `art/full/${id}.png`, alt: HEROES[id].name })));
 }
 
+const goldLine = () => (profile.view ? `${profile.view.gold} gold` : '');
+onProfile(() => { for (const node of document.querySelectorAll('.menu-gold')) node.textContent = goldLine(); });
+
 export function showMenu(actions: MenuActions) {
   const name = nameField();
   show('menu',
@@ -45,6 +50,7 @@ export function showMenu(actions: MenuActions) {
       el('nav', {},
         el('button', { class: 'primary', text: 'Play', onclick: () => actions.play(name.read()) }),
         el('button', { text: 'Join', onclick: () => showJoin(actions, null) }),
+        el('button', { class: 'shop-link', onclick: actions.shop }, el('span', { text: 'Shop' }), el('small', { class: 'menu-gold', text: goldLine() })),
         el('button', { text: 'Settings', onclick: () => showPanel(actions, 'Settings', settingsForm()) }),
         el('button', { text: 'How to play', onclick: () => showPanel(actions, 'How to play', howToPlay()) }),
       ),

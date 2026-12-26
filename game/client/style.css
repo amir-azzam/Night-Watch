@@ -242,3 +242,63 @@ kbd { font: 500 12px/16px ui-monospace, "IBM Plex Mono", monospace; color: var(-
   .detail { grid-template-columns: 1fr; height: auto; }
   .figure { height: 260px; }
 }
+
+/* Menu gold, shop and payout */
+.menu nav button.shop-link { display: flex; justify-content: space-between; align-items: center; }
+.shop-link small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.coin { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
+.purse { display: flex; align-items: center; font-size: 18px; font-variant-numeric: tabular-nums; }
+.purse .coin { width: 24px; height: 24px; }
+.screen.shop { padding-top: 20px; }
+.shop .sheet { width: min(1040px, 100%); gap: 10px; }
+.shop .error:empty { display: none; }
+.upgrades, .unlocks { list-style: none; display: grid; gap: 8px; }
+.upgrades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.upgrades li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.upgrades li > img { width: 40px; height: 40px; }
+.upgrades p, .unlocks p { color: var(--second); font-size: 12px; line-height: 16px; }
+.ranks { display: flex; gap: 3px; align-items: center; margin-top: 3px; }
+.ranks i { width: 14px; height: 5px; border-radius: 2px; background: #34363c; }
+.ranks i.owned { background: var(--accent); }
+.ranks small { margin-left: 6px; color: var(--muted); font-size: 11px; }
+button.buy { min-width: 92px; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.maxed { min-width: 92px; text-align: center; color: var(--muted); }
+.unlocks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.unlocks li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 10px; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.unlocks .face { width: 40px; height: 40px; object-fit: cover; object-position: top; border-radius: 6px; }
+.unlocks button { grid-column: 1 / -1; min-height: 30px; }
+.reroll { margin-top: 4px; }
+.results { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+.payout { display: flex; flex-direction: column; gap: 8px; min-width: 260px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.payout dl > div { display: flex; justify-content: space-between; gap: 24px; font-size: 13px; }
+.payout dt { color: var(--second); }
+.payout dd { font-variant-numeric: tabular-nums; }
+.payout .total { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; font-size: 16px; }
+.payout .muted { font-size: 12px; max-width: 260px; }
+.about .tabs { grid-template-columns: repeat(3, 1fr); }
+.builds h2 { color: var(--text); }
+.builds b { color: var(--text); }
+.builds small { color: var(--muted); font-size: 12px; }
+
+/* HUD: the right column of goals, the item line and the aim mode */
+#hud > .side { top: 12px; right: 12px; width: 240px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.side .stats { position: static; }
+.aim { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.aim img { width: 18px; height: 18px; }
+.tasks { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.task { background: var(--hud); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12px; line-height: 16px; }
+.task b { font-size: 13px; }
+.task p { color: var(--second); }
+.task.done { border-color: rgba(224, 163, 58, .55); }
+.bar.task { height: 5px; margin-top: 4px; }
+.bar.task i { background: var(--accent); }
+.items:empty { display: none; }
+.items .slot { height: 24px; }
+.items img { width: 16px; height: 16px; }
+.slot.set { color: var(--second); }
+.slot.set.on { color: var(--text); border-color: #e7b55b; }
+.ability .dodge-art { position: absolute; top: 4px; right: 6px; width: 20px; height: 20px; z-index: 1; }
+.board-items { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 13px; }
+.board-items li { display: flex; gap: 10px; }
+.board-items span { color: var(--second); }
+.board h2 { margin-top: 8px; }

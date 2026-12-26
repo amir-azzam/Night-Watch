@@ -1,5 +1,6 @@
 // The cards of a pick, who is still choosing, and the countdown back into the run.
 import type { Snapshot } from '../../shared/protocol';
+import type { PickSource } from '../../shared/types';
 import { audio } from '../audio/audio';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
@@ -32,7 +33,9 @@ function dismiss(node: HTMLElement) {
   chosen = -1;
 }
 
-export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number) => void) {
+const TITLE: Record<PickSource, string> = { level: 'Level up', card: 'Access card', boss: 'Last draft', item: 'Build item' };
+
+export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number) => void, reroll: (r: number) => void) {
   const node = root();
   const lu = s?.lu ?? null;
   const left = s?.cd ?? 0;
@@ -58,16 +61,21 @@ export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number)
     choose(lu.r, i);
   };
   current = choices ? { count: choices.length, pick } : null;
-  const key = `${lu.r}:${choices ? 'pick' : 'wait'}`;
+  const rerolls = s.me?.rerolls ?? 0;
+  // A reroll keeps the round, so the cards themselves are part of what is on screen.
+  const key = `${lu.r}:${choices ? `${choices.map((c) => c.key).join()}:${rerolls}` : 'wait'}`;
   if (node.dataset.key !== key) dismiss(node);
   node.classList.toggle('level', lu.source !== 'card');
   renderWhenChanged(node, key, () => [
-    el('h1', { text: lu.source === 'card' ? 'Access card' : lu.source === 'boss' ? 'Last draft' : 'Level up' }),
+    el('h1', { text: TITLE[lu.source] }),
     // Above the cards, so a card's tooltip never hides who is still choosing.
     el('div', { class: 'pickers' }),
     choices
       ? el('div', { class: 'choices' }, ...choices.map((c, i) => cardElement(cardView(c), i + 1, i, () => pick(i))))
       : el('div', { class: 'muted', text: 'Card picked' }),
+    choices && rerolls > 0 && lu.source !== 'item'
+      ? el('button', { class: 'reroll', text: `Replace these cards (${rerolls} left)`, onclick: () => reroll(lu.r) })
+      : null,
     el('div', { class: 'muted status' }),
   ]);
   const waiting = new Set(lu.waiting);

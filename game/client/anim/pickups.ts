@@ -4,16 +4,19 @@ import type Phaser from 'phaser';
 import { PICKUP_KINDS, type PickupKind } from '../../shared/protocol';
 import { STRIPS, stripKey, type StripName } from './fx';
 
+interface Look { strip?: StripName; texture?: string; scale: number; glow?: number }
+
 /** The strip for each kind, and its size in world units per source pixel. */
-const LOOK: Record<string, { strip: StripName; scale: number; glow?: number }> = {
+const LOOK: Record<string, Look> = {
   xp1: { strip: 'xp_small', scale: 0.8 },
   xp2: { strip: 'xp_medium', scale: 0.9 },
   xp3: { strip: 'xp_large', scale: 1.05 },
   heal: { strip: 'heal', scale: 1 },
   vacuum: { strip: 'magnet', scale: 1 },
   gold: { strip: 'gold_coin', scale: 0.85 },
-  card: { strip: 'chest', scale: 1.5, glow: 0xefe6cf },
-  build: { strip: 'build_item_drop', scale: 1.5, glow: 0xe7b55b },
+  // An Access card stays a key card, so it is never taken for the item chest.
+  card: { texture: 'k_card', scale: 1.15, glow: 0xefe6cf },
+  item: { strip: 'build_item_drop', scale: 1.5, glow: 0xe7b55b },
 };
 
 interface Item {
@@ -72,7 +75,7 @@ export class PickupLayer {
         const d = Math.hypot(h.x - item.x, h.y - item.y);
         if (h.ls === 0 && d < best) { best = d; hero = h.id; }
       }
-      if (hero && item.kind !== 'card') {
+      if (hero && item.kind !== 'card' && item.kind !== 'item') {
         this.leaving.push({ sprite: item.sprite, x: item.x, y: item.y, hero, age: 0, scale: item.sprite.scaleX });
       } else this.give(item.sprite);
     }
@@ -125,8 +128,13 @@ export class PickupLayer {
 
   private dress(sprite: Phaser.GameObjects.Sprite, kind: string, id = 0) {
     const look = LOOK[kind] ?? LOOK.xp1;
-    const key = stripKey(look.strip);
     sprite.setScale(look.scale);
+    if (!look.strip) {
+      sprite.anims.stop();
+      sprite.setTexture(look.texture!);
+      return;
+    }
+    const key = stripKey(look.strip);
     // Neighbours start on different frames, so a pile of orbs does not blink in step.
     if (this.scene.anims.exists(key)) sprite.play({ key, startFrame: id % STRIPS[look.strip].frames });
   }

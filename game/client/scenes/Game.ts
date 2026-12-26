@@ -11,12 +11,12 @@ import { Predictor } from '../predict';
 import { EnemyAnimator } from '../anim/enemyAnim';
 import { HeroAnimator, HERO_HEIGHT } from '../anim/heroAnim';
 import { HERO_ANIM } from '../anim/profiles';
-import { FxLayer, createStripAnims, loadStrips } from '../anim/fx';
+import { FxLayer, createStripAnims, loadStrips, stripKey } from '../anim/fx';
 import { PickupLayer } from '../anim/pickups';
 import { ROBOT_ID, createSheetAnims, evolvedId, loadSheets, sheetKey, type Sheets } from '../anim/sheets';
 import { SHOT_SOUND, castSound, type Sfx } from '../audio/cues';
 import { MapLayer } from '../draw/map';
-import { drawQuest, questPoints } from '../draw/quest';
+import { drawMapQuest, drawQuest, mapQuestPoints, questPoints } from '../draw/quest';
 import { drawAura, drawFx, drawTelegraphs, drawZones, fxLife, plus, type LiveFx } from '../draw/world';
 import type { Interpolator, Lerped } from '../interp';
 import type { Net } from '../net';
@@ -46,6 +46,7 @@ interface PlayerView {
   aim: number; // the pointer as drawn, easing toward the real one
   dashing: boolean;
   x: number; y: number; // last drawn, to tell which way a dash goes
+  evolved: boolean;
 }
 
 /** Keeps one display object per id, and hides the ones that stopped being mentioned. */
@@ -87,6 +88,8 @@ export class GameScene extends Phaser.Scene {
   private effects!: FxLayer;
   private pickups!: PickupLayer;
   private level = 0; // the team level last seen, so a level up can burst
+  private crate!: Phaser.GameObjects.Sprite; // the quest crate
+  private chest!: Phaser.GameObjects.Sprite; // the item chest
   private under!: Phaser.GameObjects.Graphics;
   private over!: Phaser.GameObjects.Graphics;
   private views = new Map<number, PlayerView>();
@@ -138,6 +141,8 @@ export class GameScene extends Phaser.Scene {
     this.pickups = new PickupLayer(this);
     this.zombies = new EnemyAnimator(this, this.deps.sheets, this.effects, (name) => this.deps.sound(name));
     this.shots = new Pool(this, 15);
+    this.crate = this.add.sprite(0, 0, stripKey('quest_crate')).setScale(1.9).setVisible(false).play(stripKey('quest_crate'));
+    this.chest = this.add.sprite(0, 0, stripKey('chest')).setScale(1.9).setVisible(false).play(stripKey('chest'));
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT,G', false) as Record<string, Phaser.Input.Keyboard.Key>;
     this.cameras.main.setBackgroundColor('#101214');
     this.cameras.main.centerOn(MAP_SIZE / 2, MAP_SIZE / 2);
@@ -271,6 +276,8 @@ export class GameScene extends Phaser.Scene {
     this.zombies.clear();
     this.shots.sweep();
     this.pickups.clear();
+    this.crate?.setVisible(false);
+    this.chest?.setVisible(false);
     this.effects.clear();
     this.level = 0;
   }
@@ -318,6 +325,8 @@ export class GameScene extends Phaser.Scene {
     drawZones(this.under, snap.z, this.toneOf, time);
     drawTelegraphs(this.under, snap.tg, this.toneOf, time);
     if (latest.q) drawQuest(this.under, this.over, latest.q, time);
+    if (latest.mq) drawMapQuest(this.under, this.over, latest.mq, time);
+    this.drawCrates(latest, time);
     if (latest.boss) this.drawArena(latest.boss.arena, time);
     this.pickups.update(latest.pk, drawn, this.under, dt);
     this.levelUps(latest.team.level, drawn);
@@ -391,6 +400,33 @@ export class GameScene extends Phaser.Scene {
     this.casts = 0;
   }
 
+  /** The quest crate and the item chest, with the ring that fills as one is opened. */
+  private drawCrates({ q, chest }: Snapshot, time: number) {
+    const crate = q && q.phase !== 'marked' ? q : null;
+    this.crate.setVisible(!!crate);
+    if (crate) this.crate.setPosition(crate.x, crate.y - 6).setDepth(10 + (crate.y + 30) / MAP_SIZE).setAlpha(crate.phase === 'active' ? 0.55 : 1);
+    this.chest.setVisible(!!chest);
+    if (!chest) return;
+    this.chest.setPosition(chest.x, chest.y - 6).setDepth(10 + (chest.y + 30) / MAP_SIZE);
+    this.under.fillStyle(0x000000, 0.4).fillEllipse(chest.x, chest.y + 40, 120, 38);
+    this.under.fillStyle(0xe7b55b, 0.12).fillRect(chest.x - 34, chest.y - 320, 68, 340);
+    this.under.lineStyle(3, 0xe7b55b, 0.5 + 0.3 * Math.sin(time / 200)).strokeCircle(chest.x, chest.y, 100);
+    if (chest.hold > 0) {
+      this.over.lineStyle(12, 0xe7b55b, 1).beginPath();
+      this.over.arc(chest.x, chest.y, 100, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chest.hold);
+      this.over.strokePath();
+    }
+  }
+
+  /** A flash on a hero the moment their weapon evolves. */
+  private evolution(v: PlayerView, p: PlayerSnap) {
+    if (p.ev && !v.evolved) {
+      this.effects.play('evolution_flash', p.x, p.y - 40, { scale: 2.2, depth: 22 });
+      this.deps.sound('levelup');
+    }
+    v.evolved = v.anim.evolved = p.ev;
+  }
+
   /** A burst on every hero still standing when the team gains a level. */
   private levelUps(level: number, players: PlayerSnap[]) {
     if (this.level && level > this.level) {
@@ -426,7 +462,9 @@ export class GameScene extends Phaser.Scene {
         aim: p.aim,
         dashing: p.dsh,
         x: p.x, y: p.y,
+        evolved: p.ev,
       };
+      v.anim.evolved = p.ev;
       this.views.set(p.id, v);
     }
     return v;
@@ -441,8 +479,10 @@ export class GameScene extends Phaser.Scene {
       // Sorted by the feet, among the props and the zombies.
       v.anim.update(p, dt, 10 + (p.y + 48) / MAP_SIZE);
       this.dashTrail(v, p);
+      this.evolution(v, p);
+      v.anim.sprite.setAlpha(p.away ? 0.45 : v.anim.sprite.alpha);
       v.name.setVisible(show);
-      v.note.setVisible(p.ls === 1);
+      v.note.setVisible(p.ls === 1 || (p.away && show));
       if (!show) return;
 
       const tone = this.toneOf(p.id);
@@ -468,6 +508,7 @@ export class GameScene extends Phaser.Scene {
         }
         v.note.setText(p.rv > 0 ? 'Reviving' : `Down ${Math.ceil(p.lt)}`).setPosition(p.x, p.y - 60);
       } else {
+        if (p.away) v.note.setText('Away').setPosition(p.x, p.y - 60);
         // Your own manual aim is where the mouse is now, not where the server last had it.
         v.aim = mine && this.aim === 'manual' ? this.cursorAngle : easeAngle(v.aim, p.aim, dt, 18);
         const a = v.aim;
@@ -614,6 +655,8 @@ export class GameScene extends Phaser.Scene {
     for (const p of snap.ps) if (p.ls === 1 && p.id !== this.deps.you()) point(p.x, p.y, 'mate');
     for (const [, kind, x, y] of snap.pk) if (PICKUP_KINDS[kind] === 'card') point(x, y, 'card');
     if (snap.q) for (const [x, y] of questPoints(snap.q, this.deps.you())) point(x, y, 'goal');
+    if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, this.deps.you())) point(x, y, 'goal');
+    if (snap.chest) point(snap.chest.x, snap.chest.y, 'card');
     return out;
   }
 }

@@ -1,19 +1,17 @@
 // One card of a pick: the rarity frame and tag overlay from the art pack, with the name, the
 // effect line, the tag, the rarity and the level on top. Endgame and evolution cards have their
 // own frames, and move.
-import { RARITY_LABEL, cardFace } from '../../shared/data/cards';
-import type { Choice } from '../../shared/types';
+import { PASSIVE_ICON, RARITY_LABEL, WEAPON_ICON, BOON_TABLE } from '../../shared/data/cards';
+import { WEAPONS } from '../../shared/data/weapons';
+import type { CardOffer, CardTag } from '../../shared/protocol';
 import { el } from '../dom';
 import { icon, type Icon } from './icons';
-
-export type CardTag = 'offense' | 'defense' | 'utility' | 'build';
-export type CardRarity = 'common' | 'rare' | 'epic' | 'broken';
 
 export interface CardView {
   name: string;
   effect: string;
   tag: CardTag;
-  rarity: CardRarity;
+  rarity: CardOffer['rarity'];
   kind: 'card' | 'endgame' | 'evolution' | 'item';
   level: string;
   /** Art from the icon pack when there is one for this card, else a line icon. */
@@ -29,26 +27,48 @@ const ART_FOR: Record<string, string> = {
   maxHp: 'max_hp', damage: 'damage', moveSpeed: 'move_speed', pickup: 'pickup_range', xp: 'xp_gain', haste: 'cooldowns', armor: 'armor',
 };
 
-export function cardView(c: Choice): CardView {
-  const face = cardFace(c);
-  const art = c.t === 'passive' ? ART_FOR[c.id] : undefined;
+function iconFor(c: CardOffer): CardView['icon'] {
+  switch (c.t) {
+    case 'weapon':
+    case 'evolve':
+      return { line: WEAPON_ICON[c.id] };
+    case 'passive':
+      return ART_FOR[c.id] ? { art: ART_FOR[c.id] } : { line: PASSIVE_ICON[c.id] };
+    case 'boon':
+      return { line: BOON_TABLE[c.id].icon };
+    case 'item':
+      return { art: c.tag };
+  }
+}
+
+function levelLine(c: CardOffer) {
+  if (c.kind === 'weapon') return c.rank === 1 ? 'New weapon' : `Level ${c.rank} of ${c.maxRank}`;
+  if (c.kind === 'passive') return `Rank ${c.rank} of ${c.maxRank}`;
+  if (c.kind === 'fallback') return `Pick ${c.rank}`;
+  if (c.kind === 'item') return 'Kept for this run';
+  if (c.kind === 'evolution') return 'Guaranteed';
+  return 'Taken once';
+}
+
+export function cardView(c: CardOffer): CardView {
+  const set = c.set;
   return {
-    name: face.name,
-    effect: face.summary,
-    tag: 'offense',
-    rarity: face.rarity,
-    kind: c.t === 'evolve' ? 'evolution' : face.rarity === 'broken' ? 'endgame' : 'card',
-    level: face.tag,
-    icon: art ? { art } : { line: face.icon },
-    note: '',
-    noteDetail: '',
+    name: c.name,
+    effect: c.effect,
+    tag: c.tag,
+    rarity: c.rarity,
+    kind: c.evolution ? 'evolution' : c.endgame ? 'endgame' : c.kind === 'item' ? 'item' : 'card',
+    level: levelLine(c),
+    icon: iconFor(c),
+    note: c.t === 'evolve' ? `Replaces ${WEAPONS[c.id].name}` : set ? `${set.name} ${set.have} of ${set.need}` : '',
+    noteDetail: set ? set.bonus : '',
   };
 }
 
 const KIND_LABEL: Record<CardView['kind'], string> = { card: '', endgame: 'Endgame', evolution: 'Evolution', item: 'Build item' };
 
 export function cardElement(view: CardView, key: number, order: number, pick: () => void) {
-  const frame = view.kind === 'endgame' ? 'endgame' : view.kind === 'evolution' ? 'evolution' : view.rarity === 'broken' ? 'endgame' : view.rarity;
+  const frame = view.kind === 'endgame' || view.kind === 'evolution' ? view.kind : view.rarity === 'broken' ? 'endgame' : view.rarity;
   const rarity = KIND_LABEL[view.kind] || RARITY_LABEL[view.rarity];
   const button = el('button', { class: `card ${frame}`, onclick: pick },
     view.kind === 'endgame' ? el('span', { class: 'card-edge', ariaHidden: 'true' }) : null,

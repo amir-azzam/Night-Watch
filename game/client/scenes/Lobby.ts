@@ -1,18 +1,17 @@
-import { abilityBar, ABILITY_KEYS } from '../../shared/data/abilityBar';
+import { ITEMS } from '../../shared/data/design';
+import { heroInfo } from '../../shared/data/heroInfo';
 import { HEROES } from '../../shared/data/heroes';
 import { HERO_IDS } from '../../shared/data/heroIds';
 import { MAPS, MAP_IDS, type MapId } from '../../shared/data/map';
 import { RUN_LENGTHS, type RunLength } from '../../shared/data/rules';
 import type { HeroId } from '../../shared/types';
-import type { LobbyPlayer } from '../../shared/protocol';
+import type { HeroSelectInfo, LobbyPlayer } from '../../shared/protocol';
 import { el, renderWhenChanged } from '../dom';
-import { heroInfo } from '../heroInfo';
 import { css, slotColor } from '../palette';
+import type { LockedHero } from '../profile';
 import { codeTiles } from '../ui/parts';
 
 const root = () => document.getElementById('lobby')!;
-
-export interface LockedHero { task: string; gold: number; canBuy: boolean }
 
 export interface LobbyView {
   room: string;
@@ -37,7 +36,7 @@ export interface LobbyView {
 
 /** A locked hero can be read about without being picked, so this is kept apart from the pick. */
 let viewing: HeroId | null = null;
-let tab: 'abilities' | 'story' = 'abilities';
+let tab: 'abilities' | 'build' | 'story' = 'abilities';
 let shown: LobbyView | null = null;
 
 export function showLobby(v: LobbyView) {
@@ -75,7 +74,7 @@ export function showLobby(v: LobbyView) {
             dot.style.background = css(slotColor(i));
             return el('div', {},
               el('span', {}, dot, `${p.name}${p.id === v.you ? ' (you)' : ''}`),
-              el('span', { class: 'muted', text: `${HEROES[p.hero].name}, ${p.id === v.host ? 'host' : p.ready ? 'ready' : 'not ready'}` }),
+              el('span', { class: 'muted', text: `${HEROES[p.hero].name}, ${p.away ? 'away' : p.id === v.host ? 'host' : p.ready ? 'ready' : 'not ready'}` }),
             );
           })),
           el('div', { class: 'launch' },
@@ -153,6 +152,8 @@ function heroTile(id: HeroId, v: LobbyView, focus: HeroId) {
   );
 }
 
+const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
+
 /** Who the hero is, what they fight with, and what their four abilities do. */
 function heroDetail(id: HeroId, v: LobbyView) {
   const h = HEROES[id];
@@ -160,19 +161,19 @@ function heroDetail(id: HeroId, v: LobbyView) {
   const lock = v.locked[id];
   const fact = (label: string, value: string) => el('div', {}, el('dt', { text: label }), el('dd', { text: value }));
   const tabButton = (name: typeof tab, label: string) =>
-    el('button', { class: tab === name ? 'on' : '', onclick: () => { tab = name; redraw(); } , text: label });
-  return el('section', { class: `detail ${id}` },
-    el('div', { class: 'figure' }, el('img', { src: `art/full/${id}.png`, alt: h.name })),
+    el('button', { class: tab === name ? 'on' : '', onclick: () => { tab = name; redraw(); }, text: label });
+  return el('section', { class: 'detail' },
+    el('div', { class: 'figure' }, el('img', { src: `art/full/${id}.png`, alt: info.name })),
     el('div', { class: 'about' },
       el('header', {},
-        el('h1', { text: h.name }),
+        el('h1', { text: info.name }),
         el('span', { class: 'class-line' }, classIcon(info.classId), el('b', { text: info.className })),
       ),
       el('p', { class: 'tagline', text: info.tagline }),
       el('dl', { class: 'facts' },
         fact('Weapon', info.weaponType),
-        fact('Range', info.range === 'melee' ? 'Melee' : 'Ranged'),
-        fact('Difficulty', info.difficulty[0].toUpperCase() + info.difficulty.slice(1)),
+        fact('Range', capital(info.range)),
+        fact('Difficulty', capital(info.difficulty)),
         fact('Health', `${h.stats.maxHp} HP, ${h.stats.armor} armor`),
       ),
       lock
@@ -180,20 +181,37 @@ function heroDetail(id: HeroId, v: LobbyView) {
           el('span', { text: `Locked. ${lock.task}, or pay ${lock.gold} gold.` }),
           el('button', { text: `Unlock for ${lock.gold} gold`, disabled: !lock.canBuy, onclick: () => v.onUnlock(id) }))
         : null,
-      el('div', { class: 'segmented' }, tabButton('abilities', 'Abilities'), tabButton('story', 'Story')),
-      tab === 'story'
-        ? el('div', { class: 'story' }, ...info.story.map((text) => el('p', { text })))
-        : el('ul', { class: 'skills' }, ...abilityBar(id).map((a, i) => el('li', {},
-          el('kbd', { text: ABILITY_KEYS[i] }),
-          el('div', {},
-            el('b', { text: a.name }),
-            el('small', { text: `${a.cooldown} s cooldown${a.unlockLevel > 1 ? `, level ${a.unlockLevel}` : ''}` }),
-            el('p', { text: a.effect }),
-          ),
-        ))),
+      el('div', { class: 'segmented tabs' }, tabButton('abilities', 'Abilities'), tabButton('build', 'Build'), tabButton('story', 'Story')),
+      tab === 'story' ? story(info) : tab === 'build' ? build(info) : skills(info),
     ),
   );
 }
+
+const story = (info: HeroSelectInfo) =>
+  el('div', { class: 'story' }, ...info.backstory.split(/\n\s*\n/).map((text) => el('p', { text })));
+
+const skills = (info: HeroSelectInfo) =>
+  el('ul', { class: 'skills' }, ...info.abilities.map((a) => el('li', {},
+    el('kbd', { text: a.key }),
+    el('div', {},
+      el('b', { text: a.name }),
+      el('small', { text: `${a.cooldown} s cooldown${a.unlockLevel > 1 ? `, level ${a.unlockLevel}` : ''}` }),
+      el('p', { text: a.effect }),
+    ),
+  )));
+
+/** The evolution of the class weapon and the three item sets of the class. */
+const build = (info: HeroSelectInfo) =>
+  el('div', { class: 'story builds' },
+    el('h2', { text: `Evolution: ${info.evolution.name}` }),
+    el('p', { text: `${info.evolution.task} ${info.evolution.effect}` }),
+    el('h2', { text: 'Item sets, any 3 of 4' }),
+    ...info.sets.map((set) => el('div', {},
+      el('b', { text: set.name }),
+      el('p', { text: set.bonus }),
+      el('small', { text: set.items.map((item) => ITEMS[item].name).join(', ') }),
+    )),
+  );
 
 export function hideLobby() {
   root().hidden = true;

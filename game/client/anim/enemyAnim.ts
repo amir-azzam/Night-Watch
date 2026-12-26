@@ -90,8 +90,9 @@ export class EnemyAnimator {
   }
 
   private add(e: Lerped, type: EnemyTypeId): Actor {
+    // A map quest root cluster travels as a nest.
     const sheet = this.sheets.get(type);
-    const key = sheet ? sheetKey(type) : `e_${type}`;
+    const key = sheet ? sheetKey(type) : e.flags & EF.root ? 'e_root' : `e_${type}`;
     const sprite = this.spare.pop() ?? this.scene.add.sprite(0, 0, key);
     sprite.anims.stop();
     sprite.setTexture(key).setVisible(true).setAlpha(1).setRotation(0).setFlip(false, false).clearTint();
