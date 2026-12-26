@@ -306,6 +306,8 @@ button.buy { min-width: 92px; display: flex; align-items: center; justify-conten
 .items:empty { display: none; }
 .items .slot { height: 24px; }
 .items .item-icon { width: 20px; height: 20px; }
+/* During a pick these would show through behind the footer. The cards say what they need to. */
+body:has(#levelup:not([hidden])) #hud :is(.items, .loadout) { visibility: hidden; }
 /* The HUD lets the mouse through, except here, so these chips can show their tooltips. */
 .items .slot { pointer-events: auto; }
 .slot.set { color: var(--second); }

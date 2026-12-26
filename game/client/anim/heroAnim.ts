@@ -111,6 +111,8 @@ export class HeroAnimator {
     else if (p.ls === 1) s.setTint(GREY);
     else s.clearTint();
     s.setAlpha(p.ls === 1 ? 0.9 : p.inv && Math.floor(this.clock * 8) % 2 ? 0.5 : 1);
+    // The glow shader paints see-through pixels gold, so it rests while the hero is faded.
+    this.glow?.setActive(s.alpha === 1 && !p.away);
 
     this.lean += (Math.max(-1, Math.min(1, vx / Math.max(dt, 1e-3) / HEROES[p.h].stats.moveSpeed)) - this.lean) * Math.min(1, dt * 8);
 
