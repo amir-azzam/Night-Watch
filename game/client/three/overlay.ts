@@ -69,11 +69,15 @@ export class Overlay {
     this.numbers.push({ x: x + (Math.random() - 0.5) * 40, y, up, value, age: 0, key, big });
   }
 
-  drawNumbers(dt: number) {
+  /** `spare` is your own hero's sim position: numbers over it turn faint, or it is buried. */
+  drawNumbers(dt: number, spare?: { x: number; y: number }) {
+    const hero = spare && this.stage.project(spare.x, spare.y, 0.95, { x: 0, y: 0 });
     this.numbers = this.numbers.filter((n) => (n.age += dt) < LIFE);
     for (const n of this.numbers) {
       const k = n.age / LIFE;
-      this.g.globalAlpha = k < 0.6 ? 1 : (1 - k) / 0.4;
+      const at = hero && this.stage.project(n.x, n.y, n.up, this.at);
+      const over = at && Math.abs(at.x - hero.x) < 46 && Math.abs(at.y - 30 * k - hero.y) < 70;
+      this.g.globalAlpha = (k < 0.6 ? 1 : (1 - k) / 0.4) * (over ? 0.25 : 1);
       this.text(n.x, n.y, n.up, String(Math.round(n.value)), n.big ? '#ffd36a' : '#ffffff', 30 * k, n.big ? 18 : 13);
     }
     this.g.globalAlpha = 1;

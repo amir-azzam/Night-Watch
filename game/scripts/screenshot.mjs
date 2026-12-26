@@ -1,5 +1,5 @@
 // Screenshots and frame times of the 3D client, against a real server in this process.
-//   npm run screenshot [-- menu maps crowd boss quests downed old perf circles chest pause]
+//   npm run screenshot [-- menu maps crowd boss quests old perf circles heroes chest pause]
 // Writes to ../docs/screens/v4/. PORT sets the port (3130).
 import { register } from 'tsx/esm/api';
 import { spawnSync } from 'node:child_process';
@@ -229,11 +229,31 @@ const scenes = {
     if (at >= 0) world.players.forEach((o, k) => Object.assign(o, { x: world.enemies.x[at] - 260 + k * 170, y: world.enemies.y[at] + 430 }));
     await sleep(1500);
     await shot(page, 'boss');
-    boss.sweepIn = 0;
-    boss.freeAt = 0;
-    await sleep(700);
-    await shot(page, 'boss-attack');
-    p.hp = p.stats.maxHp;
+    // The heroes stand clear in front of her from here on, and nobody goes down.
+    const hold = setInterval(() => world.players.forEach((o, k) => Object.assign(o, {
+      x: world.enemies.x[at] - 390 + k * 260, y: world.enemies.y[at] + 520, hp: o.stats.maxHp,
+    })), 20);
+    // The claw sweep: the arm drawn back over its cone, then swinging.
+    const sweep = async (name) => {
+      Object.assign(boss, { sweepIn: 0, freeAt: 0, chargeIn: 30, barrageIn: 30, wallIn: 30, nestIn: 30 });
+      await page.waitForFunction(() => window.gameScene.deps.interp.latest.tg.some((t) => t.arc > 0 && t.p > 0.75));
+      await shot(page, `${name}-windup`);
+      await page.waitForFunction(() => !window.gameScene.deps.interp.latest.tg.some((t) => t.arc > 0));
+      await sleep(180);
+      await shot(page, `${name}-swing`);
+    };
+    await sweep('boss-sweep');
+    // Below half health the drum splits, and stunned the tear opens on the core.
+    world.enemies.hp[at] = world.enemies.maxHp[at] * 0.4;
+    await sleep(3500);
+    await shot(page, 'boss-split');
+    boss.stun = 8;
+    await sleep(900);
+    await shot(page, 'boss-stunned');
+    boss.stun = 0;
+    boss.enraged = true;
+    await sweep('boss-enraged');
+    clearInterval(hold);
     await page.context().close();
   },
 

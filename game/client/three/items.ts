@@ -181,10 +181,14 @@ export class Projectiles {
   private white = new THREE.Color(1, 1, 1);
   private up = new THREE.Vector3(0, 1, 0);
   private clock = 0;
+  private streaks: Batch;
 
   constructor(scene: THREE.Scene) {
     const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     for (const kind of PROJ_KINDS) this.batches.set(kind, new Batch(scene, SHOTS[kind](), material, 400));
+    // A thin glow trailing each shot, so its path reads at a glance.
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.streaks = new Batch(scene, box(0xffffff, 0.05, 0.05, 0.75, 0, -0.025, -0.45), glow, 400);
   }
 
   update(list: Lerped[], toneOf: (owner: number) => Tone, ground: Painter, dt: number) {
@@ -213,7 +217,9 @@ export class Projectiles {
       this.color.setHex(tone.color).lerp(this.white, mine ? 0.15 : 0);
       if (!mine) this.color.multiplyScalar(0.55);
       this.batches.get(kind)!.add(this.matrix, this.color);
+      if (kind !== 'hook' && kind !== 'blade' && kind !== 'crab' && kind !== 'drone') this.streaks.add(this.matrix, this.color);
     }
+    this.streaks.commit();
     for (const id of this.trails.keys()) if (!spinning.has(id)) this.trails.delete(id);
     for (const batch of this.batches.values()) batch.commit();
   }
@@ -240,6 +246,7 @@ export class Projectiles {
 
   clear() {
     this.trails.clear();
+    this.streaks.commit();
     for (const batch of this.batches.values()) batch.commit();
   }
 }

@@ -194,13 +194,16 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
       .replace('#include <begin_vertex>', `vec3 transformed = vec4(position, 1.0) * pose;
         vZed = mix(zcolor * mix(vec3(1.0), tint, rig.y), flash.rgb, flash.a);
         vGlow = rig.z;
-        vec3 stands = instanceMatrix[3].xyz;
-        float aside = abs(stands.x - focus.x), ahead = stands.z - focus.z;
-        vThin = (1.0 - smoothstep(0.55, 0.95, aside)) * smoothstep(-0.45, -0.1, ahead) * (1.0 - smoothstep(1.5, 2.3, ahead));`);
+        // How far this vertex is on screen from your hero's middle, in world units at the
+        // hero's depth, and how much nearer the camera it is than your hero.
+        vec4 hero = projectionMatrix * viewMatrix * vec4(focus.x, 0.95, focus.z, 1.0);
+        vec4 here = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vec2 off = (here.xy / here.w - hero.xy / hero.w) * hero.w / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+        vThin = (1.0 - smoothstep(0.75, 1.15, length(off / vec2(1.0, 1.45)))) * smoothstep(0.0, 0.3, hero.w - here.w);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vZed;\nvarying float vGlow;\nvarying float vThin;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vThin * 0.62) discard;`)
+        if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vThin * 0.86) discard;`)
       .replace('#include <map_fragment>', 'diffuseColor.rgb = vZed;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vZed * vGlow * 0.85;')
       // A thin cold edge, so a body does not melt into the dark ground or into the next one.
