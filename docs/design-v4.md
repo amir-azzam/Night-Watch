@@ -504,8 +504,8 @@ They follow the rules of the v3 map quests: open from 0:10, no time limit, over 
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "destroy", "points": [{"x": 3700, "y": 970}, {"x": 1180, "y": 980}, {"x": 2950, "y": 4270}], "radius": 65, "hpPerPlayer": 1600, "usesHpGrowth": true, "healPerSecond": 0.05, "healsAfter": 6, "every": 6, "withinOfPlayer": 700, "spawn": "shambler", "perPlayer": 3, "autoAimCanTarget": true},
-        {"kind": "hold", "points": [{"x": 2400, "y": 1200}], "radius": 260, "seconds": 25, "every": 5, "spawn": "shambler", "perPlayer": 4}
+        {"kind": "destroy", "label": "Gel mats destroyed", "points": [{"x": 3700, "y": 970}, {"x": 1180, "y": 980}, {"x": 2950, "y": 4270}], "radius": 65, "hpPerPlayer": 1600, "usesHpGrowth": true, "healPerSecond": 0.05, "healsAfter": 6, "every": 6, "withinOfPlayer": 700, "spawn": "shambler", "perPlayer": 3, "autoAimCanTarget": true},
+        {"kind": "hold", "label": "Ambulance bay held", "points": [{"x": 2400, "y": 1200}], "radius": 260, "seconds": 25, "every": 5, "spawn": "shambler", "perPlayer": 4}
       ],
       "reward": {"text": "Whole team: +120 maximum HP, and get up by yourself once with 50% HP.", "stats": [{"stat": "maxHp", "op": "add", "value": 120}], "rule": {"selfRevives": 1}, "lasts": "rest of the run"},
       "testRun": {"points": 2, "timeScale": 0.5}
@@ -519,8 +519,8 @@ They follow the rules of the v3 map quests: open from 0:10, no time limit, over 
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "search", "points": [{"x": 700, "y": 1890}, {"x": 2400, "y": 1880}, {"x": 4050, "y": 1860}], "radius": 190, "seconds": 6, "onDone": {"spawn": "runner", "perPlayer": 4}},
-        {"kind": "escort", "path": [{"x": 700, "y": 2400}, {"x": 4150, "y": 2400}], "radius": 200, "seconds": 60, "every": 6, "spawn": "shambler", "perPlayer": 4, "model": "powder_car"}
+        {"kind": "search", "label": "Switches thrown", "points": [{"x": 700, "y": 1890}, {"x": 2250, "y": 1575}, {"x": 4050, "y": 1860}], "radius": 190, "seconds": 6, "onDone": {"spawn": "runner", "perPlayer": 4}},
+        {"kind": "escort", "label": "Powder car pushed", "path": [{"x": 700, "y": 2400}, {"x": 4150, "y": 2400}], "radius": 200, "seconds": 60, "every": 6, "spawn": "shambler", "perPlayer": 4, "model": "powder_car"}
       ],
       "reward": {"text": "Whole team: +10% damage and +10% attack size.", "stats": [{"stat": "damage", "op": "mul", "value": 1.1}, {"stat": "area", "op": "mul", "value": 1.1}], "lasts": "rest of the run"},
       "testRun": {"points": 2, "timeScale": 0.5}

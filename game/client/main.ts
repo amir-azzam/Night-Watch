@@ -2,6 +2,7 @@ import { audio } from './audio/audio';
 import { cuesFor } from './audio/cues';
 import { ROOM_CODE, type ServerMsg, type Snapshot } from '../shared/protocol';
 import { el } from './dom';
+import { setSettingsOpen } from './inputFocus';
 import { Interpolator } from './interp';
 import { newRoomCode } from './invite';
 import { Net } from './net';
@@ -89,6 +90,7 @@ function toggleSettings(open?: boolean) {
   const node = document.getElementById('settings')!;
   const show = open ?? node.hidden;
   node.hidden = !show;
+  setSettingsOpen(!!show);
   if (show) drawPauseButton();
   node.replaceChildren(...(show
     ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(inRun ? scene.aimMode : undefined),

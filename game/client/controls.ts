@@ -7,14 +7,15 @@ import type { AimMode } from '../shared/types';
 import { SHOT_SOUND, castSound, type Sfx } from './audio/cues';
 import { HERO_FIRE } from './anim/profiles';
 import type { Interpolator } from './interp';
-import { placeMarker, type Box } from './markers';
+import { gameKey, onInputBlocked } from './inputFocus';
+import { layoutMarkers, type Arrow, type Box, type Want } from './markers';
 import { mapQuestPoints, questPoints } from './draw/quest';
 import type { Net } from './net';
 import { Predictor } from './predict';
 import { chooseAim, onAimChosen, settings } from './settings';
 import { AIM_CYCLE } from './ui/parts';
 
-export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal'; label: string }
+export type { Arrow };
 
 export interface GameDeps {
   net: Net;
@@ -55,13 +56,19 @@ export class Controls {
   private sentMove = '';
   private facing = { x: 1, y: 0 };
   private wantsDodge = false;
+  private cursor: Point = { x: 0, y: 0 };
   private dodgedAt = -1e9;
 
   constructor(private deps: Pick<GameDeps, 'net' | 'you'>) {
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return;
+      // Only a fresh press counts. A key held while the game could not hear it stays dead until
+      // it is let go, so its repeats must not bring it back.
+      if (e.repeat) {
+        if (this.held.has(e.code) && (e.code === 'Space' || e.code in CAST_KEYS)) e.preventDefault();
+        return;
+      }
+      if (!gameKey(e)) return;
       this.held.add(e.code);
-      if (e.repeat) return;
       if (e.code === 'KeyC') chooseAim(AIM_CYCLE[(AIM_CYCLE.indexOf(this.aim) + 1) % AIM_CYCLE.length]);
       if (e.code === 'Space') {
         this.wantsDodge = true;
@@ -75,14 +82,26 @@ export class Controls {
     });
     window.addEventListener('keyup', (e) => this.held.delete(e.code));
     onAimChosen((mode) => { this.aim = mode; });
-    // A key released while the window was away would otherwise stay down.
-    window.addEventListener('blur', () => this.held.clear());
+    // The settings, a focused field or the window losing focus: drop everything that is pressed.
+    onInputBlocked(() => this.release());
+  }
+
+  /**
+   * Lets go of every key, cast and dodge, and tells the server so at once. A hidden tab stops
+   * drawing, so waiting for the next frame would leave the hero walking.
+   */
+  release() {
+    this.held.clear();
+    this.casts = 0;
+    this.wantsDodge = false;
+    if (this.sentMove !== '' && this.sentMove !== '0,0') this.transmit({ x: 0, y: 0 });
   }
 
   reset() {
     this.predictor.reset();
     this.predictedFrom = null;
     this.sentAt.clear();
+    this.sentMove = '';
     this.wantsDodge = false;
     this.aim = settings.aim;
     this.casts = 0;
@@ -147,18 +166,22 @@ export class Controls {
 
   /** `cursor` is the mouse in world units. */
   send(deltaMs: number, cursor: Point) {
+    this.cursor = { x: cursor.x, y: cursor.y };
     this.sendIn -= deltaMs;
     const move = this.move();
     // A change of direction or a key press does not wait for the next slot.
-    const moving = `${move.x},${move.y}`;
-    if (this.sendIn > 0 && !this.casts && moving === this.sentMove) return;
-    this.sentMove = moving;
+    if (this.sendIn > 0 && !this.casts && `${move.x},${move.y}` === this.sentMove) return;
+    this.transmit(move);
+  }
+
+  private transmit(move: Point) {
+    this.sentMove = `${move.x},${move.y}`;
     this.sendIn = 1000 / 30;
     this.sentAt.set(++this.seq, performance.now());
     this.sentAt.delete(this.seq - 120);
     this.deps.net.send({
       t: 'in', s: this.seq, mx: move.x, my: move.y,
-      ax: Math.round(cursor.x), ay: Math.round(cursor.y), am: this.aim, k: this.casts,
+      ax: Math.round(this.cursor.x), ay: Math.round(this.cursor.y), am: this.aim, k: this.casts,
       u: false, // nothing is held to use anything
     });
     this.casts = 0;
@@ -230,8 +253,11 @@ export class ShotWatch {
   }
 }
 
+/** How many of the nearest quest marks and of the nearest loot get a pointer. */
+const GOALS = 2, LOOT = 3;
+
 /**
- * Screen positions for pointers to downed teammates, loot and quest marks. `offset` says how far
+ * Screen positions for pointers to downed teammates, quest marks and loot. `offset` says how far
  * a world point is drawn from the middle of the screen, in CSS pixels.
  */
 export function arrows(
@@ -242,43 +268,25 @@ export function arrows(
   height: number,
   hudBoxes: () => Box[],
 ): Arrow[] {
-  const out: Arrow[] = [];
-  let boxes: Box[] | null = null; // measured only when something is off screen
-  const clamp = (x: number, y: number) => ({
-    x: Math.max(54, Math.min(width - 54, x)),
-    y: Math.max(30, Math.min(height - 34, y)),
-  });
-  const point = (x: number, y: number, kind: Arrow['kind'], label: string) => {
+  const rescues: Want[] = [], goals: Want[] = [], loot: Want[] = [];
+  const point = (into: Want[], x: number, y: number, kind: Arrow['kind'], label: string) => {
     const [dx, dy] = offset(x, y);
     if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
-    boxes ??= hudBoxes();
-    const pos = placeMarker(width, height, dx, dy, boxes);
-    out.push({ ...clamp(pos.x, pos.y), angle: Math.atan2(dy, dx), kind, label });
+    into.push({ dx, dy, kind, label });
   };
-  for (const p of snap.ps) if (p.ls === 1 && p.id !== you) point(p.x, p.y, 'mate', 'Revive');
+  for (const p of snap.ps) if (p.ls === 1 && p.id !== you) point(rescues, p.x, p.y, 'mate', 'Revive');
   for (const [, kind, x, y] of snap.pk) {
     const name = PICKUP_KINDS[kind];
-    if (name === 'card') point(x, y, 'loot', 'Card');
-    else if (name === 'item') point(x, y, 'loot', 'Crate');
+    if (name === 'card') point(loot, x, y, 'loot', 'Card');
+    else if (name === 'item') point(loot, x, y, 'loot', 'Crate');
   }
-  if (snap.chest) point(snap.chest.x, snap.chest.y, 'loot', 'Chest');
-  // Active quest objectives are capped to the nearest 2 off-screen points so they never clutter the screen.
-  const goals: { x: number; y: number; dx: number; dy: number; dist: number }[] = [];
-  const addGoal = (x: number, y: number) => {
-    const [dx, dy] = offset(x, y);
-    if (Math.abs(dx) < width / 2 - 20 && Math.abs(dy) < height / 2 - 20) return;
-    goals.push({ x, y, dx, dy, dist: dx * dx + dy * dy });
-  };
+  if (snap.chest) point(loot, snap.chest.x, snap.chest.y, 'loot', 'Chest');
   if (snap.q) {
-    if (snap.q.phase !== 'active') point(snap.q.x, snap.q.y, 'loot', 'Crate');
-    else for (const [x, y] of questPoints(snap.q, you)) addGoal(x, y);
+    if (snap.q.phase !== 'active') point(loot, snap.q.x, snap.q.y, 'loot', 'Crate');
+    else for (const [x, y] of questPoints(snap.q, you)) point(goals, x, y, 'goal', 'Quest');
   }
-  if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, you)) addGoal(x, y);
-  goals.sort((a, b) => a.dist - b.dist);
-  for (const g of goals.slice(0, 2)) {
-    boxes ??= hudBoxes();
-    const pos = placeMarker(width, height, g.dx, g.dy, boxes);
-    out.push({ ...clamp(pos.x, pos.y), angle: Math.atan2(g.dy, g.dx), kind: 'goal', label: 'Quest' });
-  }
-  return out;
+  if (snap.mq) for (const [x, y] of mapQuestPoints(snap.mq, you)) point(goals, x, y, 'goal', 'Quest');
+  if (!rescues.length && !goals.length && !loot.length) return []; // the HUD is only measured when needed
+  const nearest = (list: Want[], n: number) => list.sort((a, b) => a.dx ** 2 + a.dy ** 2 - (b.dx ** 2 + b.dy ** 2)).slice(0, n);
+  return layoutMarkers(width, height, [...rescues, ...nearest(goals, GOALS), ...nearest(loot, LOOT)], hudBoxes());
 }

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { spawnEnemy } from '../server/sim/enemies';
 import { ROLE } from '../server/sim/enemyPool';
 import { CRATE, DOMINATION, DROPS, markCrate, startQuest } from '../server/sim/quests';
+import { startMapQuest } from '../server/sim/mapQuest';
+import { FlowField } from '../server/sim/nav';
+import { World } from '../server/sim/world';
+import { MAPS } from '../shared/data/map';
 import { damagePlayer } from '../server/sim/players';
 import { payoutFor } from '../server/sim/payout';
-import type { QuestKind } from '../shared/types';
-import type { World } from '../server/sim/world';
+import type { HeroId, QuestKind } from '../shared/types';
 import { arena, DT, run } from './helpers';
 
 const dropOf = (kind: QuestKind) => DROPS.find((d) => d.kind === kind)!;
@@ -193,5 +196,43 @@ describe('hunt', () => {
     play(world, 0.1);
     expect(cards()).toBe(0);
     expect(world.questStats.succeeded).toBe(1);
+  });
+});
+
+describe('rail yard switch 2', () => {
+  const yard = (runSeconds: number) => {
+    const world = new World({ seed: 3, map: MAPS.railyard, runSeconds });
+    ['pella', 'sivra', 'brontel', 'kestil'].forEach((hero, i) => world.addPlayer(i + 1, `p${i + 1}`, hero as HeroId));
+    world.spawning = false;
+    world.start();
+    for (const p of world.players) p.weapons = [];
+    startMapQuest(world);
+    return world;
+  };
+
+  it.each([['full', 900, 6], ['test', 300, 3]])('is left alone at spawn and thrown on purpose in a %s run', (_, runSeconds, seconds) => {
+    const world = yard(runSeconds);
+    const q = world.mapQuest!;
+    const lever = q.points[1];
+    expect([lever.x, lever.y, lever.r]).toEqual([2250, 1575, 285]);
+    for (const p of world.players) expect(Math.hypot(p.x - lever.x, p.y - lever.y)).toBeGreaterThanOrEqual(450);
+    play(world, 30);
+    expect(q.points.map((s) => s.progress)).toEqual(q.points.map(() => 0));
+
+    // One hero walks there from their seat, round whatever is in the way, and stands on it.
+    const p = world.players[0];
+    const paths = new FlowField();
+    paths.build(world.map, lever.x, lever.y);
+    const way = { x: 0, y: 0 };
+    for (let t = 0; t < 20 && !lever.done; t += DT) {
+      const near = Math.hypot(p.x - lever.x, p.y - lever.y) < 100;
+      const found = !near && paths.step(p.x, p.y, way);
+      p.input = { mx: found ? way.x : 0, my: found ? way.y : 0, ax: 0, ay: 0, am: 'cursor', k: 0 };
+      p.invulnUntil = Infinity;
+      world.step(DT);
+    }
+    expect(lever.done).toBe(true);
+    expect(lever.progress).toBeGreaterThanOrEqual(seconds - 1e-6);
+    expect(q.count).toBe(1);
   });
 });

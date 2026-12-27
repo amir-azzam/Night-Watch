@@ -8,6 +8,7 @@ import {
   type AuraId, type BossSnap, type Fx, type MapQuestSnap, type PauseSnap, type PlayerSnap, type QuestSnap, type SelfSnap, type Snapshot,
 } from '../shared/protocol';
 import { BOSS } from '../shared/data/boss';
+import { ENEMY_TYPES } from '../shared/types';
 import type { MapId } from '../shared/data/map';
 import { CRATE } from './sim/quests';
 import { enrageCountdown } from './sim/boss';
@@ -24,6 +25,8 @@ import { pausesLeft, votesNeeded } from './sim/pause';
 // Half extents of what a client can see, plus a margin so nothing pops in at the edge.
 const CULL_X = 1300;
 const CULL_Y = 800;
+
+const RUNNER = ENEMY_TYPES.indexOf('runner');
 
 const r = Math.round;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -60,6 +63,7 @@ function playerSnap(world: World, p: Player, ping: number): PlayerSnap {
     c: p.slot,
     pg: ping,
     dsh: p.dash !== null,
+    ...(p.dash?.dodge === true ? { dodging: true as const } : {}),
     ev: evolved(p),
     away: p.away,
     au: aurasOf(world, p),
@@ -196,6 +200,7 @@ export function snapshotFor(
     if (pool.stunUntil[i] > world.time) flags |= EF.stun;
     if (pool.hitUntil[i] > world.time) flags |= EF.hit;
     if (pool.role[i] & ROLE.root) flags |= EF.root;
+    if (pool.type[i] === RUNNER && pool.rush[i] > 0) flags |= EF.rush;
     e.push(pool.id[i], pool.type[i], r(pool.x[i]), r(pool.y[i]), Math.max(0, r((pool.hp[i] / pool.maxHp[i]) * 100)), flags);
   }
 

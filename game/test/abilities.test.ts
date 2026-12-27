@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { abilityBar, slotBit } from '../shared/data/abilityBar';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { cast } from '../server/sim/abilities';
+import { addTelegraph } from '../server/sim/effects';
 import { spawnEnemy } from '../server/sim/enemies';
 import { dropXp } from '../server/sim/pickups';
 import { damagePlayer } from '../server/sim/players';
 import type { World } from '../server/sim/world';
+import { OPEN_MAP, type MapDef } from '../shared/data/map';
 import { arena, DT } from './helpers';
 import type { HeroId } from '../shared/types';
 
@@ -225,5 +227,116 @@ describe('set pieces', () => {
     expect(lost(world, i)).toBe(0);
     play(world, 0.4);
     expect(lost(world, i)).toBeCloseTo(power('nacreth', 3, 6));
+  });
+});
+
+/** Open ground with one wall on it, x from `left` to `left + 40`, around the spawn's height. */
+function walled(left: number): MapDef {
+  const wall = { x0: left, y0: OPEN_MAP.spawn.y - 300, x1: left + 40, y1: OPEN_MAP.spawn.y + 300 };
+  return { ...OPEN_MAP, solids: [wall], buckets: OPEN_MAP.buckets.map(() => [wall]) };
+}
+
+/** A hero on full auto with one ability ready and zombies to use it on, straight ahead. */
+function auto(hero: HeroId, slot: number, map: MapDef = OPEN_MAP) {
+  const world = arena([hero], { map });
+  const p = world.players[0];
+  // Seats stand off the spawn point. Put the hero on it, so a wall's distance is what it reads.
+  p.x = OPEN_MAP.spawn.x;
+  p.y = OPEN_MAP.spawn.y;
+  world.team.level = 6;
+  p.weapons = [];
+  p.invulnUntil = 1e9;
+  p.cd = [0, 1, 2, 3].map((s) => (s === slot ? 0 : 999));
+  p.aimMode = 'auto';
+  p.input = { mx: 0, my: 0, ax: p.x + 300, ay: p.y, am: 'auto', k: 0 };
+  // In a line, so full auto aims along +x exactly.
+  for (let k = 0; k < 8; k++) dummy(world, 100 + k, 0);
+  return { world, p, from: { x: p.x, y: p.y } };
+}
+
+const fired = (world: World, slot: number) => {
+  world.step(DT);
+  return world.players[0].cd[slot] > 0;
+};
+
+const warn = (world: World, at: { x: number; y: number }, extra: { r?: number; len?: number; a?: number; arc?: number; gap?: number; owner?: number } = {}) =>
+  addTelegraph(world, { r: 60, t: 9, ...at, ...extra });
+
+describe('full auto and where a dash really ends', () => {
+  const x = OPEN_MAP.spawn.x;
+  // Ombru's roll is 320 long. A wall 150 ahead stops him 120 from where he started.
+  const stopped = 120;
+
+  it('holds a roll that looks safe on paper but stops short inside a warning', () => {
+    const { world, p, from } = auto('ombru', 1, walled(x + 150));
+    warn(world, { x: from.x + stopped, y: from.y });
+    expect(fired(world, 1)).toBe(false);
+    expect([p.cd[1], p.dash, p.x]).toEqual([0, null, from.x]);
+  });
+
+  it('rolls when only the spot on paper is warned and the wall stops him well short of it', () => {
+    const { world, from } = auto('ombru', 1, walled(x + 150));
+    warn(world, { x: from.x + 320, y: from.y });
+    expect(fired(world, 1)).toBe(true);
+  });
+
+  it('rolls down a clear lane, and past a teammate\'s own mark', () => {
+    const clear = auto('ombru', 1);
+    warn(clear.world, { x: clear.from.x - 400, y: clear.from.y });
+    expect(fired(clear.world, 1)).toBe(true);
+    const friendly = auto('ombru', 1);
+    warn(friendly.world, { x: friendly.from.x + 320, y: friendly.from.y }, { owner: 1 });
+    expect(fired(friendly.world, 1)).toBe(true);
+  });
+
+  it('reads cones, lanes and the gap in a wall the way they hit', () => {
+    const cone = auto('ombru', 1);
+    warn(cone.world, { x: cone.from.x + 320, y: cone.from.y - 200 }, { r: 260, arc: 1, a: Math.PI / 2 });
+    expect(fired(cone.world, 1)).toBe(false);
+    const behind = auto('ombru', 1);
+    warn(behind.world, { x: behind.from.x + 320, y: behind.from.y - 200 }, { r: 260, arc: 1, a: -Math.PI / 2 });
+    expect(fired(behind.world, 1)).toBe(true);
+    // A wall of spores across the landing spot, with its safe gap on it or off it.
+    for (const [gap, goes] of [[500, true], [100, false]] as const) {
+      const wall = auto('ombru', 1);
+      warn(wall.world, { x: wall.from.x + 320, y: wall.from.y - 500 }, { r: 45, len: 1000, a: Math.PI / 2, gap });
+      expect(fired(wall.world, 1), `gap at ${gap}`).toBe(goes);
+    }
+  });
+
+  it('looks behind for Pella, whose kick throws her backward', () => {
+    const back = auto('pella', 2);
+    warn(back.world, { x: back.from.x - 280, y: back.from.y });
+    expect(fired(back.world, 2)).toBe(false);
+    const ahead = auto('pella', 2);
+    warn(ahead.world, { x: ahead.from.x + 280, y: ahead.from.y });
+    expect(fired(ahead.world, 2)).toBe(true);
+  });
+
+  it('checks the spot Kestil would return to, and the end of her crossings', () => {
+    const back = auto('kestil', 2);
+    back.p.dashFrom = { x: back.from.x + 300, y: back.from.y, until: 99 };
+    for (let k = 0; k < 8; k++) dummy(back.world, 200 + k);
+    const mark = warn(back.world, { x: back.from.x + 300, y: back.from.y });
+    expect(fired(back.world, 2)).toBe(false);
+    back.world.telegraphs = back.world.telegraphs.filter((t) => t !== mark);
+    for (let k = 0; k < 15; k++) back.world.step(DT);
+    expect(back.p.cd[2]).toBeGreaterThan(0);
+
+    const home = auto('kestil', 3);
+    warn(home.world, home.from);
+    expect(fired(home.world, 3)).toBe(false);
+    home.world.telegraphs = [];
+    for (let k = 0; k < 15; k++) home.world.step(DT);
+    expect(home.p.cd[3]).toBeGreaterThan(0);
+  });
+
+  it('never stops a cast pressed by hand', () => {
+    const { world, p, from } = auto('ombru', 1);
+    p.aimMode = 'cursor';
+    p.input.am = 'cursor';
+    warn(world, { x: from.x + 320, y: from.y });
+    p.queued = slotBit(1);
+    expect(fired(world, 1)).toBe(true);
   });
 });

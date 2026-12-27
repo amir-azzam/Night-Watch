@@ -2,6 +2,8 @@
 //   npm run perf                 server tick, snapshot bytes per second, snapshot timing
 //   npm run perf -- --browser    one of the four is a real Chrome tab, adds client frame time
 //   --map city|camp|farm  --warm 20  --seconds 30
+//   --zombies 150                keeps exactly that many zombies alive by the first hero, no waves
+//   PORT=3532                    listens there; any free port without it
 import { register } from 'tsx/esm/api';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -12,6 +14,7 @@ register();
 const { startApp } = await import('../server/app.ts');
 const { rollChoices } = await import('../server/sim/levelup.ts');
 const { refreshStats } = await import('../server/sim/players.ts');
+const { spawnEnemy } = await import('../server/sim/enemies.ts');
 const { makeBrain } = await import('./bot-brain.ts');
 // Binary snapshots, when this build has them.
 const wire = existsSync(new URL('../shared/wire.ts', import.meta.url)) ? await import('../shared/wire.ts') : null;
@@ -24,6 +27,7 @@ const browserMode = process.argv.includes('--browser');
 const map = arg('--map', 'city');
 const warm = Number(arg('--warm', 20));
 const seconds = Number(arg('--seconds', 30));
+const crowd = Number(arg('--zombies', 0));
 const root = fileURLToPath(new URL('..', import.meta.url));
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
@@ -32,7 +36,17 @@ if (browserMode) {
   if (built.status !== 0) throw new Error(built.stderr || built.stdout);
 }
 
-const app = await startApp({ port: 0 });
+const app = await startApp({ port: Number(process.env.PORT ?? 0) });
+// The server adds each tick's time to a running total, so every tick can be read off it.
+const tickMs = [];
+let total = app.stats.totalMs;
+Object.defineProperty(app.stats, 'totalMs', {
+  get: () => total,
+  set: (value) => {
+    if (value > total) tickMs.push(value - total);
+    total = value;
+  },
+});
 const HEROES = ['pella', 'sivra', 'brontel', 'torven'];
 let measuring = false;
 const clients = [];
@@ -130,6 +144,24 @@ for (const p of world.players) {
   p.hp = p.stats.maxHp;
   p.invulnUntil = 1e12;
 }
+// Holds `crowd` zombies alive around the first hero, the one the browser plays. None can die.
+const KINDS = ['shambler', 'shambler', 'shambler', 'runner', 'spitter', 'bloater', 'brute'];
+function keepCrowd() {
+  const at = world.players[0];
+  const pool = world.enemies;
+  let alive = 0;
+  for (let i = 0; i < pool.high; i++) {
+    if (!pool.alive[i]) continue;
+    pool.hp[i] = pool.maxHp[i];
+    alive++;
+  }
+  for (; alive < crowd; alive++) {
+    const a = alive * 2.4, d = 180 + (alive % 5) * 40;
+    if (spawnEnemy(world, KINDS[alive % KINDS.length], at.x + Math.cos(a) * d * 1.5, at.y + Math.sin(a) * d) < 0) break;
+  }
+}
+// The waves would add to the crowd.
+if (crowd) world.spawning = false;
 const hold = setInterval(() => {
   world.team.xp = -1e12;
   world.pickups = world.pickups.filter((k) => k.kind !== 3);
@@ -140,17 +172,17 @@ const hold = setInterval(() => {
     for (const p of world.players) world.choose(p.id, round, 0);
   }
   if (world.state.kind === 'countdown') world.state.timeLeft = 0;
+  if (crowd) keepCrowd();
 }, 10);
 
 await sleep(warm);
 Object.assign(app.stats, { ticks: 0, totalMs: 0, maxMs: 0 });
+tickMs.length = 0;
 for (const c of clients) c.wireFrom = c.ws._socket.bytesRead;
 // The 3D client times its own frames, so the samples are only cleared here.
 if (page) {
   await page.evaluate(() => {
-    const { frame, work } = window.gameScene.timing;
-    frame.length = 0;
-    work.length = 0;
+    for (const list of Object.values(window.gameScene.timing)) list.length = 0;
   });
 }
 const began = performance.now();
@@ -168,7 +200,7 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / (list.length || 1);
 const kb = (n) => (n / 1024).toFixed(1);
 
 console.log(`--- perf: ${map}, 4 players at minute 12, ${seconds} s ---`);
-console.log(`server tick         mean ${(app.stats.totalMs / app.stats.ticks).toFixed(2)} ms, max ${app.stats.maxMs.toFixed(1)} ms`);
+console.log(`server tick         mean ${(app.stats.totalMs / app.stats.ticks).toFixed(2)} ms, p99 ${q(tickMs, 0.99).toFixed(2)}, max ${app.stats.maxMs.toFixed(1)} ms over ${tickMs.length} ticks`);
 const a = clients[0];
 console.log(`on screen           ${(a.counts.e / a.snaps).toFixed(0)} zombies, ${(a.counts.pr / a.snaps).toFixed(0)} projectiles, ${(a.counts.pk / a.snaps).toFixed(0)} pickups`);
 console.log(`snapshots per s     ${(a.snaps / span).toFixed(1)}`);
@@ -184,11 +216,13 @@ if (page) {
     const gl = document.createElement('canvas').getContext('webgl');
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const r = window.animReport();
-    return { frame: r.timing.frame, work: r.timing.work, calls: r.calls, triangles: r.triangles, gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown' };
+    return { ...r.timing, gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   });
   const line = (label, list) => console.log(`${label.padEnd(20)}p50 ${q(list, 0.5).toFixed(2)}, p95 ${q(list, 0.95).toFixed(2)}, p99 ${q(list, 0.99).toFixed(2)} ms over ${list.length} frames`);
   console.log(`renderer            ${probe.gpu}`);
-  console.log(`last frame          ${probe.calls} draw calls, ${probe.triangles} triangles`);
+  const peak = (list) => list.reduce((a, b) => Math.max(a, b), 0);
+  console.log(`peak over frames    ${peak(probe.calls)} draw calls, ${peak(probe.triangles)} triangles`);
+  console.log(`zombies on screen   min ${Math.min(...probe.zombies)}, mean ${mean(probe.zombies).toFixed(0)}, max ${peak(probe.zombies)} per frame`);
   line('frame interval', probe.frame);
   line('frame CPU', probe.work);
   if (arg('--shot')) await page.screenshot({ path: arg('--shot') });

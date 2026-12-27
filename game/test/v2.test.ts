@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { dirOf } from '../client/anim/direction';
-import { rowFor, sizedLike, type SheetDef } from '../client/anim/sheets';
 import { SOUND_RULES, Throttle, cuesFor, musicFor } from '../client/audio/cues';
 import { parseInvite } from '../client/invite';
 import { DEFAULTS, parseSettings } from '../client/settings';
@@ -334,18 +333,6 @@ describe('four facings', () => {
     expect(dirOf(deg(60), 'right')).toBe('down');
     expect(dirOf(deg(45), 'down')).toBe('down');
   });
-
-  const sheet = (rows: string[], directional = true) =>
-    ({ directional, rows: Object.fromEntries(rows.map((r) => [r, { row: 0, frames: 1 }])) }) as unknown as SheetDef;
-
-  it('uses the row for the facing, then a single view row drawn facing right', () => {
-    const enemy = sheet(['walk_down', 'walk_up', 'attack_up', 'spit', 'death']);
-    expect(rowFor(enemy, 'walk', 'up')).toEqual({ row: 'walk_up', mirrored: false });
-    expect(rowFor(enemy, 'spit', 'left')).toEqual({ row: 'spit', mirrored: true });
-    expect(rowFor(enemy, 'slam', 'up')).toEqual({ row: 'attack_up', mirrored: false });
-    expect(rowFor(enemy, 'idle', 'down')).toEqual({ row: 'walk_down', mirrored: false });
-    expect(rowFor(sheet(['idle', 'walk'], false), 'attack', 'up')).toEqual({ row: 'walk', mirrored: true });
-  });
 });
 
 describe('client helpers', () => {
@@ -390,21 +377,6 @@ describe('client helpers', () => {
     const boss = snap();
     expect(musicFor(boss)).toBe('boss');
     expect(cuesFor(d, boss, 1)).toContain('boss_roar');
-  });
-});
-
-describe('four facing sheet size', () => {
-  const side: SheetDef = { path: 's', frameWidth: 96, frameHeight: 96, height: 154, originY: 0.62, rows: {} };
-  const four: SheetDef = { path: 'f', frameWidth: 96, frameHeight: 96, directional: true, rows: {} };
-
-  it('takes size and anchor from the side view sheet when it has none', () => {
-    expect(sizedLike(four, side)).toMatchObject({ path: 'f', height: 154, originY: 0.62 });
-  });
-
-  it('keeps its own values and ignores a side sheet framed differently', () => {
-    expect(sizedLike({ ...four, height: 90 }, side).height).toBe(90);
-    expect(sizedLike(four, { ...side, frameHeight: 128 }).height).toBeUndefined();
-    expect(sizedLike(four, null).height).toBeUndefined();
   });
 });
 

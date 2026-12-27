@@ -17,7 +17,8 @@ import { settings } from '../settings';
 import { AIM_ICON, AIM_LABEL } from '../ui/parts';
 import { icon } from '../ui/icons';
 import { itemIcon, setCount } from '../ui/itemIcons';
-import type { Arrow } from '../controls';
+import { gameKey } from '../inputFocus';
+import { PILL, TIP, type Arrow } from '../markers';
 
 /** Countdowns round up, so they reach 0:00 only when the time is really out. */
 export const clock = (seconds: number, round = Math.ceil) => {
@@ -140,7 +141,9 @@ export function mountHud() {
   );
   const hold = (down: boolean) => (e: KeyboardEvent) => {
     if (e.code !== 'Tab' || document.getElementById('hud')!.hidden) return;
-    e.preventDefault();
+    // With the settings open or a field focused, Tab moves between controls as it always does.
+    if (down && !gameKey(e)) return;
+    if (down || boardHeld) e.preventDefault();
     boardHeld = down;
     board.hidden = !down;
   };
@@ -292,7 +295,11 @@ function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId, qUses
 
 export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number, showDebug: boolean) {
   while (arrowLayer.children.length < arrows.length) {
-    arrowLayer.append(el('div', { class: 'arrow' }, el('span', { class: 'arrow-label' }), el('i', { class: 'arrow-tip' })));
+    const label = el('span', { class: 'arrow-label' });
+    // The size the layout reserves.
+    label.style.width = `${PILL.width}px`;
+    label.style.height = `${PILL.height}px`;
+    arrowLayer.append(el('div', { class: 'arrow' }, label, el('i', { class: 'arrow-tip' })));
   }
   [...arrowLayer.children].forEach((node, i) => {
     const a = arrows[i];
@@ -305,8 +312,8 @@ export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number
     const label = div.firstElementChild as HTMLSpanElement;
     if (label.textContent !== a.label) label.textContent = a.label;
     const tip = div.lastElementChild as HTMLElement;
-    const tx = Math.cos(a.angle) * 33;
-    const ty = Math.sin(a.angle) * 16;
+    const tx = Math.cos(a.angle) * TIP.x;
+    const ty = Math.sin(a.angle) * TIP.y;
     tip.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${a.angle.toFixed(3)}rad)`;
   });
   debug.textContent = showDebug ? `FPS ${fps.toFixed(0)}, entities ${entities}` : '';

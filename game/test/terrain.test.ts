@@ -9,11 +9,16 @@ const WINDOW = 15; // ticks
 const NUDGE = 4;
 const DIAGONALS: [number, number][] = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+/** How far the hero walked. A walk led out of a corner turns back, so the steps are added up. */
 function hold(world: World, p: Player, mx: number, my: number, ticks: number) {
   p.input = { mx, my, ax: p.x, ay: p.y, am: 'auto', k: 0 };
-  const from = { x: p.x, y: p.y };
-  for (let t = 0; t < ticks; t++) movePlayer(world, p, DT);
-  return Math.hypot(p.x - from.x, p.y - from.y);
+  let walked = 0;
+  for (let t = 0; t < ticks; t++) {
+    const { x, y } = p;
+    movePlayer(world, p, DT);
+    walked += Math.hypot(p.x - x, p.y - y);
+  }
+  return walked;
 }
 
 /** Walls on both of the held directions, so standing still is the right answer. */

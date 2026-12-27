@@ -2,6 +2,7 @@
 // The server counts the votes (server/sim/pause.ts). This only shows them and sends yours.
 import type { PauseSnap, Snapshot } from '../../shared/protocol';
 import { el, renderWhenChanged } from '../dom';
+import { gameKey } from '../inputFocus';
 import { css, slotColor } from '../palette';
 
 type Vote = (yes: boolean) => void;
@@ -41,7 +42,7 @@ function note(text: string) {
 
 /** P calls a vote, or says yes to the open one. N says no to it. */
 function onKey(e: KeyboardEvent) {
-  if (!latest || e.repeat || e.target instanceof HTMLInputElement) return;
+  if (!latest || e.repeat || !gameKey(e)) return;
   const open = latest.snap.pause?.vote;
   if (e.code === 'KeyP' && !(open && [...open.yes, ...open.no].includes(latest.you))) {
     if (pauseCall(latest.snap).spent) note('No pause calls left this run.');

@@ -3,6 +3,7 @@ import type { Snapshot } from '../../shared/protocol';
 import type { PickSource } from '../../shared/types';
 import { audio } from '../audio/audio';
 import { el, renderWhenChanged } from '../dom';
+import { gameKey } from '../inputFocus';
 import { css, slotColor } from '../palette';
 import { cardElement, cardView } from '../ui/card';
 
@@ -12,7 +13,7 @@ const countdown = () => document.getElementById('countdown')!;
 let current: { count: number; pick: (i: number) => void } | null = null;
 
 window.addEventListener('keydown', (e) => {
-  if (!current || e.repeat || e.target instanceof HTMLInputElement) return;
+  if (!current || e.repeat || !gameKey(e)) return;
   const i = Number(e.key) - 1;
   if (Number.isInteger(i) && i >= 0 && i < current.count) current.pick(i);
 });

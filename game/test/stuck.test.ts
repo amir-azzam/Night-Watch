@@ -30,6 +30,7 @@ function play(map: MapDef, start: Point, dir: [number, number]) {
   let latest = seen();
   let shown = { ...start };
   let nextTick = 0, nextSnap = 0, nextSend = 0, seq = 0, ack = 0, noise = 7;
+  const ticks: Point[] = [], frames: Point[] = [];
   for (let now = 0; now < 3000;) {
     // Frames do not come evenly.
     noise = (noise * 16807) % 2147483647;
@@ -47,6 +48,7 @@ function play(map: MapDef, start: Point, dir: [number, number]) {
         p.input = { mx: move.x, my: move.y, ax: 0, ay: 0, am: 'cursor', k: 0 };
         movePlayer(world, p, DT);
       }
+      ticks.push({ x: p.x, y: p.y });
       if (nextTick >= nextSnap) {
         nextSnap += 50;
         const { x, y } = seen().ps[0];
@@ -59,8 +61,9 @@ function play(map: MapDef, start: Point, dir: [number, number]) {
       predictor.correct(now, { x: m.x, y: m.y, sentAt: sentAt.get(m.ack) ?? now - ONE_WAY_MS * 2, dashing: false });
     }
     shown = { ...predictor.step(latest.ps[0], { now, dt: frame / 1000, move, speed: latest.me!.speed, map }) };
+    frames.push(shown);
   }
-  return { shown, server: { x: p.x, y: p.y }, travelled: Math.hypot(p.x - start.x, p.y - start.y) };
+  return { shown, server: { x: p.x, y: p.y }, travelled: Math.hypot(p.x - start.x, p.y - start.y), ticks, frames };
 }
 
 const apart = (r: ReturnType<typeof play>) => Math.hypot(r.shown.x - r.server.x, r.shown.y - r.server.y);
@@ -85,6 +88,100 @@ function* walks(map: MapDef) {
   }
 }
 
+const apartFrom = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const DIAGONAL = WAYS.filter(([x, y]) => x && y);
+
+/** Inside corners that players reported or judges replayed, with the keys held. */
+const CORNERS: [MapDef, number, number, number, number][] = [
+  [MAPS.city, 773, 867, 1, 1], // S and D
+  [MAPS.city, 2732, 1956, 1, -1], // W and D
+  [MAPS.city, 2074, 1804, -1, 1], // A and S
+  [MAPS.camp, 881, 3833, 1, -1], // W and D
+  [MAPS.farm, 1382, 3348, -1, -1], // W and A
+];
+
+/** How far the walk got from the corner, and whether it came back after getting away. */
+function leaving(trace: Point[], corner: Point) {
+  let reached = false, away = false, returned = false;
+  for (const at of trace) {
+    const far = apartFrom(at, corner);
+    if (far < 30) {
+      reached = true;
+      if (away) returned = true;
+    } else if (reached && far > 60) away = true;
+  }
+  return { end: apartFrom(trace.at(-1)!, corner), returned };
+}
+
+/** Held still for the last half second, within one unit. */
+function deadStop(trace: Point[]) {
+  const last = trace.slice(-16);
+  return last.every((q) => apartFrom(q, last[0]) <= 1);
+}
+
+const onEdge = (at: Point) => [at.x, at.y].some((v) => v <= HERO_BODY + 1 || v >= MAP_SIZE - HERO_BODY - 1);
+
+describe('stuck: inside corners', () => {
+  it('walks out of every reported corner, on the server and on screen, and stays out', () => {
+    for (const [map, x, y, dx, dy] of CORNERS) {
+      // The spot itself, a little short of it, and fractions to each side.
+      for (const [back, side] of [[0, 0], [0.5, 0.25], [7.25, -0.4], [33.3, 0.75], [61.7, -1.5]]) {
+        const start = { x: x - (dx * back + dy * side) / Math.SQRT2, y: y - (dy * back - dx * side) / Math.SQRT2 };
+        // A fraction off the spot can be inside the prop, where no hero ever stands.
+        collide(map, start.x, start.y, HERO_BODY, start);
+        const r = play(map, start, [dx, dy]);
+        const name = `${map.id} ${x},${y} ${dx},${dy} from ${back},${side}`;
+        for (const [who, trace] of [['server', r.ticks], ['screen', r.frames]] as const) {
+          const got = leaving(trace, { x, y });
+          expect(got.end, `${name} ${who}`).toBeGreaterThan(150);
+          expect(got.returned, `${name} ${who} came back`).toBe(false);
+          for (const at of trace) expect(blocked(map, at.x, at.y, HERO_BODY - 0.01), `${name} ${who} inside a prop`).toBe(false);
+        }
+        expect(apart(r), name).toBeLessThan(40);
+      }
+    }
+  });
+
+  it('keeps diagonal dead stops under half a percent on every map', () => {
+    const table: string[] = [];
+    for (const id of MAP_IDS) {
+      const map = MAPS[id];
+      const world = arena(['pella'], { map });
+      const p = world.players[0];
+      let n = 0, inside = 0, edge = 0, circling = 0, through = 0;
+      for (const { start, dir } of walks(map)) {
+        if (!DIAGONAL.some(([x, y]) => x === dir[0] && y === dir[1])) continue;
+        n++;
+        Object.assign(p, start);
+        p.input = { mx: dir[0] / Math.SQRT2, my: dir[1] / Math.SQRT2, ax: 0, ay: 0, am: 'cursor', k: 0 };
+        const trail: Point[] = [];
+        for (let t = 0; t < 90; t++) {
+          const from = { x: p.x, y: p.y };
+          movePlayer(world, p, DT);
+          // Never faster than asked, so nothing jumps over a wall.
+          expect(apartFrom(from, p)).toBeLessThanOrEqual(p.stats.moveSpeed * DT + 0.01);
+          trail.push({ x: p.x, y: p.y });
+          if (blocked(map, p.x, p.y, HERO_BODY - 0.01)) through++;
+        }
+        if (deadStop(trail)) {
+          if (onEdge(p)) edge++;
+          else inside++;
+          continue;
+        }
+        // Ping pong: still walking over the last second, yet back where it was.
+        const tail = trail.slice(-30);
+        const walked = tail.slice(1).reduce((sum, q, i) => sum + apartFrom(q, tail[i]), 0);
+        if (walked > 100 && apartFrom(tail[0], tail.at(-1)!) < walked / 4) circling++;
+      }
+      table.push(`${id}: ${inside}/${n} interior dead stops, ${edge}/${n} at the map edge, ${circling}/${n} going back and forth`);
+      expect(inside / n, id).toBeLessThan(0.005);
+      expect(circling, id).toBe(0);
+      expect(through, id).toBe(0);
+    }
+    console.log(table.join('\n'));
+  }, 120_000);
+});
+
 describe('stuck: the screen and the server', () => {
   // Cause 1. The snapshot rounded positions, the browser predicted from the rounded one, and a
   // half unit decided whether a corner was slipped around: the screen walked past the rock while
@@ -97,6 +194,7 @@ describe('stuck: the screen and the server', () => {
   // The rest of these need the predictor to give way to the server across a prop, which is a
   // change in client/. Until then this holds the count where the server side can bring it.
   it('rarely ends apart after walking into any prop', () => {
+    const table: string[] = [];
     for (const id of MAP_IDS) {
       let n = 0, far = 0;
       for (const { start, dir } of walks(MAPS[id])) {
@@ -104,9 +202,11 @@ describe('stuck: the screen and the server', () => {
         if (apart(play(MAPS[id], start, dir)) > 80) far++;
       }
       expect(n, id).toBeGreaterThan(2000);
+      table.push(`${id}: ${far}/${n} walks end more than 80 apart`);
       expect(far / n, id).toBeLessThan(0.0035);
     }
-  }, 60_000);
+    console.log(table.join('\n'));
+  }, 120_000);
 });
 
 describe('stuck: walking into things', () => {

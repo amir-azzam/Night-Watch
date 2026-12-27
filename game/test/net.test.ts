@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS, OPEN_MAP } from '../shared/data/map';
 import { DODGE } from '../shared/data/rules';
-import type { Snapshot } from '../shared/protocol';
+import { DODGE_BIT, slotBit } from '../shared/data/abilityBar';
+import { EF, ENEMY_STRIDE, type Snapshot } from '../shared/protocol';
 import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { dirOf, easeAngle, facesLeft } from '../client/anim/direction';
 import { Interpolator, MAX_DELAY_MS, MIN_DELAY_MS } from '../client/interp';
 import { Predictor } from '../client/predict';
 import { sharedFrame, snapshotFor } from '../server/snapshot';
+import { spawnBoss } from '../server/sim/boss';
+import { spawnEnemy } from '../server/sim/enemies';
 import { dropXp } from '../server/sim/pickups';
 import { World } from '../server/sim/world';
-import { DT } from './helpers';
+import { arena, DT } from './helpers';
 
 /** A snapshot as the old all-JSON wire would have delivered it, pickups in id order. */
 const plain = (s: Snapshot) => {
@@ -190,5 +193,141 @@ describe('facing', () => {
     expect(facesLeft(-Math.PI / 2 + 0.05, true)).toBe(true);
     expect(facesLeft(Math.PI, false)).toBe(true);
     expect(facesLeft(0, true)).toBe(false);
+  });
+});
+
+const frameOf = (world: World) => snapshotFor(world, 1, 1, sharedFrame(world), Math.round(world.time * 1000));
+
+/** One sender and one reader, as one socket holds them. Every frame read back is checked against what was sent. */
+function link() {
+  const encode = snapshotEncoder(), decode = snapshotDecoder();
+  return (snap: Snapshot) => {
+    const read = decode(encode(snap));
+    expect(plain(read)).toEqual(plain(snap));
+    return read;
+  };
+}
+
+describe('the dodge mark on the wire', () => {
+  it('marks a dodge and no other dash, through consecutive moves, and clears it after each', () => {
+    const world = arena(['ombru']);
+    const [p] = world.players;
+    world.team.level = 6;
+    p.weapons = [];
+    const read = link();
+    const seen: string[] = [];
+    const step = (k = 0) => {
+      world.setInput(1, { mx: 1, my: 0, ax: p.x + 300, ay: p.y, am: 'cursor', k });
+      world.step(DT);
+      const snap = frameOf(world);
+      const [hero] = read(snap).ps;
+      expect('dodging' in snap.ps[0]).toBe(hero.dodging === true);
+      expect('dodging' in JSON.parse(JSON.stringify(snap)).ps[0]).toBe(hero.dodging === true);
+      const now = hero.dodging ? 'dodge' : hero.dsh ? 'dash' : 'none';
+      if (seen.at(-1) !== now) seen.push(now);
+    };
+    for (const k of [DODGE_BIT, slotBit(1), DODGE_BIT]) {
+      p.dodgeReadyAt = 0;
+      p.cd = p.cd.map(() => 0);
+      step(k);
+      for (let t = 0; t < 30; t++) step();
+    }
+    expect(seen).toEqual(['dodge', 'none', 'dash', 'none', 'dodge', 'none']);
+    expect(frameOf(world).me!.dodge).toBeTypeOf('number');
+  });
+
+  it('reaches a player who joins in the middle of a dodge, and the interpolator', () => {
+    const world = arena(['pella']);
+    const [p] = world.players;
+    world.setInput(1, { mx: 1, my: 0, ax: p.x, ay: p.y, am: 'auto', k: DODGE_BIT });
+    world.step(DT);
+    const during = frameOf(world);
+    expect(link()(during).ps[0]).toMatchObject({ dsh: true, dodging: true });
+    for (let t = 0; t < 30; t++) world.step(DT);
+    const after = frameOf(world);
+    const interp = new Interpolator();
+    interp.push({ ...during, st: 0 }, 0);
+    interp.push({ ...after, st: 50 }, 50);
+    // Between the two, the newer frame is the one that says what a hero is doing.
+    const drawn = interp.sample(140)!.players[0];
+    expect(drawn.dsh).toBe(false);
+    expect('dodging' in drawn).toBe(false);
+    interp.clear();
+    interp.push({ ...during, st: 100 }, 100);
+    expect(interp.sample(200)!.players[0].dodging).toBe(true);
+  });
+});
+
+describe('the rush flag on the wire', () => {
+  const flagsOf = (snap: Snapshot, id: number) => {
+    for (let i = 0; i < snap.e.length; i += ENEMY_STRIDE) if (snap.e[i] === id) return snap.e[i + 5];
+    return -1;
+  };
+
+  it('is set while a runner rushes and only then', () => {
+    const world = arena(['pella']);
+    const [p] = world.players;
+    p.weapons = [];
+    p.invulnUntil = 1e9;
+    const pool = world.enemies;
+    const i = spawnEnemy(world, 'runner', p.x + 300, p.y);
+    const id = pool.id[i];
+    pool.attackCd[i] = 0;
+    const read = link();
+    const seen: boolean[] = [];
+    for (let t = 0; t < 600 && seen.length < 3; t++) {
+      world.step(DT);
+      const flags = flagsOf(read(frameOf(world)), id);
+      const rushing = (flags & EF.rush) !== 0;
+      expect(rushing).toBe(pool.rush[i] > 0);
+      if (seen.at(-1) !== rushing) seen.push(rushing);
+    }
+    expect(seen).toEqual([false, true, false]);
+  });
+
+  it('is never set for another kind, and reaches a late joiner and the interpolator', () => {
+    const world = arena(['pella']);
+    const [p] = world.players;
+    const pool = world.enemies;
+    const runner = spawnEnemy(world, 'runner', p.x + 300, p.y);
+    const other = spawnEnemy(world, 'shambler', p.x - 300, p.y);
+    pool.rush[runner] = pool.rush[other] = 0.4;
+    pool.stunUntil[runner] = 1e9;
+    const rushing = frameOf(world);
+    const read = link()(rushing);
+    expect(flagsOf(read, pool.id[runner])).toBe(EF.rush | EF.stun);
+    expect(flagsOf(read, pool.id[other]) & EF.rush).toBe(0);
+    const interp = new Interpolator();
+    interp.push(rushing, rushing.st);
+    expect(interp.sample(rushing.st + 100)!.enemies.find((e) => e.id === pool.id[runner])!.flags & EF.rush).toBe(EF.rush);
+    pool.rush[runner] = 0;
+    expect(flagsOf(link()(frameOf(world)), pool.id[runner])).toBe(EF.stun);
+  });
+});
+
+describe('claw warnings on the wire', () => {
+  it('keeps one id for a cone and gives the reverse cone its own', () => {
+    const world = arena(['pella']);
+    const [p] = world.players;
+    p.weapons = [];
+    p.invulnUntil = 1e9;
+    spawnBoss(world);
+    const b = world.boss!;
+    Object.assign(b, { phase2: true, sweepIn: 0, chargeIn: 1e9, barrageIn: 1e9, wallIn: 1e9, nestIn: 1e9, freeAt: 0 });
+    // Her arrival owes a pick, which would hold the run still.
+    world.pickQueue = [];
+    const read = link();
+    const cones: { id: number; a: number }[] = [];
+    let frames = 0;
+    for (let t = 0; t < 30 * 12 && !(cones.length === 2 && world.telegraphs.length === 0); t++) {
+      world.step(DT);
+      for (const tg of read(frameOf(world)).tg.filter((g) => g.arc > 0)) {
+        frames++;
+        if (!cones.some((c) => c.id === tg.id)) cones.push({ id: tg.id, a: tg.a });
+      }
+    }
+    expect(cones).toHaveLength(2);
+    expect(frames).toBeGreaterThan(cones.length * 5);
+    expect(Math.abs(Math.cos(cones[1].a - cones[0].a) + 1)).toBeLessThan(0.01);
   });
 });
