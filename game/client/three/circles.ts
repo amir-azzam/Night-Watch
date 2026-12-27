@@ -481,8 +481,48 @@ void main() {
   float aCore = core * 0.80 * alpha;
   float aShadow = shadow * 0.44 * alpha;
   float a = aCore + aShadow;
+  vec3 rgb = (edge * aCore + vec3(0.04, 0.01, 0.01) * aShadow) / max(a, 0.001);
+
+  // The clock of the warning, a pale line just inside the fixed edge: round a circle from the
+  // top, across a cone's arc, or up both rails of a strip. Its share of the way is the share of
+  // the time gone. In the last fifth it is thicker. A boss's line is split in two.
+  if (progress > 0.0) {
+    float s_, length_, inRun;
+    if (strip) {
+      s_ = p.x / len;
+      length_ = len;
+      inRun = step(0.0, p.x) * step(p.x, len);
+    } else if (half_ > 0.0) {
+      float ang = atan(p.y, p.x);
+      float turn = atan(sin(ang - vPlace.z), cos(ang - vPlace.z));
+      s_ = (turn + half_) / (2.0 * half_);
+      length_ = 2.0 * half_ * r;
+      inRun = step(abs(turn), half_);
+    } else {
+      s_ = fract((atan(p.y, p.x) + 1.5707963) / 6.2831853);
+      length_ = 6.2831853 * r;
+      inRun = 1.0;
+    }
+    float late = step(0.8, progress);
+    float thick = mix(11.0, 18.0, late);
+    float inner = -width - thick;
+    // The newest stretch of the line is its head, which stands a little deeper.
+    float head = band((progress - s_) * length_, 0.0, 34.0, aa) * inRun;
+    float done = (1.0 - smoothstep(progress - aa / length_, progress + aa / length_, s_)) * inRun;
+    float depth = inner - head * 9.0;
+    // From the rails or the arc alone, not from a strip's ends or a cone's sides.
+    float e = strip ? abs(p.y) - r : length(p) - r;
+    float ink = band(e, depth - 4.0, -width + 1.0, aa) * done;
+    float line = band(e, depth, -width - 1.0, aa) * done;
+    if (type == 7) line *= 1.0 - band(e, depth + thick * 0.38, depth + thick * 0.62, aa);
+    float inkA = ink * 0.85 * alpha;
+    rgb = mix(rgb, vec3(0.02), inkA);
+    a = max(a, inkA);
+    float lineA = line * mix(0.9, 1.0, late) * alpha;
+    rgb = mix(rgb, mix(vec3(1.0, 0.95, 0.8), vec3(1.0), late), lineA);
+    a = max(a, lineA);
+  }
   if (a < 0.01) discard;
-  vec3 rgb = (edge * aCore + vec3(0.04, 0.01, 0.01) * aShadow) / a;
   gl_FragColor = vec4(rgb, a);
 }`;
 

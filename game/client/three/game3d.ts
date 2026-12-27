@@ -37,6 +37,25 @@ const SPLAT: Record<EnemyTypeId, [color: number, radius: number]> = {
 };
 const HEAD: Record<string, number> = { brontel: 2.35, dorrum: 2.4, veskir: 2.25, tullo: 2.0, torven: 2.2, ombru: 2.25 };
 
+/** The teammate this hero is reviving: down, within reach and nearest, the lower id on a tie. */
+function nearestDowned(p: PlayerSnap, players: PlayerSnap[]) {
+  if (p.ls !== 0) return undefined;
+  let best: { id: number; x: number; y: number } | undefined;
+  let bestD = REVIVE_RADIUS ** 2;
+  for (const o of players) {
+    if (o.id === p.id || o.ls !== 1) continue;
+    const d = (o.x - p.x) ** 2 + (o.y - p.y) ** 2;
+    if (d > bestD || (d === bestD && best && best.id < o.id)) continue;
+    best = { id: o.id, x: o.x, y: o.y };
+    bestD = d;
+  }
+  return best;
+}
+
+/** A colour scaled and washed toward white, for the parts of one glowing thing. */
+const glow = (color: number, strength: number, white = 0) =>
+  new THREE.Color(color).lerp(new THREE.Color(0xffffff), white).multiplyScalar(strength).getHex();
+
 /** Something drawn for a moment that the snapshot does not carry. */
 interface Mark { kind: 'splat' | 'level' | 'dodge'; x: number; y: number; r: number; a: number; color: number; age: number; life: number }
 
@@ -74,8 +93,11 @@ export class Renderer3D implements Renderer {
   private fps = 60;
   private toneOf: (owner: number) => Tone = () => ({ color: slotColor(0), strength: 1 });
   private at = { x: 0, y: 0 };
-  /** Milliseconds between frames and spent inside each, newest last, for the performance probe. */
-  readonly timing = { frame: [] as number[], work: [] as number[] };
+  /**
+   * For the performance probe, one entry a frame, newest last: milliseconds since the frame
+   * before and spent inside it, what the GPU was asked to draw, and the zombies on screen.
+   */
+  readonly timing = { frame: [] as number[], work: [] as number[], calls: [] as number[], triangles: [] as number[], zombies: [] as number[] };
 
   constructor(private deps: GameDeps, parent: HTMLElement) {
     this.stage = new Stage(parent);
@@ -152,6 +174,7 @@ export class Renderer3D implements Renderer {
       heroes: [...this.heroes.values()].map((h) => ({ hero: h.view.hero, state: h.view.state })),
       calls: info.render.calls,
       triangles: info.render.triangles,
+      overlay: this.overlay.report(),
       timing: this.timing,
     };
   }
@@ -210,6 +233,7 @@ export class Renderer3D implements Renderer {
     this.drawPlayers(drawn, latest, now, dt);
     this.projectiles.update(projectiles, this.toneOf, this.under, dt);
     this.overlay.drawNumbers(dt, focus);
+    this.overlay.drawTags();
     this.under.end();
     this.over.end();
     this.circles.commit();
@@ -218,10 +242,14 @@ export class Renderer3D implements Renderer {
 
     this.stage.render();
     this.pointers(latest, focus);
-    const { frame, work } = this.timing;
-    frame.push(elapsed);
-    work.push(performance.now() - now);
-    if (frame.length > 3600) { frame.shift(); work.shift(); }
+    const t = this.timing;
+    t.frame.push(elapsed);
+    t.work.push(performance.now() - now);
+    const { render } = this.stage.renderer.info;
+    t.calls.push(render.calls);
+    t.triangles.push(render.triangles);
+    t.zombies.push(enemies.reduce((n, e) => n + Number(this.stage.sees(e.x, e.y, 0)), 0));
+    if (t.frame.length > 3600) for (const list of Object.values(t)) list.shift();
   }
 
   private pointers(latest: Snapshot, focus: PlayerSnap | undefined) {
@@ -307,8 +335,12 @@ export class Renderer3D implements Renderer {
         this.stage.shake(0.7, 0.35);
         break;
       case 'chain': {
-        // Jagged lightning at chest height, from one target to the next.
-        const core = 0x8fd8ff;
+        // Jagged lightning at chest height, from one target to the next, in its owner's colour
+        // with a pale middle. A teammate's is dimmer and thinner.
+        const tone = this.toneOf(fx.o);
+        const strength = 0.4 + 0.6 * tone.strength;
+        const color = glow(tone.color, strength), core = glow(tone.color, strength, 0.8);
+        const width = 0.022 + 0.022 * tone.strength;
         for (let i = 2; i + 1 < fx.pts.length; i += 2) {
           const [x0, y0, x1, y1] = [fx.pts[i - 2], fx.pts[i - 1], fx.pts[i], fx.pts[i + 1]];
           const dx = x1 - x0, dy = y1 - y0;
@@ -324,10 +356,11 @@ export class Renderer3D implements Renderer {
             const qx = x0 + dx * t + nx * spread;
             const qy = y0 + dy * t + ny * spread;
             const qu = end ? 1.05 : 1.05 + (Math.random() - 0.5) * 0.24;
-            effects.bolt(px, py, qx, qy, pu, core, 0.032, 0.11, qu);
+            effects.bolt(px, py, qx, qy, pu, color, width, 0.11, qu);
+            effects.bolt(px, py, qx, qy, pu, core, width * 0.35, 0.09, qu);
             px = qx; py = qy; pu = qu;
           }
-          effects.spark(x1, y1, 1.05, core, 4, 2.8);
+          effects.spark(x1, y1, 1.05, color, 4, 2.8);
         }
         break;
       }
@@ -481,8 +514,10 @@ export class Renderer3D implements Renderer {
         this.heroes.set(p.id, held);
       }
       const mine = p.id === this.deps.you();
-      const helping = p.ls === 0 && players.some((o) => o.id !== p.id && o.ls === 1 && Math.hypot(o.x - p.x, o.y - p.y) <= REVIVE_RADIUS);
-      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won', { helping });
+      // Through a variable, so it fits the options the hero view takes now and ones with a target.
+      const helpTarget = nearestDowned(p, players);
+      const opts = { helping: !!helpTarget, helpTarget };
+      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won', opts);
       // Streaks behind a hero the moment a dodge or a dash starts.
       const moved = Math.hypot(p.x - held.x, p.y - held.y);
       if (p.dsh && !held.dashing && p.ls === 0) {
@@ -520,7 +555,6 @@ export class Renderer3D implements Renderer {
         // Helping is green: stand inside the segmented ring to revive.
         this.circles.add(reviveCircle(p));
         plus(this.over, p.x, p.y - 100, 40, HEAL, 1);
-        this.overlay.text(p.x, p.y, 1.1, p.rv > 0 ? 'Reviving' : `Down ${Math.ceil(p.lt)}`);
       } else {
         // Your own manual aim is where the mouse is now, not where the server last had it.
         held.aim = mine && this.controls.aim === 'manual' ? this.cursorAngle : easeAngle(held.aim, p.aim, dt, 18);
@@ -530,11 +564,13 @@ export class Renderer3D implements Renderer {
           p.x + Math.cos(a + 0.13) * tip, p.y + Math.sin(a + 0.13) * tip,
           p.x + Math.cos(a - 0.13) * tip, p.y + Math.sin(a - 0.13) * tip,
         );
-        if (p.away) this.overlay.text(p.x, p.y, 1.1, 'Away');
       }
-      this.overlay.bar(p.x, p.y, up, 56, p.hp / p.mhp, css(p.hp / p.mhp < 0.3 ? HAZARD : HEAL));
-      if (p.sh > 0) this.overlay.bar(p.x, p.y, up, 56, p.sh / p.mhp, '#9cc7ff', 7, 3);
-      this.overlay.text(p.x, p.y, up, p.n, css(own), 11);
+      this.overlay.hero({
+        id: p.id, x: p.x, y: p.y, up: p.ls === 1 ? 1.4 : up, mine,
+        name: p.n, color: css(own),
+        hp: p.hp / p.mhp, hpColor: css(p.hp / p.mhp < 0.3 ? HAZARD : HEAL), shield: p.sh / p.mhp,
+        status: p.ls === 1 ? (p.rv > 0 ? 'Reviving' : `Down ${Math.ceil(p.lt)}`) : p.away ? 'Away' : '',
+      });
       if (latest.boss?.mark === p.id) {
         const r = 90 + 12 * Math.sin(time / 90);
         this.over.lineStyle(10, HAZARD, 1).strokeCircle(p.x, p.y, r);
