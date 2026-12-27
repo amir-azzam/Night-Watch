@@ -38,6 +38,17 @@ const SHOTS: Record<ProjKind, () => THREE.BufferGeometry> = {
   ]),
   drone: () => merge([box(0xffffff, 0.26, 0.09, 0.26, 0, -0.045), ...[-1, 1].flatMap((s) => [-1, 1].map((f) => cylinder(0x777777, 0.1, 0.1, 0.015, s * 0.19, 0.06, f * 0.19, 8)))]),
 };
+/** Tullo's evolved robot carries a clamp on each shoulder, held wide open, and a dark stripe down its back. */
+const TWIN_CRAB = () => merge([
+  box(0xffffff, 0.38, 0.15, 0.42, 0, -0.04), box(0x55585f, 0.24, 0.06, 0.26, 0, 0.11), box(0x15171a, 0.09, 0.02, 0.4, 0, 0.165), box(0x15171a, 0.09, 0.1, 0.02, 0, 0, -0.215),
+  ...[-1, 1].flatMap((s) => [
+    box(0x26282c, 0.09, 0.1, 0.5, s * 0.23, -0.17),
+    rod(0xa6adb5, [s * 0.15, 0.06, 0.14], [s * 0.23, 0.12, 0.34], 0.035),
+    ...[-1, 1].flatMap((f) => [rod(0xffffff, [s * 0.23, 0.12, 0.34], [s * 0.23 + f * 0.105, 0.12, 0.44], 0.03), rod(0xffffff, [s * 0.23 + f * 0.105, 0.12, 0.44], [s * 0.23 + f * 0.06, 0.12, 0.58], 0.026)]),
+  ]),
+]);
+/** What the server sends as the size of an evolved minion. */
+const EVOLVED_MINION = 30;
 const SHOT_HEIGHT: Partial<Record<ProjKind, number>> = { crab: 0.24, drone: 1.3 };
 
 /** An InstancedMesh that is refilled from nothing each frame. */
@@ -183,10 +194,12 @@ export class Projectiles {
   private up = new THREE.Vector3(0, 1, 0);
   private clock = 0;
   private streaks: Batch;
+  private twinCrabs: Batch;
 
   constructor(scene: THREE.Scene) {
     const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     for (const kind of PROJ_KINDS) this.batches.set(kind, new Batch(scene, SHOTS[kind](), material, 400));
+    this.twinCrabs = new Batch(scene, TWIN_CRAB(), material, 40);
     // A thin glow trailing each shot, so its path reads at a glance.
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
     this.streaks = new Batch(scene, box(0xffffff, 0.05, 0.05, 0.75, 0, -0.025, -0.45), glow, 400);
@@ -217,10 +230,11 @@ export class Projectiles {
       // Your own shots are bright; an ally's are dimmed. A little white keeps dark colours readable.
       this.color.setHex(tone.color).lerp(this.white, mine ? 0.15 : 0);
       if (!mine) this.color.multiplyScalar(0.55);
-      this.batches.get(kind)!.add(this.matrix, this.color);
+      (kind === 'crab' && q.flags === EVOLVED_MINION ? this.twinCrabs : this.batches.get(kind)!).add(this.matrix, this.color);
       if (kind !== 'hook' && kind !== 'blade' && kind !== 'crab' && kind !== 'drone') this.streaks.add(this.matrix, this.color);
     }
     this.streaks.commit();
+    this.twinCrabs.commit();
     for (const id of this.trails.keys()) if (!spinning.has(id)) this.trails.delete(id);
     for (const batch of this.batches.values()) batch.commit();
   }
@@ -248,6 +262,7 @@ export class Projectiles {
   clear() {
     this.trails.clear();
     this.streaks.commit();
+    this.twinCrabs.commit();
     for (const batch of this.batches.values()) batch.commit();
   }
 }

@@ -232,7 +232,8 @@ export function hatch(r:number){
   return mesh(parts,hardware);
 }
 
-export function viscera(){
+/** The gel. As a `core` it is the hot heart of her: bright where you look straight in, with red vessels and a dark rim that stay readable however hot it gets. */
+export function viscera(core=false){
   const material=new T.MeshPhongMaterial({color:0xb4463f,emissive:0x72181e,specular:0x9a7a74,shininess:80});
   const time={value:0}, heat={value:0};
   material.onBeforeCompile=shader=>{
@@ -254,11 +255,19 @@ export function viscera(){
         float wet=pow(saturate(dot(reflect(-toEye,normal),normalize(vec3(-.3,.86,.42)))),40.);
         diffuseColor.rgb*=.3+.42*light+.2*seam;
         // Bright where you look straight in, dark red where it turns away.
-        totalEmissiveRadiance*=.2+.75*light*facing+heat*(.35+.65*facing);
-        totalEmissiveRadiance+=vec3(.86,.1,.06)*seam*(.35+.65*light)*(.7+heat);
-        totalEmissiveRadiance+=vec3(1.,.72,.64)*wet*.6;
+${core?`
+        float bed=1.-smoothstep(.12,.55,abs(cell));
+        diffuseColor.rgb*=1.-.55*bed;
+        totalEmissiveRadiance*=(.1+.2*light+.46*heat*pow(facing,3.))*(1.-.82*bed);
+        totalEmissiveRadiance+=vec3(1.,.4,.22)*heat*pow(facing,7.)*(1.-bed)*.55;
+        totalEmissiveRadiance+=vec3(.42,.02,.02)*bed*(.5+.5*heat)*facing;
+        totalEmissiveRadiance+=vec3(1.,.72,.64)*wet*.35;`:`
+        totalEmissiveRadiance*=.2+.7*light*facing+heat*(.2+.5*facing);
+        totalEmissiveRadiance+=vec3(.78,.08,.05)*seam*(.35+.65*light)*(.6+.5*heat);
+        totalEmissiveRadiance+=vec3(1.,.72,.64)*wet*.5;`}
       `);
   };
+  material.customProgramCacheKey=()=>core?'core':'gel';
   return {material,time,heat};
 }
 

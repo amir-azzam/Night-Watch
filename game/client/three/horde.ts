@@ -14,7 +14,13 @@ import { bake, infected, kinds as KINDS, loops, strideLength, type Walker, type 
 export type ZombieClip = Clip | 'rise';
 const CAP = 420;
 const CORPSE_CAP = 40;
-const NEAR = 430; // units from your hero. Beyond this the lighter model is drawn.
+/** Set by the server on a runner while it rushes. The same bit as EF.rush in shared/protocol.ts. */
+const RUSH_FLAG = 32;
+// Triangles the whole frame may hold. Everyone gets the light model first, and whoever matters most
+// gets the full one from what the scene leaves over. Some is held back, since the scene is last frame's.
+const SCENE_TRIANGLES = 560_000;
+const HOLD = 1.15; // a full model gives way only to someone this much more important
+const NEAR = 760; // units from your hero. Beyond this nobody can tell the two apart.
 const RISE_SECONDS = .7;
 const WALKERS = Object.keys(KINDS) as Walker[];
 const TINTS = [[1,1,1],[.8,.88,.98],[.95,.86,.76],[1.1,1.02,.9],[.76,.72,.72]] as const;
@@ -36,14 +42,15 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         uniform highp sampler2D bones;
         varying vec3 clothP;
         attribute vec3 zcolor;
-        attribute vec3 rig;    // bone, wears the painted cloth, glows
+        attribute vec4 rig;    // bone, wears the paint, glows, kind (0 cloth, 1 skin, 2 eye, 3 shin gel)
         attribute vec3 frames; // from, to, blend
-        attribute vec3 tint;
+        attribute vec4 tint;   // color of the clothes, and 1 during a rush
         attribute vec4 flash;
         varying vec3 vZed;
         varying float vGlow;
         varying float rawGlow;
         varying float vDead;
+        varying float vKind;
         varying vec4 vWear;
         varying vec4 vFlash;
         mat3x4 boneAt(float row) {
@@ -58,20 +65,23 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         clothP = position;
         vDead = max(0.,-flash.a);
         vZed = zcolor;
-        vWear = vec4(tint, rig.y);
+        vKind = rig.w;
+        // Skin takes little of the color that sets the clothes apart.
+        vWear = vec4(mix(tint.rgb, vec3(1.), rig.w > .5 ? .7 : 0.), rig.y);
         vFlash = vec4(flash.rgb, max(0.,flash.a));
         rawGlow = rig.z;
-        vGlow = rig.z * (1. - vDead); `);
+        // Only the gel in the shins lights up, and only while it runs its rush.
+        vGlow = (rig.z + (rig.w > 2.5 ? 1.5 * tint.w : 0.)) * (1. - vDead);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vZed; varying vec3 clothP; varying float vGlow; varying float rawGlow; varying float vDead; varying vec4 vWear; varying vec4 vFlash;
+        varying vec3 vZed; varying vec3 clothP; varying float vGlow; varying float rawGlow; varying float vDead; varying float vKind; varying vec4 vWear; varying vec4 vFlash;
         const vec3 luma = vec3(.35,.5,.15);`)
       .replace('#include <map_fragment>', `
         vec3 ink = texture2D(map, vMapUv).rgb;
         // Threads of darker gel run under the surface of every lump.
         float cell = sin(clothP.x*.9+sin(clothP.y*.7)*1.6)*cos(clothP.y*.8+sin(clothP.z*.9)*1.4);
         vec3 lump = vZed * mix(vec3(.9), vec3(.92,.66,.66) * (.5 + .5*smoothstep(-.7,.6,cell)), step(.01,rawGlow));
-        diffuseColor.rgb = mix(lump, pow(ink,vec3(.92)) * .94 * vWear.rgb, vWear.a);
+        diffuseColor.rgb = mix(lump, pow(ink,vec3(.92)) * .94 * vWear.rgb * vZed, vWear.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, vFlash.rgb, vFlash.a);
         diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*.3+vec3(.03,.008,.01),vDead);`)
       .replace('#include <normal_fragment_maps>', `
@@ -81,7 +91,7 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition);
         vec3 r1=cross(py,normal), r2=cross(normal,px);
         float det=dot(px,r1);
-        normal=normalize(abs(det)*normal-sign(det)*(slope.x*r1+slope.y*r2)*.02*vWear.a);`)
+        normal=normalize(abs(det)*normal-sign(det)*(slope.x*r1+slope.y*r2)*.02*vWear.a*step(vKind,.5));`)
       .replace('#include <emissivemap_fragment>', `
         vec3 eye = normalize(vViewPosition);
         float facing = saturate(dot(normal, eye));
@@ -89,6 +99,8 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         float wet = pow(saturate(dot(reflect(-eye,normal), normalize(vec3(-.3,.86,.42)))),24.);
         float gelled = step(.01,vGlow)*(1.-vWear.a*.75);
         totalEmissiveRadiance += vGlow * vec3(1.,.09,.06) * (.1+.9*facing*facing*facing+.35*smoothstep(.2,.9,cell));
+        // Skin is damp, and an eye is wet.
+        totalEmissiveRadiance += (1.-vDead) * wet * (vKind > 1.5 && vKind < 2.5 ? vec3(.5,.42,.38) : vKind > .5 && vKind < 1.5 ? vec3(.05,.046,.04) : vec3(0.));
         totalEmissiveRadiance += gelled * (1.-vDead) * (wet*vec3(1.,.8,.74)*.7 + pow(1.-facing,3.)*vec3(.16,.012,.012));`)
       .replace('#include <opaque_fragment>', `
         // Enough sky on the shoulders to lift each one off the one behind.
@@ -119,6 +131,9 @@ interface Zombie {
   swell: number; // seconds since it started to burst
   seed: number;
   windup: number; // the telegraph it is winding up for, 0 if none
+  rushing: boolean;
+  biting: boolean;
+  near: boolean; // drawn with the full model
   riseT: number;
 }
 
@@ -130,8 +145,12 @@ interface Body {
   frames: THREE.InstancedBufferAttribute;
   tint: THREE.InstancedBufferAttribute;
   flash: THREE.InstancedBufferAttribute;
+  triangles: number;
   count: number;
 }
+
+/** Someone in view, and how much they matter to the picture. */
+interface Shown { z: Zombie; sink: number; variant: Variant; score: number }
 
 export class Horde {
   private poses: Poses | null = null;
@@ -151,6 +170,10 @@ export class Horde {
   private up = new THREE.Vector3(0, 1, 0);
   // What the camera saw in the last frame. Nobody outside it is drawn.
   private view: THREE.Frustum | null = null;
+  private eye = new THREE.Vector3();
+  private renderer: THREE.WebGLRenderer | null = null;
+  private shown: Shown[] = [];
+  private drawnTriangles = 0;
   private sphere = new THREE.Sphere();
   /** Hits taken this frame, for the damage numbers. */
   damage: EnemyDamage[] = [];
@@ -168,7 +191,9 @@ export class Horde {
     this.shadows.frustumCulled = false;
     this.shadows.count = 0;
     const seen = new THREE.Matrix4();
-    this.shadows.onBeforeRender = (_renderer, _scene, camera) => {
+    this.shadows.onBeforeRender = (renderer, _scene, camera) => {
+      this.renderer = renderer;
+      this.eye.setFromMatrixPosition(camera.matrixWorld);
       this.view ??= new THREE.Frustum();
       this.view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     };
@@ -183,7 +208,7 @@ export class Horde {
   private build(poses: Poses) {
     this.poses = poses;
     this.uniforms.bones.value = poses.texture;
-    const material = new THREE.MeshLambertMaterial({ map: painted() });
+    const material = new THREE.MeshLambertMaterial({ map: painted(), side: THREE.DoubleSide }); // torn cloth shows its inside
     animated(material, this.uniforms);
     for (const type of WALKERS) {
       for (const variant of KINDS[type].bodies) for (const far of [false, true]) {
@@ -196,14 +221,14 @@ export class Horde {
           geometry.setAttribute(name, a);
           return a;
         };
-        const frames = attribute('frames', 3), tint = attribute('tint', 3), flash = attribute('flash', 4);
+        const frames = attribute('frames', 3), tint = attribute('tint', 4), flash = attribute('flash', 4);
         const mesh = new THREE.InstancedMesh(geometry, material, cap);
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.count = 0;
         this.scene.add(mesh);
-        this.bodies.set(far ? variant + ' far' : variant, { type, mesh, frames, tint, flash, count: 0 });
+        this.bodies.set(far ? variant + ' far' : variant, { type, mesh, frames, tint, flash, triangles: geometry.attributes.position.count / 3, count: 0 });
       }
     }
   }
@@ -223,7 +248,7 @@ export class Horde {
     const z: Zombie = {
       id: e.id, type, x: e.x, y: e.y, facing: seed * 6.28, speed: 0, moving: false, hp: e.extra, flags: e.flags,
       phase: seed * 2, clip: rises ? 'rise' : 'idle', clipT: 0, from: rises ? 'rise' : 'idle', fromT: 0, blend: 1,
-      hitT: 1e9, attackT: 1e9, swell: 0, seed, windup: 0, riseT: rises ? 0 : 1e9,
+      hitT: 1e9, attackT: 1e9, swell: 0, seed, windup: 0, rushing: false, biting: false, near: false, riseT: rises ? 0 : 1e9,
     };
     this.zombies.set(e.id, z);
     return z;
@@ -260,7 +285,7 @@ export class Horde {
     this.deaths.push({ x: z.x, y: z.y, type: z.type });
     if (this.corpses.length >= CORPSE_CAP) this.corpses.shift();
     this.blendTo(z, 'die');
-    this.corpses.push({ ...z, age: 0 });
+    this.corpses.push({ ...z, rushing: false, age: 0 });
   }
 
   /** A new hostile warning tells which zombie is attacking, so it can wind up until it lands. */
@@ -314,10 +339,9 @@ export class Horde {
       if (e.extra < z.hp) this.damage.push({ id: z.id, x: e.x, y: e.y, type: z.type, lost: (z.hp - e.extra) / 100 });
     }
     const moved = Math.hypot(e.x - z.x, e.y - z.y);
-    if (z.clip === 'walk' || z.clip === 'run') {
-      const kind = KINDS[z.type];
+    if (z.clip === 'walk' || z.clip === 'run' || z.clip === 'sprint') {
       const cycle = this.poses!.clips[z.type][z.clip].seconds;
-      const distance = strideLength(z.clip)*this.scale(z)*kind.width;
+      const distance = strideLength(z.clip)*this.scale(z);
       z.clipT += Math.min(moved*S,.22) * cycle / distance;
     }
     z.speed += (Math.min(900, moved / Math.max(dt, 1e-3)) - z.speed) * Math.min(1, dt * 10);
@@ -329,7 +353,7 @@ export class Horde {
       nearest = d;
       toward = Math.atan2(p.y - e.y, p.x - e.x);
     }
-    const biting = nearest < (ENEMIES[z.type].radius + 55) ** 2;
+    const biting = z.biting = nearest < (ENEMIES[z.type].radius + 55) ** 2;
     // Walking faces the way it goes, attacking faces the hero.
     if (z.moving && !biting && moved > dt * 20) toward = Math.atan2(e.y - z.y, e.x - z.x);
     z.facing = easeAngle(z.facing, toward, dt, 8);
@@ -340,8 +364,10 @@ export class Horde {
     z.swell = e.flags & EF.swell ? z.swell + dt : 0;
 
     const stunned = !!(e.flags & EF.stun);
+    z.rushing = z.type === 'runner' && !stunned && (e.flags & RUSH_FLAG) !== 0;
     const clip: ZombieClip = z.riseT < RISE_SECONDS ? 'rise'
       : stunned ? 'idle'
+      : z.rushing ? 'sprint'
       : z.windup ? 'windup'
       : z.attackT < 0.5 || biting ? 'attack'
       : z.hitT < 0.16 && (!z.moving || z.hitT < .09) ? 'hit'
@@ -355,7 +381,7 @@ export class Horde {
 
   private advance(z: Zombie, dt: number) {
     const rate = z.flags & EF.stun ? .25 : 1;
-    if(z.clip !== 'walk' && z.clip !== 'run') z.clipT += dt * rate;
+    if(z.clip !== 'walk' && z.clip !== 'run' && z.clip !== 'sprint') z.clipT += dt * rate;
     z.phase += dt * rate;
     z.fromT += dt;
     z.blend = Math.min(1, z.blend + dt / 0.14);
@@ -372,35 +398,57 @@ export class Horde {
     return c.from + Math.min(c.frames - 1, Math.floor((loops(clip) ? k % 1 : Math.min(1, k)) * c.frames));
   }
 
+  /** Put someone on the list for this frame, unless the camera cannot see them. */
+  private show(z: Zombie, sink: number) {
+    if (this.shown.length >= CAP + CORPSE_CAP) return;
+    const kind = KINDS[z.type];
+    // Room for raised arms, and for the camera to move before the next frame.
+    this.sphere.center.set(z.x * S, kind.height * .5, z.y * S);
+    this.sphere.radius = kind.height * .8 + .6;
+    if (this.view && !this.view.intersectsSphere(this.sphere)) return;
+    const away = this.focus ? Math.hypot(z.x - this.focus.x, z.y - this.focus.y) : 0;
+    const threat = z.clip === 'die' ? .5 : z.rushing || z.windup || z.swell ? 1.8 : z.biting ? 1.5 : 1;
+    const size = this.view ? kind.height / Math.max(1, this.eye.distanceTo(this.sphere.center)) : kind.height;
+    const score = away > (z.near ? NEAR * HOLD : NEAR) ? 0 : size * threat * (2 - Math.min(1, away / NEAR)) * (z.near ? HOLD : 1);
+    this.shown.push({ z, sink, score, variant: kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length] });
+  }
+
+  /** Decide who gets the full model: those who matter most, for as long as the frame has room. */
+  private rank() {
+    const cost = (variant: string) => this.bodies.get(variant)!.triangles;
+    // The counters still hold the whole of the last frame. What was not ours is what the scene needs.
+    const scene = this.renderer ? Math.max(0, this.renderer.info.render.triangles - this.drawnTriangles) : 0;
+    let room = SCENE_TRIANGLES - scene;
+    for (const { variant } of this.shown) room -= cost(variant + ' far');
+    this.shown.sort((a, b) => b.score - a.score || a.z.id - b.z.id);
+    for (const { z, variant, score } of this.shown) {
+      const extra = cost(variant) - cost(variant + ' far');
+      z.near = score > 0 && room >= extra;
+      if (z.near) room -= extra;
+    }
+  }
+
   private draw(dt: number) {
     if (!this.poses) return;
+    this.shown.length = 0;
     let n = 0;
     for (const body of this.bodies.values()) body.count = 0;
-    const put = (z: Zombie, sink: number) => {
-      if (n >= CAP + CORPSE_CAP) return;
-      const kind = KINDS[z.type];
-      // Room for raised arms, and for the camera to move before the next frame.
-      this.sphere.center.set(z.x * S, kind.height * .5, z.y * S);
-      this.sphere.radius = kind.height * .8 + .6;
-      if (this.view && !this.view.intersectsSphere(this.sphere)) return;
-      const variant = kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length];
-      const far = z.clip === 'die' || !!this.focus && Math.hypot(z.x - this.focus.x, z.y - this.focus.y) > NEAR;
-      const body = this.bodies.get(far ? variant + ' far' : variant)!;
+    const put = ({ z, sink, variant }: Shown) => {
+      const body = this.bodies.get(z.near ? variant : variant + ' far')!;
       const i = body.count;
       if (i >= body.mesh.instanceMatrix.count) return;
       body.count++;
       const swell = z.swell ? 1 + Math.min(0.25, z.swell / BURST.swell / 4) + 0.06 * Math.sin(z.swell * 40) : 1;
       // No two are quite the same height.
       const scale = this.scale(z);
-      const wide = scale * kind.width;
       this.quat.setFromAxisAngle(this.up, Math.atan2(Math.cos(z.facing), Math.sin(z.facing)));
       const tremble = z.flags & EF.stun ? Math.sin(z.phase * 90 + z.seed * 20) * 0.02 : 0;
       this.pos.set(z.x * S + tremble, -sink, z.y * S);
-      this.size.set(wide * swell, scale * (1 + (swell - 1) * 0.3), wide * swell);
+      this.size.set(scale * swell, scale * (1 + (swell - 1) * 0.3), scale * swell);
       this.matrix.compose(this.pos, this.quat, this.size);
       body.mesh.setMatrixAt(i, this.matrix);
       const tint = TINTS[Math.floor(z.seed * 131) % TINTS.length];
-      body.tint.setXYZ(i, tint[0], tint[1], tint[2]);
+      body.tint.setXYZW(i, tint[0], tint[1], tint[2], z.rushing ? 1 : 0);
       // Zombies are under fire most of the time, so every tint is faint. Your hero has to stand out.
       if(z.clip==='die') body.flash.setXYZW(i,0,0,0,-Math.min(1,z.clipT*2.8));
       else if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 0.82, 0.74, 0.1);
@@ -417,13 +465,13 @@ export class Horde {
         const next = current+1 < c.from+c.frames ? current+1 : loops(z.clip) ? c.from : current;
         body.frames.setXYZ(i,current,next,at%1);
       }
-      this.matrix.makeScale(wide*100, 1, wide*100).setPosition(z.x * S, 0.03, z.y * S);
+      this.matrix.makeScale(scale*100*KINDS[z.type].girth, 1, scale*100*KINDS[z.type].girth).setPosition(z.x * S, 0.03, z.y * S);
       this.shadows.setMatrixAt(n, this.matrix);
       n++;
     };
     for (const z of this.zombies.values()) {
       this.advance(z, dt);
-      put(z, 0);
+      this.show(z, 0);
     }
     this.corpses = this.corpses.filter((c) => {
       c.age += dt;
@@ -432,11 +480,15 @@ export class Horde {
       c.blend = Math.min(1, c.blend + dt / 0.1);
       c.hitT += dt;
       if (c.age > 2.4) return false;
-      put(c, Math.max(0, c.age - 1.5) * 0.4 * KINDS[c.type].height);
+      this.show(c, Math.max(0, c.age - 1.5) * 0.4 * KINDS[c.type].height);
       return true;
     });
+    this.rank();
+    for (const one of this.shown) put(one);
+    this.drawnTriangles = this.shadows.geometry.index!.count / 3 * n;
     for (const body of this.bodies.values()) {
       body.mesh.count = body.count;
+      this.drawnTriangles += body.count * body.triangles;
       body.mesh.visible = body.count > 0;
       if (!body.count) continue;
       body.mesh.instanceMatrix.needsUpdate = true;

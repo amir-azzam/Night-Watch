@@ -1,12 +1,12 @@
 import * as T from 'three';
 import type { PlayerSnap } from '../../shared/protocol';
 import type { HeroId } from '../../shared/types';
-import { HeroMotion } from './characters/motion';
+import { HeroMotion, type HeroOptions } from './characters/motion';
 import { pose } from './characters/pose';
 import { heroMeshes } from './heroMesh';
 import { S } from './stage';
 
-export type { HeroState } from './characters/motion';
+export type { HeroOptions, HeroState, HelpTarget } from './characters/motion';
 
 export class HeroView {
   readonly root=new T.Group();
@@ -25,7 +25,7 @@ export class HeroView {
   fire(aim:number){ this.motion.fire(aim); }
   cast(aim:number, heavy = false){ this.motion.spell(aim, heavy); }
 
-  update(p:PlayerSnap,dt:number,ownAim:number|null,victory:boolean,opts?:{helping?:boolean}) {
+  update(p:PlayerSnap,dt:number,ownAim:number|null,victory:boolean,opts?:HeroOptions) {
     const m=this.motion, body=this.body;
     m.update(p,dt,ownAim,victory,opts);
     this.root.position.set(p.x*S,0,p.y*S);
