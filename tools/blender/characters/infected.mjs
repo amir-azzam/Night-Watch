@@ -4,11 +4,15 @@
 // and writes game/public/models/infected.webp. Eight outfits, one 512 px square each, four to a row.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const { chromium } = createRequire(resolve('package.json'))('playwright-core');
 
-function paint() {
+// One padded head per outfit. infected.ts reads the same patch.
+const wrap = { x: 352, y: 0, width: 160, height: 96, pad: 4 };
+const sculpt = JSON.parse(readFileSync('client/three/characters/landmarks.json', 'utf8'));
+
+function paint({ sculpt, wrap }) {
   const canvas = Object.assign(document.createElement('canvas'), { width: 2048, height: 1024 });
   const g = canvas.getContext('2d');
   let seed = 7;
@@ -230,83 +234,82 @@ function paint() {
     stroke(teeth, 1.0, '#bdb29c', 0.22);
   }
 
-  function face(w, h, look) {
-    skin(w, h, look.skin, 4);
-    const c = w / 2;
-    if (look.hair) {
-      fill(look.hair, [[0, 0], [w, 0], [w, 34], [w - 9, 27], [c + 18, 18], [c, 23], [c - 16, 16], [10, 28], [0, 36]], 0.92);
-      for (let i = 0; i < 28; i++) {
-        const x = span(2, w - 2);
-        stroke([[x, 0], [x + span(-3, 3), span(14, 32)]], span(1, 2), i % 3 ? '#1e1714' : '#52443a', 0.42);
+  const ease = v => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+  const mix = (a, b, k) => a + (b - a) * k;
+  const speck = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+  const noise = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), s = ease(x - i), t = ease(y - j);
+    return mix(mix(speck(i, j), speck(i + 1, j), s), mix(speck(i, j + 1), speck(i + 1, j + 1), s), t);
+  };
+  const near = (x, y, cx, cy, rx, ry, soft = 0.5) => 1 - ease((Math.hypot((x - cx) / rx, (y - cy) / ry) - 1 + soft) / (soft * 2));
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  // The whole head, unrolled from the back of the skull: across it the turn from the front, up it the
+  // height on the bare head, as in landmarks.json. The outer pixels repeat their neighbours.
+  function headWrap(look, index) {
+    const { width, height, pad } = wrap, f = sculpt.heads[look.name], image = g.createImageData(width, height);
+    const top = sculpt.rows[sculpt.rows.length - 1], bottom = sculpt.rows[0], base = rgb(look.skin), hair = look.hair && rgb(look.hair);
+    const lineAt = turn => {
+      const t = f.hairline, a = Math.abs(turn);
+      let i = 1;
+      while (i < t.length - 1 && t[i][0] < a) i++;
+      return mix(t[i - 1][1], t[i][1], Math.max(0, Math.min(1, (a - t[i - 1][0]) / (t[i][0] - t[i - 1][0]))));
+    };
+    for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
+      const turn = ((px + 0.5 - pad) / (width - 2 * pad) * 360 + 360) % 360 - 180;
+      const h = Math.max(bottom, Math.min(top, top - (py + 0.5 - pad) / (height - 2 * pad) * (top - bottom)));
+      const a = Math.abs(turn), side = Math.sign(turn) || 1, front = a < 88, x = front ? 7.1 * Math.sin(turn * Math.PI / 180) : side * 7.1, X = Math.abs(x);
+      const u = turn * 0.12 + index * 17, v = h + index * 9;
+      let c = [...base];
+      const paint = (color, k) => { if (k > 0) c = c.map((n, i) => mix(n, color[i], Math.min(1, k))); };
+      // Blood has settled in blotches, and dark vessels run through what is left.
+      paint([88, 62, 66], 0.5 * ease(noise(u * 0.55, v * 0.4) * 1.9 - 0.75));
+      paint([176, 166, 138], 0.4 * ease(noise(u * 0.7 + 5, v * 0.5 + 3) * 2 - 0.95));
+      paint([86, 92, 70], 0.32 * ease(noise(u * 0.4 + 9, v * 0.3 + 7) * 2 - 0.9));
+      const vessel = 1 - Math.abs(noise(u * 0.62 + noise(u, v) * 1.4, v * 0.55 + 2) * 2 - 1);
+      paint(look.name === 'office' && h < 7 ? [104, 116, 44] : [78, 34, 44], 0.42 * ease((vessel - 0.86) / 0.12));
+      if (front) {
+        paint([188, 176, 150], 0.3 * near(X, h, 5.2, 10, 1.5, 0.9, 0.8) + 0.26 * near(x, h, 0, 10, 0.5, 1.8, 0.8) + 0.2 * near(X, h, 3, 14.2, 2.6, 0.6, 0.8));
+        paint([50, 28, 30], 0.62 * near(X, h, 5.2, 6.4, 1.7, 2.2, 0.9) * (f.hollow > 0) + 0.5 * near(X, h, 1.6, 11.6, 0.8, 1.6, 0.8));
+        if (f.hollow < 0) paint([124, 66, 62], 0.4 * near(X, h, 4.6, 7.4, 2.6, 2.6, 0.9));
+        // Eyes far back in the skull. The small light in them is what shows from afar.
+        paint([34, 20, 24], 0.86 * near(X, h, 3.25, 11.8, 2.7, 1.9, 0.55));
+        paint([12, 6, 8], 0.92 * near(X, h, 3.25, 11.9, 1.7, 1, 0.4));
+        paint([255, 122, 90], 0.95 * near(X, h, 3.25, 11.9, 0.62, 0.5, 0.4));
+        paint([40, 24, 24], 0.5 * near(X, h, 3.3, 13.4, 2.6, 0.45, 0.8));
+        // Nostrils, or the hole that is left of the nose.
+        paint([20, 9, 11], 0.9 * near(X, h, 0.95, 7.8, 0.55, 0.36, 0.5));
+        if (f.broken > 0.6) paint([44, 12, 14], 0.92 * near(x, h, 0.2, 8.4, 1.15, 1.2, 0.4));
+        // The mouth and the gore round it. From afar the teeth are painted too.
+        paint([66, 22, 24], 0.7 * near(x, h, 0, 4.6, 3.6, 2.1, 0.7));
+        paint([20, 6, 8], 0.95 * near(x, h, 0, 4.9, 2.3, 1.05, 0.3));
+        const tooth = Math.abs(((x * 1.5 + 9) % 1) - 0.5) < 0.34 && speck(Math.floor(x * 1.5 + 9), index) > 0.24;
+        if (tooth && X < 1.9) paint([170, 156, 120], 0.8 * near(h, 0, 5.72, 0, 0.32, 1, 0.4) + 0.7 * near(h, 0, 4.12, 0, 0.26, 1, 0.4));
+        paint([58, 14, 17], 0.85 * ease((4.2 - h) / 1) * ease((h + 5) / 3) * ease((2.9 - X) / 1) * ease(noise(x * 2.4 + index * 5, h * 0.18) * 2.6 - 1));
+        if (f.torn) {
+          const hole = near(x, h + 0.5 * (noise(x * 2, h * 2) - 0.5), 4.4, 5.3, 1.9 * f.torn ** 0.4, 1.9 * f.torn ** 0.4, 0.25);
+          paint([92, 26, 26], 0.95 * hole);
+          if (Math.abs(((x * 1.35 + 9) % 1) - 0.5) < 0.36) paint([176, 160, 124], hole * (near(h, 0, 5.9, 0, 0.6, 1, 0.4) + near(h, 0, 4.4, 0, 0.55, 1, 0.4)));
+          paint([24, 7, 9], 0.8 * hole * near(h, 0, 5.15, 0, 0.3, 1, 0.5));
+        }
+        if (look.gash) paint([60, 16, 19], 0.85 * near(x, 0, -3.6 + (h - 14) * 0.32, 0, 0.4, 1, 0.5) * ease((h - 12.6) / 1) * ease((19 - h) / 1.4));
       }
-    }
-    // Deep gaunt sunken eye sockets with soft gradient shading
-    for (const s of [-1, 1]) {
-      soft(c + s * 17, 50, 14, '#241518', 0.78);
-      soft(c + s * 17, 51, 8.5, '#160c0e', 0.82);
-      // Faint dull red-amber infected eye glint (restrained, realistic)
-      soft(c + s * 17, 50, 3.6, '#d95848', 0.75);
-      soft(c + s * 17, 50, 1.8, '#ff9884', 0.85);
-      // Soft brow ridge & gaunt cheekbone hollow (no hard black lines)
-      soft(c + s * 18, 40, 9, '#2b1d1e', 0.38);
-      crease(c + s * 28, 56, 22, Math.PI / 2 + s * 0.42, s * 7, 0.34, 0.05);
-      soft(c + s * 12, 68, 7, '#2d1e20', 0.25);
-    }
-    // Softly shaded nasal bridge and shadowed nostrils
-    soft(c, 55, 5, '#b2a694', 0.22);
-    soft(c - 4.5, 63, 3.2, '#221516', 0.55);
-    soft(c + 4.5, 63, 3.2, '#221516', 0.55);
-    soft(c, 65, 6, '#2a1b1c', 0.32);
-    // Dark recessed grimacing mouth with subtle worn irregular teeth (no black grid boxes)
-    soft(c, 79, 17, '#34161a', 0.55);
-    fill('#17080a', [[c - 15, 74], [c - 5, 71], [c + 7, 72], [c + 15, 76], [c + 11, 85], [c, 87], [c - 11, 84]], 0.92);
-    for (let i = 0; i < 6; i++) {
-      const tx = c - 10.5 + i * 3.8;
-      const ty = 73.5 + Math.abs(i - 2.5) * 0.4;
-      g.fillStyle = i % 2 ? '#9d9179' : '#857862';
-      g.globalAlpha = 0.78;
-      g.fillRect(tx, ty, 2.5, 3.1);
-    }
-    for (let i = 0; i < 4; i++) {
-      const tx = c - 7 + i * 3.8;
-      g.fillStyle = '#7c705c';
-      g.globalAlpha = 0.65;
-      g.fillRect(tx, 81.5, 2.4, 2.5);
-    }
-    g.globalAlpha = 1;
-    // Dried dark blood smears around chin and lower lip
-    for (let i = 0; i < 5; i++) {
-      const x = c + span(-12, 12);
-      stroke([[x, 82], [x + span(-2, 2), span(88, h)]], span(1.2, 3.2), '#421216', 0.58);
-    }
-    if (!look.hair) crown(w, 30);
-    if (look.gash) bruiseSeam([[c + 12, 24], [c + 22, 44], [c + 25, 64]], 4.5);
-  }
-  // Weathered bruised bald scalp without Frankenstein stitches.
-  function crown(w, low) {
-    for (let i = 0; i < 8; i++) {
-      soft(span(6, w - 6), span(3, low), span(5, 13), i % 2 ? '#4d282c' : '#584b40', span(0.22, 0.42));
-    }
-    for (let i = 0; i < 6; i++) {
-      vein(span(4, w - 4), span(2, low * 0.9), span(0.6, 2.5), 0.9, '#4c2228', 5, 0.3);
-    }
-    // Sparse wispy matted hair strands
-    for (let i = 0; i < 16; i++) {
-      const x = span(0, w), y = span(0, low * 0.8);
-      stroke([[x, y], [x + span(-5, 5), y + span(8, 20)]], 1.1, '#2c2420', 0.35);
-    }
-  }
-  function scalp(w, h, look) {
-    skin(w, h, look.skin, 4);
-    if (look.hair) {
-      fill(look.hair, [[0, 0], [w, 0], [w, 64], [w - 13, 72], [w / 2, 64], [14, 74], [0, 66]], 0.94);
-      for (let i = 0; i < 40; i++) {
-        stroke([[span(0, w), span(0, 18)], [span(0, w), span(38, 68)]], 1.3, i % 3 ? '#1e1714' : '#56473d', 0.4);
+      // Cords of the neck, in the shadow of the jaw. The last rows at the back are the throat inside the mouth.
+      if (h < 1.5) { paint([48, 32, 32], 0.5 * ease((1.5 - h) / 3) * ease((130 - a) / 90)); paint([40, 26, 27], 0.4 * ease((1 - h) / 2) * ease(Math.sin(turn * 0.19) * 1.4)); }
+      paint([96, 48, 46], 0.4 * near(a, h, 92, 10.4, 15, 2.6, 0.6));
+      const edge = ease((h - lineAt(turn) + (noise(turn * 0.5, h * 0.4) - 0.5) * 3) / 1.2 + 0.3);
+      if (hair) {
+        const strand = 0.55 + 0.75 * noise(turn * 0.55, h * 0.35), bald = ease((noise(u * 0.7 + 3, v * 0.35) - 0.68) / 0.08);
+        paint(hair.map(n => n * strand), 0.95 * edge * (1 - 0.8 * bald) * (1 - near(a, h, 93, 10.4, 17, 2.6, 0.3)));
+      } else if (h > 14) {
+        paint([80, 42, 44], 0.4 * ease(noise(u * 0.9, v * 0.6) * 2.4 - 1.2));
+        paint([44, 36, 32], 0.5 * ease((noise(turn * 0.8, h * 0.16) - 0.66) / 0.1) * ease((h - 15) / 2));
       }
-    } else {
-      crown(w, 62);
-      for (let i = 0; i < 4; i++) crease(span(10, w - 10), span(6, 50), 28, span(0.4, 2.6), 5, 0.24, 0.04);
+      if (h < -6 && a > 150) c = [34, 9, 11];
+      const grit = 0.94 + 0.12 * speck(px, py + index * 100), at = (py * width + px) * 4;
+      for (let i = 0; i < 3; i++) image.data[at + i] = c[i] * grit;
+      image.data[at + 3] = 255;
     }
+    return image;
   }
 
   // Eight outfits — matching the coordinates read by infected.ts.
@@ -656,8 +659,6 @@ function paint() {
     g.fillRect(0, 0, 512, 512);
     area(0, 0, 176, 224, (w, h) => look.torso(w, h, false));
     area(176, 0, 176, 224, (w, h) => look.torso(w, h, true));
-    area(352, 0, 80, 96, (w, h) => face(w, h, look));
-    area(432, 0, 80, 96, (w, h) => scalp(w, h, look));
     area(352, 96, 80, 128, look.arm);
     area(432, 96, 80, 128, (w, h) => {
       if (['vest', 'coat', 'office'].includes(look.name)) {
@@ -701,13 +702,15 @@ function paint() {
       }
     });
     g.restore();
+    // Pixels are set straight, so they need the place on the whole sheet.
+    g.putImageData(headWrap(look, i), (i % 4) * 512 + wrap.x, (i >> 2) * 512 + wrap.y);
   });
   return canvas.toDataURL('image/png');
 }
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 const page = await browser.newPage();
-const png = Buffer.from((await page.evaluate(paint)).split(',')[1], 'base64');
+const png = Buffer.from((await page.evaluate(paint, { sculpt, wrap })).split(',')[1], 'base64');
 await browser.close();
 if (process.argv[2]) writeFileSync(process.argv[2], png);
 execFileSync('magick', ['png:-', '-quality', '90', 'public/models/infected.webp'], { input: png });

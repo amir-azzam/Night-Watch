@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { HeroId } from '../../shared/types';
 import { outfit } from './gear';
 import { hullOf, makeRig, Tailor } from './characters/rig';
-import { dress, patterns } from './characters/wardrobe';
+import { dress, patterns, type Dressed } from './characters/wardrobe';
 
 const atlases = new Map<HeroId,T.Texture>();
 function atlas(id:HeroId) {
@@ -16,29 +16,38 @@ function atlas(id:HeroId) {
   return map;
 }
 
-export function costume(id:HeroId,evolved:boolean) {
+export function costume(id:HeroId,evolved:boolean,look:Dressed={}) {
   const t=new Tailor();
-  dress(t,id);
-  outfit(t,id,evolved);
+  dress(t,id,look);
+  outfit(t,id,evolved,look);
   return t.finish();
+}
+
+/** Run something while the page has nothing better to do. Returns a way to call it off. */
+function whenIdle(work:()=>void) {
+  if (typeof requestIdleCallback==='function') {
+    const id=requestIdleCallback(work);
+    return ()=>cancelIdleCallback(id);
+  }
+  const id=setTimeout(work,1500);
+  return ()=>clearTimeout(id);
 }
 
 export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
   const rig=makeRig(), group=new T.Group();
-  const {height,width}=patterns[id];
-  group.scale.set(width,1,1).multiplyScalar(height/18000);
-  rig.bones.head.scale.x=1/width;
+  // Every width and depth is modelled, so a turned arm or head is never squeezed.
+  group.scale.setScalar(patterns[id].height/18000);
   group.add(rig.pivot);
   const flash={value:0}, grey={value:0}, rim={value:mine?.14:.035}, open={value:mine?0:1};
   const body = new T.MeshLambertMaterial({vertexColors:true,map:atlas(id)});
   body.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{flash,grey,rim,open});
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 surface; varying vec3 finish; varying vec3 localP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinish=surface; localP=position;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 surface; attribute float shade; varying vec4 finish; varying float open3; varying vec3 localP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinish=surface; open3=shade; localP=position;');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float flash, grey, rim, open; varying vec3 finish; varying vec3 localP;
+        uniform float flash, grey, rim, open; varying vec4 finish; varying float open3; varying vec3 localP;
         float speck(vec3 p) { return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.55); }
         float cloud(vec3 p) {
           vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -60,7 +69,19 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         vec3 lifted = mix(ink, pow(max(ink, vec3(1e-4)), vec3(.8)) * 1.06, liftMix);
         float highDamp = mix(1., .84, smoothstep(.34, .65, inkLuma));
         float dyedBoost = mix(1.25, .86, smoothstep(.2, .52, dyedLuma));
+        float isSkin = 1.-step(.5,abs(finish.w-1.)), isEye = step(1.5,finish.w);
+        vec3 flesh = diffuseColor.rgb;
         diffuseColor.rgb = mix(dyed*dyedBoost, lifted*highDamp*(.92+.16*stain), finish.x);
+        // Skin and eyes keep the painted colour. Only pores and warmth vary it.
+        vec3 bareSkin = mix(flesh, ink, finish.x);
+        float deepSkin = 1.-smoothstep(.02,.24,dot(bareSkin, vec3(.299,.587,.114)));
+        bareSkin = mix(bareSkin, pow(max(bareSkin,vec3(1e-4)),vec3(.88))*1.03, deepSkin*.8)*(.94+.1*grain);
+        diffuseColor.rgb = mix(diffuseColor.rgb, bareSkin, isSkin);
+        diffuseColor.rgb = mix(diffuseColor.rgb, flesh, isEye);
+        // Folds, sockets and the underside of the jaw see less of the sky.
+        // At the rim of a triangle the value can run past its corners, so keep it in range.
+        vec3 clear3 = vec3(clamp(open3,.02,1.));
+        diffuseColor.rgb *= mix(clear3, pow(clear3,vec3(.75,1.08,1.18)), isSkin);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))*.55),grey);`)
       // Folds, straps and rivets stand out where the drawing is light and sink where it is inked.
       .replace('#include <normal_fragment_maps>', `
@@ -71,7 +92,7 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         vec3 px=dFdx(-vViewPosition), py=dFdy(-vViewPosition);
         vec3 r1=cross(py,normal), r2=cross(normal,px);
         float det=dot(px,r1);
-        vec3 tilt=sign(det)*(slope.x*r1+slope.y*r2)*.011*finish.x;
+        vec3 tilt=sign(det)*(slope.x*r1+slope.y*r2)*.011*finish.x*(1.-step(.5,finish.w));
         normal=normalize(abs(det)*normal-tilt);`)
       .replace('#include <opaque_fragment>',`
         vec3 eye = normalize(vViewPosition);
@@ -81,6 +102,9 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         // Metal and wet leather mirror a pale sky and a dark street.
         float sky = smoothstep(-.15,.75,bounce.y);
         float polish = finish.y*(.55+.7*grain);
+        float softSkin = 1.-step(.5,abs(finish.w-1.));
+        // Light that has passed through the skin comes back red where it turns away.
+        outgoingLight += softSkin*diffuseColor.rgb*vec3(.34,.13,.08)*pow(1.-saturate(dot(normal,eye)),1.6);
         outgoingLight = mix(outgoingLight,outgoingLight*(.45+1.25*sky),polish*.7);
         outgoingLight += diffuseColor.rgb*(.2+finish.z*1.3);
         outgoingLight += vec3(.91,.96,1.) * (polish*glint*.7 + edge*rim*(1.-grey));
@@ -91,8 +115,12 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
         #endif`);
   };
   body.customProgramCacheKey=()=> 'crew';
-  const mesh=new T.SkinnedMesh(costume(id,evolved),body);
-  rig.hull=hullOf(mesh.geometry);
+  const tailor=(ev:boolean)=>{ const geometry=costume(id,ev); return {geometry,hull:hullOf(geometry)}; };
+  const worn=tailor(evolved), mesh=new T.SkinnedMesh(worn.geometry,body);
+  rig.hull=worn.hull;
+  // A costume takes a tenth of a second to make. The evolved one is made ahead, so no fight stops for it.
+  let spare:ReturnType<typeof tailor>|null=null;
+  const callOff=evolved ? ()=>{} : whenIdle(()=>{ spare=tailor(true); });
   mesh.bind(rig.skeleton,new T.Matrix4());
   mesh.frustumCulled=false;
   mesh.castShadow=true;
@@ -154,12 +182,16 @@ export function heroMeshes(id:HeroId,mine:boolean,evolved:boolean) {
   if(mine) group.add(through,seal);
   return {group,rig,flash,grey,body,mesh,through,
     evolve(ev:boolean) {
+      callOff();
       mesh.geometry.dispose();
-      mesh.geometry=costume(id,ev);
+      const next=ev&&spare ? spare : tailor(ev);
+      spare=null;
+      mesh.geometry=next.geometry;
       for(const layer of through.children) (layer as T.SkinnedMesh).geometry=mesh.geometry;
-      rig.hull=hullOf(mesh.geometry);
+      rig.hull=next.hull;
     },
     dispose(){
+      callOff();
       mesh.geometry.dispose(); rig.skeleton.dispose(); body.dispose(); clear.dispose(); ghost.dispose();
       seal.geometry.dispose(); seal.material.dispose();
     },

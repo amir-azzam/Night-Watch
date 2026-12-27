@@ -1,5 +1,5 @@
 // From game/ after npm run build, run node ../tools/blender/characters/check.mjs /tmp/crew [parts]
-// Parts are any of start,crowd,heroes,horde,boss,motion,maps, separated by commas. capture.sh runs
+// Parts are any of start,crowd,heroes,horde,boss,motion,maps,angles, separated by commas. capture.sh runs
 // them side by side. Run perf on its own, since anything else on the GPU changes the numbers.
 // Live game, plus controlled poses using the same scene, lights and renderer.
 import { createRequire } from 'node:module';
@@ -16,6 +16,7 @@ const { rollChoices } = require('./server/sim/levelup.ts');
 const { refreshStats } = require('./server/sim/players.ts');
 const { makeBrain } = require('./scripts/bot-brain.ts');
 const wire = require('./shared/wire.ts');
+const { joints } = require('./client/three/characters/rig.ts');
 const out = process.argv[2] ?? '/tmp/crew';
 const parts = new Set((process.argv[3] ?? 'start,crowd,heroes,horde,boss,motion,maps').split(','));
 const perf = parts.has('perf');
@@ -127,7 +128,7 @@ try {
     writeFileSync(resolve(out,perf?'perf.json':'stats.json'),JSON.stringify(stats,null,2));
     clearInterval(timer);
   }
-  if(['heroes','horde','boss','motion','maps'].some(p=>parts.has(p))) {
+  if(['heroes','horde','boss','motion','maps','angles'].some(p=>parts.has(p))) {
     await page.evaluate(() => {
       const g = window.gameScene;
       g.stage.renderer.setAnimationLoop(null);
@@ -171,8 +172,9 @@ try {
       g.horde.clear(); s.setLook('hospital');
       const boss = {hp:split?39:99,mhp:100,enraged:split,stunned:false,mark:0};
       const list=[{id:999,x:2400,y:2400,kind:6,extra:boss.hp}];
-      const cone={a:.38,arc:2.094,p:.96,o:0};
-      for(let i=0;i<130;i++) g.fixtures.update(list,boss,i<120?[cone]:[],[{x:2600,y:2800,ls:0}],5,7,6,1/60);
+      // The warning runs its 1.2 s and is caught as the claw crosses the middle of the cone.
+      const cone=p=>({id:7,a:.38,arc:2.094,p,o:0});
+      for(let i=0;i<195;i++) g.fixtures.update(list,boss,i<130?[]:[cone((i-130)/72)],[{x:2600,y:2800,ls:0}],5,7,6,1/60);
       s.camera.position.set(24,10.3,37); s.camera.lookAt(25.5,1.45,25.6);
     },split);
     if(parts.has('boss')) await capture('sweep', () => {
@@ -185,7 +187,7 @@ try {
       // The camera that leans toward her lives in the renderer here and in the stage on the maps branch.
       if(g.look) g.look(ps[0],tank,1); else s.follow(ps[0].x,ps[0].y,1,tank,[]);
       g.circles.begin(0); g.drawPlayers(ps,snap,0,.016); g.circles.commit();
-      for(let i=0;i<25;i++) g.fixtures.update([tank],boss,i<16?[{a:1.02,arc:2.094,p:.87,o:0}]:[],ps,5,7,6,1/60);
+      for(let i=0;i<64;i++) g.fixtures.update([tank],boss,[{id:8,a:1.02,arc:2.094,p:i/72,o:0}],ps,5,7,6,1/60);
     });
     // Each picture is one hero in one action at four moments, left to right.
     const actions = {run:['run','tullo'],slash:['fire','kestil'],smash:['fire','dorrum'],shoot:['fire','torven'],bow:['fire','veskir'],
@@ -204,7 +206,7 @@ try {
         }
         if(action==='cast') h.cast(.55);
         if(action==='fire') h.fire(.55);
-        if(action==='roll') p.dsh=true;
+        if(action==='roll') { p.dsh=p.dodging=true; h.update(p,1/60,.55,false); p.dsh=false; delete p.dodging; }
         if(action==='hit') p.hp=80;
         if(action==='down'||action==='revive'||action==='death') p.ls=1;
         if(action==='revive'||action==='death'){
@@ -219,6 +221,66 @@ try {
         }
       }
     },[action,hero]);
+    // Everyone from six sides, painted and in plain grey, under the same lamp and lens. Then their heads.
+    if(parts.has('angles')) {
+      // Every picture has to be on the card before the first sheet.
+      await page.evaluate(crew=>{ const g=window.gameScene, snap=g.deps.interp.latest; g.drawPlayers(crew.map((h,i)=>({...snap.ps[0],id:800+i,h})),snap,0,.016); g.stage.render(); },crew);
+      await wait(2500);
+    }
+    if(parts.has('angles')) for(const evolved of [false,true]) for(const [what,names] of [['crew-1',crew.slice(0,5)],['crew-2',crew.slice(5)],
+      ['infected-1',['shambler:0','shambler:1','shambler:2','runner:0']],['infected-2',['runner:1','spitter:0','bloater:0','brute:0']]]) for(const grey of [false,true]) for(const near of [false,true]) {
+      const zombies=what.startsWith('infected');
+      if(evolved && (zombies || grey || near)) continue;
+      const data=await page.evaluate(({names,zombies,grey,near,evolved,kinds,joints})=>{
+        const g=window.gameScene, s=g.stage, r=s.renderer, angles=[0,45,90,180,-90,-45], w=near?260:240, h=near?260:320;
+        const sheet=document.createElement('canvas'), ink=sheet.getContext('2d'), snap=g.deps.interp.latest;
+        sheet.width=w*angles.length; sheet.height=h*names.length;
+        g.reset(); g.horde.clear(); s.setLook('camp'); s.follow(2400,2400,1);
+        // A long lens stands back far enough that nothing is cut off at the front.
+        const wide=s.camera.fov; s.camera.fov=10; s.camera.updateProjectionMatrix();
+        const size=r.domElement, put=(col,row)=>ink.drawImage(size,(size.width-size.height*w/h)/2,0,size.height*w/h,size.height,col*w,row*h,w,h);
+        const lens=(middle,tall,x=24,z=24)=>{ const d=tall/2/Math.tan(s.camera.fov*Math.PI/360); s.camera.position.set(x,middle+d*.07,z+d); s.camera.lookAt(x,middle,z); };
+        // A plain material of the kind the scene already uses.
+        let plain; s.scene.traverse(o=>{ if(!plain && o.isMesh && o.material.isMeshLambertMaterial) plain=new o.material.constructor({color:0xb9b4ae}); });
+        names.forEach((name,row)=>angles.forEach((angle,col)=>{
+          const turn=Math.PI/2+angle*Math.PI/180;
+          if(!zombies) {
+            const p={...snap.ps[0],id:900+row,h:name,x:2400,y:2400,aim:turn,ev:evolved,inv:false,dsh:false,ls:0,away:false};
+            for(const {view} of g.heroes.values()) view.root.visible=false;
+            g.drawPlayers([p],snap,0,.016);
+            const {view}=g.heroes.get(p.id), body=view.root.getObjectByProperty('isSkinnedMesh',true), tall=body.skeleton.bones[2];
+            for(let k=0;k<50;k++) view.update(p,1/60,turn,false);
+            view.root.updateMatrixWorld(true);
+            const top=tall.getWorldPosition(s.camera.position.clone()).y;
+            near?lens(top+.13,.56):lens(top*.62,top*1.75);
+            const own=body.material; if(grey) body.material=plain;
+            s.render(); put(col,row); body.material=own;
+          } else {
+            const [kind,look]=name.split(':'), type=kinds.indexOf(kind), count={shambler:3,runner:2}[kind]??1;
+            let id=1; while(Math.floor(((id*.618)%1)*7919)%count!==Number(look)) id++;
+            for(const {view} of g.heroes.values()) view.root.visible=false;
+            g.horde.clear();
+            const high=g.horde.heightOf(kind);
+            lens(high*.5,high*1.3); s.camera.updateMatrixWorld(); s.render();
+            for(let k=0;k<30;k++) { g.horde.update([{id,kind:type,x:2400,y:2400,extra:100,flags:0}],[],[],{x:2400,y:2400},1/60); g.horde.zombies.get(id).facing=turn; }
+            g.horde.update([{id,kind:type,x:2400,y:2400,extra:100,flags:0}],[],[],{x:2400,y:2400},0);
+            const body=[...g.horde.bodies.values()].find(o=>o.count).mesh, {zcolor,rig}=body.geometry.attributes, was=[zcolor.array.slice(),rig.array.slice()];
+            if(near) {
+              // Look at the head where the pose has put it.
+              const {image}=g.horde.uniforms.bones.value, at=(image.width*body.geometry.attributes.frames.getX(0)+joints.indexOf('head')*3)*4, stand=s.camera.matrix.clone(); body.getMatrixAt(0,stand);
+              const from=s.camera.position.clone().set(image.data[at+3],image.data[at+7],image.data[at+11]).applyMatrix4(stand);
+              const tall=high*(kind==='brute'?.38:.27); lens(from.y+tall*.24,tall,from.x,from.z);
+            }
+            if(grey) { for(let i=0;i<rig.count;i++) { zcolor.setXYZ(i,.5,.49,.47); rig.setY(i,0); rig.setZ(i,0); } zcolor.needsUpdate=rig.needsUpdate=true; }
+            s.render(); put(col,row);
+            if(grey) { zcolor.array.set(was[0]); rig.array.set(was[1]); zcolor.needsUpdate=rig.needsUpdate=true; }
+          }
+        }));
+        s.camera.fov=wide; s.camera.updateProjectionMatrix();
+        return sheet.toDataURL('image/jpeg',.92);
+      },{names,zombies,grey,near,evolved,kinds:ENEMY_TYPES,joints});
+      writeFileSync(resolve(out,[what,near&&'heads',grey&&'grey',evolved&&'evolved'].filter(Boolean).join('-')+'.jpg'),Buffer.from(data.split(',')[1],'base64'));
+    }
     if(parts.has('maps')) for(const [i,map] of ['city','camp','farm','hospital','railyard'].entries()) {
       await capture(map, ({i,map,crew})=>{
         const g=window.gameScene,s=g.stage, snap=g.deps.interp.latest;

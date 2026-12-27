@@ -1,21 +1,43 @@
 import * as T from 'three';
 import type { EnemyTypeId } from '../../../shared/types';
 import { BURST, RUSH, SLAM, SPIT } from '../../../shared/data/enemies';
+import { along, ARM, Clay, cord, creased, cuffed, faceOf, FORE, head, limb as cuts, over, shell, SHIN, shoe, surface, THIGH, torso, trunk, type Build, type Pair, type Ring, type Shell, type Who, type Wrap } from './anatomy';
 import { smooth } from './motion';
 import { limb, point } from './pose';
-import { block, cut, makeRig, oval, SHEET, Tailor, tube, type Joint, type Lay, type Point, type Rig, type Section } from './rig';
+import { block, joints, makeRig, oval, SHEET, Tailor, type Finish, type Joint, type Lay, type Point, type Rig } from './rig';
 
 export type Walker = Exclude<EnemyTypeId,'nest'|'pod'|'hive_mother'>;
 /** The squares of infected.webp, four to a row. tools/blender/characters/infected.mjs paints them. */
 const looks = ['gown','vest','coat','jogger','barefoot','office','overalls','joined'] as const;
 export type Variant = typeof looks[number];
 const patches = {
-  torso:[0,0,176,224,176], face:[352,0,80,96,80], arm:[352,96,80,128,0], fore:[432,96,80,128,0],
+  torso:[0,0,176,224,176], arm:[352,96,80,128,0], fore:[432,96,80,128,0],
   leg:[0,224,128,288,128], skirt:[256,224,128,144,128], hand:[256,368,64,64,0], foot:[320,368,64,96,0], bare:[384,368,128,144,0],
 } as const;
+/** The painted head, unrolled from the back of the skull, with an edge that repeats what is next to it. */
+export const wrapPatch = {x:352,y:0,width:160,height:96,pad:4} as const;
 type Patch = keyof typeof patches;
 const gel=0xc9736b, bruisedGel=0x7c292b, deepGel=0x5e1e22, hot=0xff5a4a, blood=0x4a181e;
-const bile=0xcaf04e, bileDark=0x657428, bileVein=0x4c5820;
+const bile=0xb6ec40, bileVein=0x4c5820, bone=0xb3a88a;
+const both=[-1,1];
+
+const plain = {bust:0,belly:0};
+/** What is left of eight people. */
+const builds:Record<Variant,Build> = {
+  gown:    {...plain,shoulder:17.6,hip:9,chest:[.92,.9],waist:[.78,.74],hips:[.9,.86],arm:.8,leg:.82,neck:.84},
+  vest:    {...plain,shoulder:18.4,hip:9,chest:[1.02,1],waist:[.95,.94],hips:[.98,.96],arm:.98,leg:.98,neck:1},
+  coat:    {...plain,shoulder:18.2,hip:9,chest:[1,.98],waist:[.92,.9],hips:[.97,.94],arm:.94,leg:.94,neck:.94},
+  jogger:  {...plain,shoulder:17.2,hip:9,chest:[.95,.96],waist:[.76,.76],hips:[.9,.95],arm:.84,leg:1,neck:.86},
+  barefoot:{...plain,shoulder:16.8,hip:9,chest:[.88,.9],waist:[.72,.72],hips:[.88,.92],arm:.78,leg:.94,neck:.8},
+  office:  {...plain,shoulder:18.4,hip:9,chest:[.99,1.02],waist:[.92,.94],hips:[.95,.95],arm:.92,leg:.95,neck:1.05},
+  overalls:{...plain,shoulder:23,hip:12,chest:[1.3,1.36],waist:[1.7,1.62],hips:[1.54,1.42],arm:1.2,leg:1.3,neck:1.24,belly:8.5},
+  joined:  {...plain,shoulder:28,hip:13,chest:[1.62,1.56],waist:[1.34,1.36],hips:[1.26,1.26],arm:1.5,leg:1.4,neck:1.5},
+};
+/** Where the arms, the legs and the head hang, per kind. The baked poses read these. */
+const hung:Record<Walker,{shoulder:number;hip:number;neck:Point;slump:number}> = {
+  shambler:{shoulder:17,hip:9,neck:[-.8,51.6,.6],slump:2.4}, runner:{shoulder:16.4,hip:9,neck:[0,50.6,3.6],slump:0},
+  spitter:{shoulder:17.6,hip:9,neck:[0,51.8,.4],slump:-1}, bloater:{shoulder:22,hip:12,neck:[0,52,-.4],slump:0}, brute:{shoulder:27,hip:13,neck:[6,51,2.4],slump:0},
+};
 
 // A wet lump: a ball pushed out of shape, but with round normals, so it never shows an edge.
 function blob(x:number,y:number,z:number,r:number,wide=1,tall=1,deep=1,fine=1) {
@@ -29,35 +51,30 @@ function blob(x:number,y:number,z:number,r:number,wide=1,tall=1,deep=1,fine=1) {
   g.normalizeNormals();
   return g;
 }
+/** Columns and rows of the head for a zombie close by, and for one in the back of the crowd. */
+const NEAR = {columns:[0,1,2,3,4,5,6,8,10,12,13],rows:[0,3,4,5,6,7,8,9,10,11,12,14,16]};
+const FAR = {columns:[0,3,7,10,13],rows:[0,3,4,6,9,11,12,14,16]};
 
-/** A tapered piece with open ends. There are 200 of these people, so nothing hidden is modelled. */
-const stalk=(a:Point,b:Point,r:number,tip:number,n=4)=>{
-  const p=new T.Vector3(...a), q=new T.Vector3(...b), dir=q.clone().sub(p);
-  return new T.CylinderGeometry(tip,r,dir.length(),n,1,true)
-    .applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize())).translate(...p.lerp(q,.5).toArray());
-};
-
-/** `far` is the same person with fewer sides and no fingers, for the back of the crowd and for corpses. */
+/** `far` is the same person with fewer sides, no fingers and a painted mouth, for the back of the crowd and for corpses. */
 export function infected(look:Variant,far=false) {
-  const t=new Tailor(), cell=looks.indexOf(look);
-  const large=look==='joined', gas=look==='overalls', runner=look==='jogger'||look==='barefoot';
-  const bare=look==='gown'||look==='barefoot';
-  const w=large?1.5:gas?1.5:runner?.88:1;
-  const thick=large?1.5:gas?.92:runner?.84:1;
-  const at=(px:number,py:number)=>[(cell%4*512+px)/2048*SHEET.width,((cell>>2)*512+py)/1024*SHEET.height] as const;
+  const t=new Tailor(), cell=looks.indexOf(look), build=builds[look];
+  const large=look==='joined', gas=look==='overalls', runner=look==='jogger'||look==='barefoot', shambler=look==='gown'||look==='vest'||look==='coat';
+  const slump=shambler?hung.shambler.slump:look==='office'?hung.spitter.slump:0;
+  const at=(px:number,py:number):Pair=>[(cell%4*512+px)/2048*SHEET.width,((cell>>2)*512+py)/1024*SHEET.height];
   /** Lay one painted patch over a piece, from its top to its bottom. */
   function lay(patch:Patch,top:number,bottom:number):Lay {
     const [x,y,wide,tall,back]=patches[patch];
-    return (view,height,across)=>at(x+(view?back:0)+wide*(.5+(view?-across:across)*.485),y+2+(tall-4)*Math.min(1,Math.max(0,(top-height)/(top-bottom))));
+    return (view,height,across)=>at(x+(view?back:0)+wide*(.5+(view?-across:across)*.462),y+2+(tall-4)*Math.min(1,Math.max(0,(top-height)/(top-bottom))));
   }
-  const wear=(j:Joint,patch:Patch,g:Section[],sides:number,top:number,bottom:number,pleat=0)=>{
-    const rows=far?g.filter((_,i)=>i===g.length-1||i%2===0):g;
-    return t.put(j,cut(rows,far?Math.max(6,sides-2):sides,lay(patch,top,bottom),pleat),0xffffff,0,0,1);
+  const wrap:Wrap=(turn,height)=>{
+    const {x,y,width,height:tall,pad}=wrapPatch;
+    return at(x+pad+(turn+180)/360*(width-2*pad),y+pad+(23.4-height)/30.4*(tall-2*pad));
   };
   const add=(j:Joint,g:T.BufferGeometry,c:number,glow=0)=>t.put(j,g,c,0,glow,0);
-  /** Skin over a piece that has no seam of its own. */
+  const skin:Finish={kind:'skin',cavity:1.3}, none=():Pair=>[0,0];
+  /** Skin over a round piece that has no seam of its own. */
   function flesh(j:Joint,g:T.BufferGeometry,patch:'hand'|'foot'|'bare'='hand',glow=0) {
-    const piece=t.put(j,g,0xffffff,0,glow,1), {position:p,uv}=piece.attributes;
+    const piece=t.put(j,g,0xffffff,0,glow,1,'skin'), {position:p,uv}=piece.attributes;
     piece.computeBoundingBox();
     const {min,max}=piece.boundingBox!, [x,y,wide,tall]=patches[patch];
     for(let i=0;i<p.count;i++) {
@@ -66,201 +83,346 @@ export function infected(look:Variant,far=false) {
     }
     return piece;
   }
-  const scaled=(rows:Section[],wide:number,deep=wide):Section[]=>rows.map(([y,a,b,v,u,x=0,z=0])=>[y,a*wide,b*deep,v,u,x*wide,z*deep]);
-  // Gel that has grown out of a bite: dark bruised rim, wet crimson tissue and fine tendrils.
-  function growth(j:Joint,x:number,y:number,z:number,r:number,side=1) {
-    if(far) { add(j,oval(x,y,z,r*.98,r*.98,r*.75,6),bruisedGel,.26); return; }
-    add(j,oval(x,y,z-r*.28,r*1.12,r*1.12,r*.65,8),blood);
-    add(j,blob(x,y+r*.08,z+r*.04,r*.8,1,1,.68),bruisedGel,.22);
-    add(j,oval(x+side*r*.56,y-r*.48,z+r*.06,r*.42,r*.38,r*.34,7),gel,.28);
-    add(j,oval(x-side*r*.48,y+r*.54,z+r*.02,r*.32,r*.32,r*.28,6),hot,.36);
-    for(const [dx,dy] of [[1.4,-1.3],[-1.4,-.9],[.45,-1.8]] as const)
-      add(j,stalk([x+dx*r*.38,y+dy*r*.38,z],[x+dx*r*.95,y+dy*r*.95,z-r*.4],r*.18,.12),bruisedGel,.2);
+  // The spine sags to one side, and the collar bone goes with it.
+  const sag=(x:number,y:number,z:number):Point=>{
+    // Where the skin is bare it runs up into the neck, which does not always stand in the middle.
+    const up=large?smooth((y-43)/9):0;
+    return [x+6*up,y+slump*x/18*smooth((y-24)/20),z+2.4*up];
+  };
+  // A swollen belly hangs over the belt and starts under the ribs.
+  const swollen=(x:number,y:number,z:number):Point=>gas&&z>0?[x*(1+.05*Math.exp(-(((y-8)/14)**2))),y,z+8.5*Math.exp(-(((y-6)/15)**2))*Math.min(1,z/9)]:[x,y,z];
+  /** Threads hang from a torn edge: the points below `y` drop by uneven lengths. */
+  const frayed=(clay:Clay,y:number,by:number)=>clay.bend((x,h,z)=>[x,h<y?h+by*(.5+.5*Math.sin(x*1.7+z*2.3))*(.6+.4*Math.sin(x*4.1-z*3)):h,z]);
+
+  // Head ------------------------------------------------------------------------------------------
+  /** A skull with everything that sits in it: sunken eyes, two rows of teeth and what hair is left. */
+  function skull(who:Who,bone_:Joint,place:(c:Clay)=>Clay=c=>c) {
+    const f=faceOf(who), haired=f.hairline[0][1]<30;
+    const line=(turn:number)=>{ const h=f.hairline, a=Math.abs(turn); let i=1; while(i<h.length-1&&h[i][0]<a) i++; return h[i-1][1]+(h[i][1]-h[i-1][1])*Math.min(1,(a-h[i-1][0])/(h[i][0]-h[i-1][0])); };
+    const {clay,balls,jaws}=head(f,wrap,{...far?{...FAR,lids:false,mouth:false,ears:false}:NEAR,hide:haired?(turn,h)=>h>line(turn)+3.4:undefined});
+    const teeth=new Clay();
+    if(!far) for(const [row,down] of [[jaws.upper,-1],[jaws.lower,1]] as const) for(let i=1;i<row.length;i++) {
+      // Some are long, some are broken off and some are gone.
+      const [a,b]=[clay.points[row[i-1]],clay.points[row[i]]], k=Math.abs(Math.sin(i*12.9+cell*7.7+down*3.1)), long=(k<.2?0:.35+k*.75)*f.size*(down<0?1:.8);
+      if(!long) continue;
+      const spot=(m:number,y:number,z:number)=>teeth.spot(a[0]+(b[0]-a[0])*m,a[1]+(b[1]-a[1])*m-down*.35+down*y,a[2]+(b[2]-a[2])*m-z);
+      const q=down<0?[spot(.24,long,.5),spot(.76,long*.8,.5),spot(.95,0,.35),spot(.05,0,.35)]:[spot(.05,0,.35),spot(.95,0,.35),spot(.78,long,.5),spot(.2,long*.85,.5)];
+      teeth.quad(q[0],q[1],q[2],q[3],[0,0],[0,0],[0,0],[0,0]);
+    }
+    t.wear(bone_,place(clay),{...skin,cavity:1.5});
+    if(!far) t.wear(bone_,place(teeth),{color:bone,print:0,cavity:0});
+    for(const [part,color,glow,from,to] of far?[]:[['white',0x8d8468,.04,.46,1.3],['iris',hot,.8,0,.46]] as const) {
+      const eyes=new Clay(), n=6;
+      for(const b of balls) {
+        const spot=(turn:number,a:number)=>eyes.spot(b.at[0]+Math.sin(turn)*Math.cos(a)*b.r,b.at[1]+Math.sin(turn)*Math.sin(a)*b.r,b.at[2]+Math.cos(turn)*b.r);
+        for(let i=0;i<n;i++) {
+          const a=i*2*Math.PI/n, c=(i+1)*2*Math.PI/n;
+          if(part==='iris') eyes.tri(spot(0,0),spot(to,a),spot(to,c),[0,0],[0,0],[0,0]);
+          else eyes.quad(spot(from,a),spot(to,a),spot(to,c),spot(from,c),[0,0],[0,0],[0,0],[0,0]);
+        }
+      }
+      t.wear(bone_,place(eyes),{color,glow,print:0,cavity:0,kind:'eye'});
+    }
+    if(haired) {
+      // Matted, and torn out in places.
+      const hair=over(f,wrap,{columns:far?FAR.columns:[0,2,4,6,8,10,12,13],rows:far?[9,11,12,14,16]:[7,9,11,12,14,16],crown:true,
+        thick:(turn,h)=>1.35*smooth((h-line(turn))/2.2)*(.75+.5*Math.sin(turn*.13+cell)*Math.sin(h*.9+cell*2))-.35});
+      t.wear(bone_,place(hair),{cavity:1.4});
+      if(!far) {
+        const locks=new Clay();
+        for(const [x,z,long] of [[-7.4,1.5,9],[7.6,-1,11],[-6.6,-6.5,13],[6,-7.6,12],[4.6,7.6,6]] as const)
+          cord(locks,[[x*.92*f.size,19*f.size,z*.92*f.size+1],[x*1.12*f.size,(17-long*.4)*f.size,z*1.1*f.size+1.4],[x*1.06*f.size,(17-long)*f.size,z*1.12*f.size+1]],k=>1.5*(1-.8*k),3,(p,dir)=>new T.Vector3(p[0],0,p[2]).cross(dir),.35,(k,j)=>wrap(150+j*2,20-k*4));
+        t.wear(bone_,place(locks),{cavity:0});
+      }
+    }
   }
 
-  const depth=gas?1.55:large?1.3:1;
-  const bodySides=large&&!far?12:10;
-  wear('spine','torso',scaled([[-9,16,11],[2,17,12],[14,16,11.6],[24,17.6,11.6],[34,20,12.6],[41,20.4,11.6],[46,17,10.4],[52,7,7]],w,depth),bodySides,51,-9,.03);
-  wear('hips','skirt',scaled([[-11,12,8.4],[-4,17,11.4],[2,17.6,12],[7,16.4,11.6]],w,w*.94),bodySides,7,-14);
-  flesh('spine',stalk([0,44,0],[0,62,5],8*(large?1.3:1),5.4,large&&!far?10:7));
-  const skull:Section[]=[[-4,3.4,4.6,0,0,0,4.4],[-1,5.8,7,0,0,0,3.4],[3,7.6,9.2,0,0,0,1.6],[8,9,10.6,0,0,0,.4],[13,9.4,11.2],[18,8.6,10.8,0,0,0,-.6],[21.6,6.6,8.6,0,0,0,-1],[24,3.4,4.4,0,0,0,-1],[24.8,.2,.2,0,0,0,-1]];
-  wear('head','face',skull,bodySides,24,-4);
-  t.print('head',oval(0,7.4,11.2,1.5,2.6,1.7,6),(x,y)=>at(392+x*3.8,2+(24-y)*3.3));
-  for(const s of [-1,1]) {
-    if(!far) flesh('head',oval(9.2*s,8,-.4,1.2,2.8,1.9,5));
-    add('head',oval(s*3.8,9.6,9.9,1.05,.95,.85,5),hot,.95);
+  // Trunk -----------------------------------------------------------------------------------------
+  const sides=far?8:large?16:14;
+  const heights=far?[-9,8,24,38,46,52]:gas||large?[-9,-3,4,10,16,22,28,34,40,45,49,52.5,56]:[-9,-1,7,14,21,28,35,41,46,49.5,52.5];
+  const clothed=!large&&!gas, loose=clothed?1.1:0;
+  // Bones show through what covers them: ribs down the sides, a pit under the last one, the breast bone.
+  const ribs=(angle:number,y:number)=>{
+    const front=Math.cos(angle), side=Math.abs(Math.sin(angle)), cage=smooth((y-13)/4)*smooth((41-y)/6);
+    return cage*side*.75*Math.sin((y+side*4-front*1.5)*2*Math.PI/5.4)-2.2*Math.max(0,front*.8+side*.4)*Math.exp(-(((y-9)/5.5)**2));
+  };
+  const hurt:Partial<Record<Variant,readonly [angle:number,y:number,wide:number,tall:number]>>={gown:[-1.02,20,.62,10.5],vest:[.95,13.5,.5,7.5],coat:[-.2,19,.4,12],jogger:[.72,9,.42,6.5],barefoot:[-.86,17,.56,10]};
+  const tear=hurt[look];
+  const torn=(angle:number,y:number,grow=0)=>{
+    if(!tear||far) return false;
+    const a=Math.atan2(Math.sin(angle-tear[0]),Math.cos(angle-tear[0]));
+    return (a/(tear[2]+grow*.4))**2+((y-tear[1])/(tear[3]+grow*6))**2<1+.35*Math.sin(angle*9+y*.7);
+  };
+  const coated=torso(build,look==='gown'?heights.filter(y=>y>0):heights,loose);
+  const pleats=clothed?creased(.9,[3,30],cell):large||gas?ribs:undefined;
+  const opts:Shell={fold:gas?(a,y)=>ribs(a,y)*smooth((y-20)/6):pleats,cap:clothed?undefined:'top',keep:(a,y)=>!torn(a,y),lip:1.3};
+  t.wear('spine',shell(far||!clothed?coated:cuffed(coated,'bottom',.9,3),sides,lay('torso',52,-9),opts).bend(sag).bend(swollen),clothed?{}:skin);
+  if(tear&&!far) {
+    // Under the tear lies skin over ribs, a hand's breadth further than the hole.
+    const rows=Array.from({length:Math.ceil((tear[3]*2+12)/3.4)+1},(_,i)=>tear[1]-tear[3]-6+i*3.4);
+    t.wear('spine',shell(torso(build,rows,-.9),20,lay('bare',tear[1]+16,tear[1]-16),{fold:ribs,keep:(a,y)=>torn(a,y,1)}).bend(sag),{...skin,cavity:1.8});
   }
-  if(['coat','jogger','office','gown'].includes(look))
-    for(let i=0;i<7;i++) add('head',stalk([Math.sin(i*2.4)*5,22,-2+Math.cos(i*2.4)*5],[Math.sin(i*2.4)*11,15+4*Math.cos(i*3),-4+Math.cos(i*2.4)*11],2.6,.3,4),look==='coat'?0x3e3229:look==='office'?0x30281f:0x241d1a);
-  const armSides=large&&!far?12:6;
-  const legSides=large&&!far?12:8;
-  const shinSides=large&&!far?10:6;
+  t.wear('hips',shell(torso(build,far?[-15,-9,4]:[-15,-10.5,-4,4,11],gas?.6:1),far?8:12,lay('skirt',12,-15),{cap:'bottom',fold:far?undefined:creased(.8,[-10],cell)}).bend(swollen));
+  // The root of the neck, so that no head stands on an open collar.
+  if(!far) {
+    const n=build.neck, w=build.chest[0];
+    t.wear('spine',shell([trunk(45,8.6,[8*w,7],[11.4*w,-1.2],[8*w,-8],-9),trunk(49,6.6*n,[5.6*n,4.6],[8.8*n,-1.6],[6.8*n,-7.4],-8.6*n),trunk(53.6,4.6*n,[4.6*n,2.8],[6.1*n,-1.6],[4.8*n,-5.6],-7*n)],12,(view,_,x)=>wrap(view?(x<0?-180-90*x:180-90*x):90*x,-5.6)).bend(sag),skin);
+  }
+
+  // Limbs -----------------------------------------------------------------------------------------
+  const round=far?5:8, k=build.arm, leg=build.leg;
+  const sleeved=look==='vest'||look==='coat'||look==='office';
   for(const side of ['L','R'] as const){
     const s=side==='L'?1:-1;
-    const big=large?1.18:1;
-    // Smooth rounded shoulder/bicep profile, 12-sided on brutes so heavy arms never look faceted.
-    const armRows:Section[]=large
-      ?[[-34,5.4,5.6],[-28,6.2,6.4],[-20,7.3,7.5],[-11,8.3,8.5],[-3,9.0,8.9],[2,8.1,8.0],[5,5.2,5.2],[6.5,.4,.4]]
-      :[[-34,5,5.2],[-24,6.4,6.6],[-13,7.4,7.6],[-4,8.6,8.6],[2,7.8,7.8],[6,.3,.3]];
-    wear(`arm${side}`,'arm',scaled(armRows,thick),armSides,6,-34,.025);
-    // One forearm is torn thin, and on the brute both are heavier than the arms above them.
-    const wasted=look==='vest'&&s<0||look==='office'&&s>0?.78:big;
-    const foreRows:Section[]=large
-      ?[[-31,4.0,4.2],[-25,5.0,5.1],[-17,6.6,6.8],[-9,7.2,7.3],[-2,6.8,7.0],[3,5.0,5.1],[4.5,3.2,3.4]]
-      :[[-31,3.7,3.9],[-24,4.8,4.8],[-12,6.9,6.9],[-3,6.7,6.9],[4,4,4]];
-    wear(`sleeve${side}`,'fore',scaled(foreRows,thick*wasted*big),armSides,4,-31);
-    // Sculpted palm with naturally curled two-segment fingers and tucked thumb (not flat fork paddles).
-    const grip=thick*big;
-    flesh(`hand${side}`,oval(0,-3.2,.4,4.3*grip,5.0*grip,2.7*grip,7));
+    // One forearm is torn thin.
+    const wasted=look==='vest'&&s<0||look==='office'&&s>0||look==='gown'&&s<0?.8:1;
+    const arm=(heights:readonly number[],room:number,finish:Finish,more:Shell,n=round)=>{
+      const clay=shell(more.lip?cuffed(cuts(ARM,s,heights,k,room),'bottom',.8,2.4):cuts(ARM,s,heights,k,room),n,lay('arm',5,-36),more);
+      t.wear(`arm${side}`,more.lip?frayed(clay,heights[0]+1,2.6):clay,finish);
+    };
+    const upper=[-36,-33,-26,-17,-8,0,4.7];
+    if(far) arm([-36,-25,-9,1,4.7],sleeved?.9:0,sleeved?{}:skin,{cap:'top'});
+    else if(sleeved) arm(upper,1,{},{cap:'both',fold:creased(1.1,[-32,-4],s+cell)});
+    else {
+      arm(look==='gown'?upper.filter(y=>y<-9):look==='barefoot'?upper.filter(y=>y<0):upper,0,skin,{cap:'both'});
+      if(look==='gown') arm([-17,-10,-3,2,4.7],1,{},{cap:'top',lip:1,fold:creased(1,[-15,-4],s)});
+      if(look==='barefoot') arm([-8,-3,2,4.7],1,{},{cap:'top',lip:1});
+    }
+    const fore=(heights:readonly number[],room:number,finish:Finish,more:Shell)=>{
+      const clay=shell(more.lip?cuffed(cuts(FORE,s,heights,k*wasted,room),'bottom',.7,2):cuts(FORE,s,heights,k*wasted,room),round,lay('fore',3,-32),more);
+      t.wear(`sleeve${side}`,more.lip?frayed(clay,heights[0]+1,3.4):clay,finish);
+    };
+    if(far) fore([-32,-20,-7,2.9],sleeved?.5:0,sleeved?{}:skin,{cap:'top'});
+    else {
+      // Two bones and the groove between them.
+      fore(sleeved?[-32,-28,-21,-16]:[-32,-28,-21,-13,-5,0,2.9],0,skin,{cap:sleeved?'bottom':'both',fold:(a,y)=>-.45*Math.max(0,Math.cos(2*a))*smooth((-6-y)/12)});
+      if(sleeved) fore([-19,-12,-5,0,2.9],1,{},{cap:'top',lip:1,fold:creased(1,[-3,-16],s)});
+    }
+    claw(side,s,k*(large?1.02:1.06)*(gas?.94:1.04));
+
+    const pants=!(look==='gown'||look==='barefoot'||look==='jogger'), room=pants?1.2:0;
+    t.wear(`thigh${side}`,shell(cuts(THIGH,s,far?[-48,-42,-22,-3,6]:[-48,-44,-37,-26,-14,-2,6],leg,room),far?5:9,lay('leg',6,-90),{cap:'both',fold:pants&&!far?creased(1.2,[-40,-6],s):undefined}),pants?{}:skin);
+    if(look==='jogger'&&!far) t.wear(`thigh${side}`,frayed(shell(cuffed(cuts(THIGH,s,[-24,-16,-6,0,7],leg,1.6),'bottom',.8,2.4),10,lay('leg',6,-90),{cap:'top',fold:creased(1,[-10],s)}),-23,3),{});
+    // The calf stands out behind, with the tendon under it and the edge of the bone in front.
+    const calf=runner?1.12:1, shank=(heights:readonly number[],more:number)=>cuts(SHIN,s,heights,leg*calf,more,-.4);
+    const cordy=(a:number,y:number)=>-.7*Math.max(0,-Math.cos(a))*Math.abs(Math.sin(a*2))*smooth((-22-y)/10)*2+.35*Math.max(0,Math.cos(a))**6;
+    t.wear(`shin${side}`,shell(shank(far?[-43,-32,-15,0,4.5]:[-43,-38,-30,-21,-12,-3,4.5],room),far?5:9,lay('leg',46,-43),{cap:'top',fold:far?undefined:pants?creased(1.1,[-1,-36],s):cordy}),pants?{}:skin);
+    const size=(.94+.2*(leg-1))*(large?1.14:1), bare=look==='gown'||look==='barefoot';
+    const {upper:foot,sole}=shoe(s,bare?size*.94:size,bare||runner);
+    if(bare) foot.unshift({y:-9.4,at:foot[0].at.map(([x,,z])=>[x*.9,-9.4,z*.95] as Point)});
+    t.wear(`boot${side}`,shell((far?[0,2,foot.length-1]:foot.map((_,i)=>i)).map(i=>foot[i]),far?6:bare?12:8,lay('foot',5.4,-9),{cap:far||bare?'both':'top',
+      // Toes, where nothing covers them.
+      fold:bare&&!far?(a,y)=>Math.cos(a)>.8&&y<-4?.8*Math.cos(a*14)-.4:0:undefined}),bare?skin:{});
+    if(!bare&&!far) t.wear(`boot${side}`,shell([sole[1],sole[2]],10,none,{cap:'bottom'}),{color:look==='jogger'?0x77736a:0x191614,print:0});
+
+    if(runner) {
+      // Gel has eaten into the shin and lies flush with it. It lights up in a sprint.
+      const streak=(bone_:Joint,ringAt:(y:number)=>Ring,[top,low]:Pair,wide:number,out:number,finish:Finish)=>{
+        const clay=new Clay(), n=far?4:8, m=far?2:4;
+        for(let i=0;i<=n;i++) {
+          const q=i/n, y=low+(top-low)*q, w=wide*Math.sin(Math.PI*(.04+q*.92))**.6*(1+.22*Math.sin(y*.9+s)), ring=ringAt(y);
+          for(let c=0;c<=m;c++) {
+            const u=2*c/m-1, a=.18*s-.25*s*Math.sin(y*.42)+w*u, [x,,z]=along(ring,((a/(2*Math.PI))%1+1)%1*8), d=Math.hypot(x,z), up=out*(1-u*u)-.2;
+            clay.spot(x+x/d*up,y,z+z/d*up);
+            const k=i*(m+1)+c;
+            if(i&&c) clay.quad(k-m-2,k-m-1,k,k-1,[0,0],[0,0],[0,0],[0,0]);
+          }
+        }
+        t.wear(bone_,clay,{print:0,cavity:.4,...finish});
+      };
+      const shin=(y:number)=>shank([y],0)[0];
+      streak(`shin${side}`,shin,[1,-39],.62,.75,{color:deepGel,glow:.24,kind:'spur'});
+      if(!far) {
+        streak(`shin${side}`,shin,[-5,-33],.22,1.05,{color:hot,glow:.3,kind:'spur'});
+        streak(`thigh${side}`,y=>cuts(THIGH,s,[y],leg,0)[0],[-27,-46],.44,.6,{color:bruisedGel,glow:.18});
+      }
+    }
+  }
+  /** A palm with knuckles, four bent fingers and a thumb. */
+  function claw(side:'L'|'R',s:number,k:number) {
+    const j:Joint=`hand${side}`, inkOf=(p:number,q:number)=>at(256+8+48*p,368+6+52*q);
     if(far) {
-      flesh(`hand${side}`,oval(0,-8.5*grip,2.2*grip,3.8*grip,4.6*grip,2.4*grip,5));
-    } else {
-      for(let f=0;f<4;f++) {
-        const fx=(f-1.5)*2.05*grip;
-        const long=(f===1||f===2?5.6:4.5)*grip;
-        const knuck:Point=[fx,-6.2*grip,1.3*grip];
-        const mid:Point=[fx*1.04,-6.2*grip-long,(3.2+f%2*.3)*grip];
-        const tip:Point=[fx*.98,-6.2*grip-long*1.65,(1.6+f%2*.2)*grip];
-        flesh(`hand${side}`,stalk(knuck,mid,1.35*grip,1.05*grip,5));
-        flesh(`hand${side}`,stalk(mid,tip,1.02*grip,.58*grip,5));
-      }
-      flesh(`hand${side}`,stalk([-s*3.2*grip,-2.2*grip,1.0*grip],[-s*4.2*grip,-5.8*grip,3.4*grip],1.45*grip,1.1*grip,5));
-      flesh(`hand${side}`,stalk([-s*4.2*grip,-5.8*grip,3.4*grip],[-s*2.8*grip,-8.2*grip,3.6*grip],1.08*grip,.65*grip,5));
+      t.wear(j,shell([[-14,1,2.2],[-7,1.9,3.8],[2.4,1.6,2]].map(([y,deep,wide])=>({y:y*k,at:trunk(y*k,deep*k-(y<-9?2.4*k:0),[wide*k*.7,deep*k*.8-(y<-9?2.4*k:0)],[wide*k,(y<-9?-2.4*k:0)],[wide*k*.7,-deep*k*.8-(y<-9?2.4*k:0)],-deep*k-(y<-9?2.4*k:0)).at})),4,(_,y,x)=>inkOf(.5+x*.45,-y/(16*k)),{cap:'bottom'}),skin);
+      return;
     }
-    wear(`thigh${side}`,'leg',scaled([[-46,6.2,6.4],[-39,7,7.2],[-24,8.6,9.2],[-9,10.2,11],[4,9,10]],thick),legSides,4,-90,.03);
-    wear(`shin${side}`,'leg',scaled([[-42,4.7,5],[-32,5.2,5.4],[-20,7,7.6],[-10,7.2,7.8],[0,6.9,7.4],[4,5.4,5.6]],thick),shinSides,46,-42,.02);
-    const boot=wear(`boot${side}`,'foot',[[-9,6,12],[-6,6.6,13],[-1,6,11.4,0,0,0,-1.4],[5,5,6.4,0,0,0,-4.4],[9,4.6,5.2,0,0,0,-4.6]],6,9,-9);
-    boot.translate(0,0,4).scale(large?1.35:1,1,large?1.2:1);
-    if(runner){
-      // Shallow organic gel streaks embedded flush into the thigh and shin muscle contours.
-      const thighFlush:[number,number,number,number,number][]=[
-        [2.2,-11,6.4,2.2,6.8],[1.6,-24,5.7,2.4,7.4],[1.0,-36,4.8,1.9,6.0],
-      ];
-      for(const [x,y,z,r,h] of thighFlush) add(`thigh${side}`,oval(s*x,y,z,r,h,1.0,6),y<-30?bruisedGel:deepGel,.22);
-      const shinFlush:[number,number,number,number,number][]=[
-        [.8,-6,4.9,1.9,6.8],[1.1,-18,4.9,1.8,7.2],[.7,-30,4.0,1.4,6.2],
-      ];
-      for(const [x,y,z,r,h] of shinFlush) add(`shin${side}`,oval(s*x,y,z,r,h,.9,6),y<-22?bruisedGel:deepGel,.24);
-      add(`shin${side}`,stalk([s*1.0,-14,5.2],[s*.6,-36,3.7],.75,.32,6),hot,.28);
+    t.wear(j,shell([trunk(-8.6*k,1.5*k,[2.7*k,1.2*k],[3.8*k,0],[2.7*k,-1.2*k],-1.4*k),trunk(-5*k,2*k,[2.9*k,1.5*k],[4.1*k,0],[2.9*k,-1.5*k],-1.7*k),trunk(-.4*k,1.8*k,[2.2*k,1.4*k],[3*k,0],[2.2*k,-1.4*k],-1.7*k),trunk(2.4*k,1.5*k,[1.7*k,1.1*k],[2.4*k,0],[1.7*k,-1.1*k],-1.5*k)],8,(_,y,x)=>inkOf(.5+x*.42,(2.4*k-y)/(20*k)),{cap:'bottom'}),skin);
+    const fingers=new Clay(), flat=()=>new T.Vector3(1,0,0);
+    for(let f=0;f<4;f++) {
+      const x=(f-1.5)*1.95*k, long=[4.6,5.4,5,4][f]*k, spread=1+.12*Math.sin(f*2+s);
+      cord(fingers,[[x,-7.6*k,.2*k],[x*1.16*spread,-8.4*k-long*.72,1.1*k],[x*1.2*spread,-8.6*k-long*1.4,-.9*k],[x*1.1,-8.4*k-long*1.75,-3.4*k]],q=>k*(1.12-.72*q),3,flat,1,(q,j)=>inkOf(.2+f*.2+j*.03,.5+q*.5));
     }
+    cord(fingers,[[-s*2.4*k,-1.4*k,-.4*k],[-s*5*k,-5*k,-1.2*k],[-s*4.8*k,-8.8*k,-3*k]],q=>k*(1.4-.85*q),3,()=>new T.Vector3(0,0,1),1,(q,j)=>inkOf(.1+j*.03,.3+q*.6));
+    t.wear(j,fingers,skin);
   }
-  const tatter=(long:number,wide:number,sides=14)=>{
-    const rows:Section[]=[[-long,wide,wide*.72],[-long*.72,wide*.97,wide*.7],[-long*.3,wide*.87,wide*.68],[4,17.4,12.4]];
-    const cloth=wear('hips','skirt',rows,sides,5,-long,.07), {position:p}=cloth.attributes;
-    for(let i=0;i<p.count;i++) if(p.getY(i)<-long+1) p.setY(i,-long+Math.abs(Math.sin(p.getX(i)*1.9+p.getZ(i)))*long*.38);
+
+  // Clothes that hang -----------------------------------------------------------------------------
+  const tatter=(low:number,wide:number,deep:number,rip:number)=>{
+    const rows=(far?[0,.55,1]:[0,.25,.52,.8,1]).map(q=>{
+      const y=low+(9-low)*q;
+      let w=wide+(build.waist[0]*15.6-wide)*q**2.6, d=deep+(build.waist[1]*11.4-deep)*q**2.2;
+      // It hangs clear of the tops of the thighs.
+      const seat=smooth((8-y)/9), room=q<.99?1:0;
+      w=Math.max(w,room*seat*(build.hip+9.7*build.leg+2.6)); d=Math.max(d,room*seat*(9.7*build.leg+3));
+      return trunk(y,d,[w*.72,d*.8],[w,-.6],[w*.74,-d*.84],-d*1.03);
+    });
+    const clay=shell(far?rows:cuffed(rows,'bottom',.8,3),far?8:14,lay('skirt',9,low),{fold:(a,y)=>(1-(y-low)/(9-low))*(1.5*Math.sin(5*a+cell)+.9*Math.sin(8*a+y*.05))});
+    const {position:p,skinIndex}=t.wear('hips',frayed(clay,low+2.5,rip),{}).attributes;
+    // Below the seat the cloth goes with the thigh on its side, so that no knee comes through it.
+    for(let i=0;i<p.count;i++) {
+      if(p.getY(i)>low*.3||low>-20) continue;
+      const x=p.getX(i), s=x>=0?1:-1;
+      skinIndex.setX(i,joints.indexOf(s>0?'thighL':'thighR'));
+      p.setX(i,x-s*build.hip);
+    }
   };
-  if(look==='gown') tatter(44,22);
-  if(look==='barefoot') tatter(27,18.6,12);
-  if(look==='coat') tatter(47,23);
-  if(look==='office') tatter(13,18.6,12);
-  if(look==='gown') growth('spine',14,43,8,8.4);
-  if(look==='vest') growth('spine',-14.5,44,7,8.2,-1);
-  if(look==='coat') growth('spine',14.5,42,9,8);
-  if(look==='jogger') add('spine',blob(-8,17,10.2,3.8,1,1.15,.5),bruisedGel,.24);
+  if(look==='gown') tatter(-44,20,15.5,15);
+  if(look==='barefoot') tatter(-27,20.5,15,10);
+  if(look==='coat') tatter(-47,22,17,8);
+  if(look==='office') tatter(-13,17,12.4,6);
+
+  // Gel that has grown out of a bite: a dark bruised rim, wet tissue in it and tendrils under the skin.
+  const chest=surface(torso(build,[-9,-4,3,9,15,21,27,33,39,44.5,48.5,52.5],loose));
+  function growth(x:number,y:number,r:number) {
+    const z=chest(0,Math.abs(x),y)-r*.2, hump=sag(x,y,z);
+    add('spine',blob(hump[0],hump[1],hump[2],r,1.1,1,.62,far?0:1),far?bruisedGel:blood,far?.2:.05);
+    if(far) return;
+    add('spine',blob(hump[0]*.98,hump[1]+r*.2,hump[2]+r*.22,r*.72,1,1,.62,1),bruisedGel,.24);
+    add('spine',oval(hump[0]-Math.sign(x)*r*.5,hump[1]-r*.42,hump[2]+r*.36,r*.36,r*.34,r*.3,7),gel,.28);
+    const roots=new Clay();
+    for(const [dx,dy] of [[-2.1,-.7],[-1.7,-1.9],[-.5,-2.3],[.5,-1.7]] as const) {
+      const path=[.4,.8,1.2,1.6].map((q,i):Point=>{ const px=x+Math.sign(x)*dx*r*q*.8+(i%2?.8:-.5), py=y+dy*r*q*.8; return sag(px,py,chest(0,Math.abs(px),py)+.2); });
+      cord(roots,path,q=>r*.12*(1-.75*q),3,(_,dir)=>dir.clone().cross(new T.Vector3(0,0,1)),.5);
+    }
+    t.wear('spine',roots,{color:blood,glow:.1,print:0,cavity:0});
+  }
+  if(look==='gown') growth(12.4,41,6.4);
+  if(look==='vest') growth(-13,41,6.2);
+  if(look==='coat') growth(12.8,40.5,6);
+
+  if(large) joined(); else skull(look,'head');
   if(look==='office') {
-    // Chartreuse #D7E36A throat sac with wet sheen and organic shader veining (swells before a spit).
-    add('tail',blob(0,-1.5,1.2,11.6,1.06,1.18,.96,far?1:2),bile,.025);
-    add('tail',blob(0,-7.2,2.6,6.8,1.12,.82,.78,1),0xbadc44,.022);
-    add('tail',oval(0,6.5,-2.5,10.2,6.2,7.4,8),0x5a3632,.05);
+    // Between the stretched jaw and the breast bone hangs a chartreuse sac. It swells before a spit.
+    add('tail',blob(0,-3.4,1.2,8,1.04,1.2,.9,far?0:2),bile,.025);
     if(!far) {
-      for(const s of both) {
-        add('tail',stalk([s*6.2,6.2,2.0],[s*9.2,-8.5,1.5],.75,.22,5),bileVein,.015);
-        add('tail',stalk([s*4.8,3.2,8.0],[s*7.5,-9.5,4.2],.6,.18,5),bileVein,.015);
-      }
+      add('tail',blob(0,-9,2.4,5,1.15,.85,.85,1),0xbadc44,.022);
+      const veins=new Clay();
+      for(const s of both) for(const [x,z] of [[4.4,6.2],[7.4,2.2]] as const)
+        cord(veins,[[s*x*.7,5,z*.7],[s*x*1.08,-2,z*1.24],[s*x*.94,-9,z*1.1],[s*x*.4,-13,z*.9]],q=>.55*(1-.6*q),4,(_,dir)=>dir.clone().cross(new T.Vector3(s,0,1)),.7);
+      t.wear('tail',veins,{color:bileVein,glow:.015,print:0,cavity:0});
+      // Skin of the throat stretches down over the top of it.
+t.wear('tail',shell([trunk(.5,7.4,[5.8,5.4],[7.8,.6],[5,-3.6],-4.4),trunk(4,4.6,[5,3.2],[7,-1.4],[4.8,-6],-7.6),trunk(7.4,.4,[3.6,-.4],[5.2,-3.6],[3.8,-7],-8.4)],10,(view,_,x)=>wrap(view?170:60*x,-5.4),{cap:'top'}),skin);
     }
-    add('spine',blob(2.5,13,8.2,7.2,1.12,.92,.4),deepGel,.15);
-    add('spine',oval(2.5,13,9.8,4.0,3.4,1.6,6),bileDark,.022);
+    add('spine',blob(2.5,14,chest(0,2.5,14)-1.4,6.4,1.12,.92,.36,far?0:1),deepGel,.15);
   } else if(gas) {
-    // Weathered mottled bloated belly with subtle embedded bruised gel patches.
-    const belly=blob(0,17,10.5,27.5,1.12,1.15,1.0,far?1:2);
-    flesh('spine',belly,'bare',.05);
-    for(const [x,y,z,r] of [[-12,23,32.5,5.6],[10.5,10,34.2,6.2],[3.5,30.5,30.5,4.0],[-5.5,4,33.2,3.8]] as const)
-      add('spine',blob(x,y,z,r,1.15,1.05,.26),deepGel,.14);
+    // The belly starts under the ribs. Straps and cloth are stretched round it.
+    const belly=surface(coated), hang=(x:number,y:number,out=.5):Point=>{ const p=swollen(x,y,belly(0,Math.abs(x),y)); return [p[0],y,p[2]+out]; };
+    for(const [x,y,r] of [[-9,25,4],[8,18,5],[2.5,30,3.2],[-4,12,3.4]] as const) {
+      const [,,z]=hang(x,y,-.9);
+      add('spine',blob(x,y,z,r,1.15,1.05,.4,far?0:1),deepGel,.14);
+    }
+    const straps=new Clay();
     for(const s of both) {
-      // Overall straps hug the swollen belly closely.
-      const strap=[[s*14,49,5],[s*19,36,27.5],[s*20,16,35.5],[s*16,-5,28]] as Point[];
-      for(let i=0;i<3;i++) add('spine',stalk(strap[i],strap[i+1],2.2,2.2,6),0x2b394a);
+      const path:Point[]=[[s*13,51,-2],[s*13.6,49.4,6],hang(s*14,42),hang(s*13.6,33),hang(s*12.6,24),hang(s*11.8,15),hang(s*11.4,6)];
+      cord(straps,far?path.filter((_,i)=>i%2===0):path,()=>2.5,4,(p,dir)=>dir.clone().cross(new T.Vector3(p[0]*.4,p[1]>46?14:0,10)),.34);
     }
-  } else if(large) {
-    // Two bodies fused at the ribs: rounded silhouettes, dark wet bruised tissue seams, weathered ID tags.
-    const lean=(g:T.BufferGeometry)=>g.rotateX(.24).rotateZ(.62).translate(-25,17,10);
-    const other=wear('spine','torso',scaled([[-16,11,9],[-4,14,11],[9,15.4,12],[22,17,12],[32,17,11],[38,11,9],[41,6,6]],1.06),bodySides,41,-16,.03);
-    lean(other);
-    lean(wear('spine','face',scaled(skull,1.12),bodySides,24,-4).rotateX(.3).translate(0,42,5));
-    for(const s of both) lean(add('spine',oval(s*4.2,10.4,11.4,1.2,1.0,.9,6),hot,.95).rotateX(.3).translate(0,42,5));
-    wear('spine','face',scaled(skull,1.06),bodySides,24,-4).rotateY(2.7).rotateX(-.5).translate(15,49,-15);
-    // Secondary fused arms with smoother rounded segments and curled hands.
-    for(const [x,y,z,hx,hy] of [[-41,26,14,-54,-22],[-13,8,13,-9,-32]] as const) {
-      const elbow:Point=[(x+hx)/2-6,(y+hy)/2+4,z+5];
-      const seg=far?6:10;
-      flesh('spine',oval(x,y,z,6.5,6.5,6.5,7),'hand');
-      flesh('spine',stalk([x,y,z],elbow,6.6,5.6,seg),'hand');
-      flesh('spine',oval(elbow[0],elbow[1],elbow[2],5.5,5.5,5.5,7),'hand');
-      flesh('spine',stalk(elbow,[hx,hy,z+12],5.5,3.8,seg),'hand');
-      flesh('spine',oval(hx,hy-4.5,z+13,4.2,5.6,3.0,7),'hand');
-      if(!far) for(const f of [-1,0,1]) {
-        flesh('spine',stalk([hx+f*2.0,hy-8,z+13.8],[hx+f*2.2,hy-12.5,z+15.4],1.25,.85,5),'hand');
-        flesh('spine',stalk([hx+f*2.2,hy-12.5,z+15.4],[hx+f*2.0,hy-15.5,z+14.0],.82,.45,5),'hand');
-      }
+    t.wear('spine',straps,{color:0x2f4054,print:0,cavity:0});
+    // The bib gapes and its upper edge cuts into the swollen skin.
+    const bib=torso(build,far?[-9,6,18]:[-9,-3,3,9,14,18],.9);
+    t.wear('spine',frayed(shell(far?bib:cuffed(bib,'top',1,2),sides,lay('torso',52,-9),{fold:far?undefined:creased(1.4,[4,16],3)}).bend(swollen),-99,0),{});
+  }
+
+  /** Two bodies grown into one: a second chest leans out of the first, with its own head and one arm. */
+  function joined() {
+    skull('joined','head');
+    const lean=new T.Matrix4().makeRotationFromEuler(new T.Euler(.22,.3,.6)).setPosition(-15.5,8,5), v=new T.Vector3();
+    const tilt=(clay:Clay)=>clay.bend((x,y,z)=>v.set(x,y,z).applyMatrix4(lean).toArray() as Point);
+    const other:Build={...builds.vest,chest:[1.22,1.24],waist:[1.05,1.1],neck:1.3};
+    t.wear('spine',tilt(shell(torso(other,far?[8,26,44,52]:[6,14,21,28,35,42,48,52.5]),far?6:12,lay('torso',52,-9),{fold:ribs,cap:'bottom'})),skin);
+    if(!far) t.wear('spine',tilt(shell([trunk(45,10,[9,8.6],[14,-1.2],[10,-9],-10.4),trunk(50,7.6,[7,5.4],[10.6,-1.6],[8.4,-8.6],-10),trunk(55,6,[6,3.6],[8,-1.6],[6.2,-7],-9)],10,(view,_,x)=>wrap(view?(x<0?-180-90*x:180-90*x):90*x,-5.6))),skin);
+    const nod=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.12,-.34,-.22)).setPosition(0,51.6,1.6);
+    skull('twin','spine',clay=>tilt(clay.bend((x,y,z)=>v.set(x,y,z).applyMatrix4(nod).toArray() as Point)));
+    // One mass of shoulder carries both necks.
+    flesh('spine',blob(17,41.5,-6.5,15,1.24,.72,.86,1),'bare');
+    flesh('spine',blob(-9,46,-7,11,1.3,.66,.8,far?0:1),'bare');
+    // The lower arm comes out between the ribs. Its root stays inside the chest in every pose.
+    const down=new T.Vector3(0,-1,0), root=new T.Vector3(-17,17,7), elbow=new T.Vector3(-37,-7,17), wrist=new T.Vector3(-30,-30,34);
+    const segment=(from:T.Vector3,to:T.Vector3)=>{
+      const m=new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(down,to.clone().sub(from).normalize())).setPosition(from);
+      return (clay:Clay)=>clay.bend((x,y,z)=>v.set(x,y,z).applyMatrix4(m).toArray() as Point);
+    };
+    const n=far?5:8, a=1.18;
+    t.wear('spine',segment(root,elbow)(shell(cuts(ARM,-1,far?[-36,-25,-9,4.7]:[-36,-33,-26,-17,-8,4.7],a),n,lay('arm',5,-36),{cap:'both'})),skin);
+    t.wear('spine',segment(elbow,wrist)(shell(cuts(FORE,-1,far?[-32,-15,2.9]:[-32,-28,-21,-13,-5,2.9],a),n,lay('fore',3,-32),{cap:'both'})),skin);
+    const palm=new Clay(), h=1.24;
+    for(let f=0;f<(far?2:4);f++) { const x=(far?(f-.5)*3.4:(f-1.5)*2)*h; cord(palm,[[x*.8,-1,0],[x,-7*h,.6],[x*1.2,-12*h,-.4],[x*1.15,-16*h,-3.4]],q=>(far?1.9:1.25)*h*(1.2-.75*q),3,()=>new T.Vector3(1,0,0),1,(q,j)=>at(270+f*9+j,376+q*44)); }
+    if(!far) cord(palm,[[2,-1,0],[5.6*h,-4*h,-1],[5.4*h,-8.6*h,-2.6]],q=>1.5*h*(1-.6*q),4,()=>new T.Vector3(0,0,1),1,(q,j)=>at(262+j,376+q*40));
+    t.wear('spine',segment(wrist,wrist.clone().add(new T.Vector3(5,-12,7)))(palm),skin);
+    if(!far) t.wear('spine',segment(wrist,wrist.clone().add(new T.Vector3(5,-12,7)))(shell([trunk(-9*h,1.6,[3.2,1.3],[4.4,0],[3.2,-1.3],-1.6),trunk(-4*h,2.3,[3.4,1.8],[4.7,0],[3.4,-1.8],-2.2),trunk(3,2,[2.4,1.6],[3.2,0],[2.4,-1.6],-2)],8,(_,y,x)=>at(284+x*20,376-y*3),{cap:'both'})),skin);
+    // Wet tissue fills the crease between the two chests.
+    for(const [x,y,r] of [[-6,33,6],[-9.5,23,5.6],[-8,12,5],[-3,41,4.6]] as const) add('spine',blob(x,y,chest(0,Math.abs(x),y)+.6,r,1.05,1.05,.42,far?0:1),x<-9?bruisedGel:deepGel,.15);
+    // Hospital tags lie against the skin.
+    for(const [i,[x,y,turn,card]] of ([[7,29,.1,0x8e897c],[14.5,24,-.14,0x807a6f],[9.6,18.4,.07,0x898376]] as const).entries()) {
+      const z=chest(0,x,y)+.35, slope=Math.atan2(chest(0,x-1.5,y)-chest(0,x+1.5,y),3);
+      const place=(g:T.BufferGeometry)=>g.rotateZ(turn).rotateY(slope).translate(x,y,z);
+      add('spine',place(block(0,0,0,5.4,7,.5)),card);
+      if(far) continue;
+      add('spine',place(block(-.8,1.3,.3,2.1,2.4,.16)),0x584a40);
+      add('spine',place(block(0,-2,.3,3.6,.7,.16)),i===1?0x4d1d20:0x2b6b52);
     }
-    // Fused shoulder hump and dark wet bruised gel tissue tucked deeply into the fusion crease.
-    flesh('spine',blob(25,40,-8,17,1.05,.92,1,far?1:2),'bare');
-    for(const [x,y,z,r] of [[-9,35,12.5,6.8],[-14,20,18.2,5.8],[-7,8,15.5,5.2],[24,45,1.0,5.2],[18,49,-5.0,4.0]] as const)
-      add('spine',blob(x,y,z,r,1.15,.95,.38),deepGel,.14);
-    for(const [x,y,z,r] of [[-11,28,15.8,3.8],[-10,14,17.2,3.4]] as const)
-      add('spine',blob(x,y,z,r,1.3,.7,.34),bruisedGel,.16);
-    // Three weathered, slightly angled hospital ID tags lying flush against the chest contour.
-    const tags:[number,number,number,number,number][]=[
-      [5.5,24,14.8,.12,0x8e897c],[13.8,18.8,15.2,-.16,0x807a6f],[20.5,21.5,14.0,.08,0x898376],
-    ];
-    for(let i=0;i<tags.length;i++) {
-      const [x,y,z,tilt,card]=tags[i];
-      add('spine',stalk([x*.62,43,12.2],[x,y+3.8,z-.2],.38,.38,5),0x263440);
-      add('spine',block(x,y,z,5.2,7.0,.4).rotateZ(tilt).rotateY(-.18*(i-1)),card);
-      add('spine',block(x-.85,y+1.2,z+.22,2.0,2.4,.18).rotateZ(tilt).rotateY(-.18*(i-1)),0x584a40);
-      add('spine',block(x,y-2.0,z+.22,3.4,.68,.18).rotateZ(tilt).rotateY(-.18*(i-1)),i===1?0x4d1d20:0x2b6b52);
+    if(!far) {
+      const cords=new Clay();
+      for(const x of [7,14.5]) cord(cords,[45,40,34].map((y):Point=>[x*(y>44?.8:1),y,chest(0,x*(y>44?.8:1),y)+.3]),()=>.45,4,(_,dir)=>dir.clone().cross(new T.Vector3(0,0,1)));
+      t.wear('spine',cords,{color:0x263440,print:0,cavity:0});
     }
   }
+
   const g=t.finish();
-  const {skinIndex,surface}=g.attributes;
-  const rig=new T.BufferAttribute(new Float32Array(3*skinIndex.count),3);
-  for(let i=0;i<rig.count;i++) rig.setXYZ(i,skinIndex.getX(i),surface.getX(i),surface.getZ(i));
-  for(const name of ['skinIndex','skinWeight','surface']) g.deleteAttribute(name);
+  const {skinIndex,surface:finish,shade,color}=g.attributes;
+  const rig=new T.BufferAttribute(new Float32Array(4*skinIndex.count),4);
+  for(let i=0;i<rig.count;i++) {
+    rig.setXYZW(i,skinIndex.getX(i),finish.getX(i),finish.getZ(i),finish.getW(i));
+    // Sockets, armpits and folds see less of the sky.
+    const open=shade.getX(i);
+    color.setXYZ(i,color.getX(i)*open,color.getY(i)*open,color.getZ(i)*open);
+  }
+  for(const name of ['skinIndex','skinWeight','surface','shade']) g.deleteAttribute(name);
   g.setAttribute('rig',rig);
   return g;
 }
-const both=[-1,1];
 
-export const kinds:Record<Walker,{height:number;width:number;bodies:Variant[];walk:'walk'|'run';warn:number}> = {
-  shambler:{height:1.62,width:1.06,bodies:['gown','vest','coat'],walk:'walk',warn:.45},
-  runner:{height:1.58,width:.93,bodies:['jogger','barefoot'],walk:'run',warn:RUSH.crouch},
-  spitter:{height:1.74,width:1.02,bodies:['office'],walk:'walk',warn:SPIT.warn},
-  bloater:{height:1.7,width:1.21,bodies:['overalls'],walk:'walk',warn:BURST.swell},
-  brute:{height:3.16,width:1.07,bodies:['joined'],walk:'walk',warn:SLAM.warn},
+/** `girth` is how wide the soft shadow under one is, next to an ordinary person's. */
+export const kinds:Record<Walker,{height:number;girth:number;bodies:Variant[];walk:'walk'|'run';warn:number}> = {
+  shambler:{height:1.62,girth:1,bodies:['gown','vest','coat'],walk:'walk',warn:.45},
+  runner:{height:1.58,girth:.95,bodies:['jogger','barefoot'],walk:'run',warn:RUSH.crouch},
+  spitter:{height:1.74,girth:1,bodies:['office'],walk:'walk',warn:SPIT.warn},
+  bloater:{height:1.7,girth:1.45,bodies:['overalls'],walk:'walk',warn:BURST.swell},
+  brute:{height:3.16,girth:1.4,bodies:['joined'],walk:'walk',warn:SLAM.warn},
 };
-export const seconds={idle:2,walk:1,run:.65,attack:.58,windup:.45,hit:.18,die:.64};
+export const seconds={idle:2,walk:1,run:.65,sprint:.5,attack:.58,windup:.45,hit:.18,die:.64};
 export type Clip=keyof typeof seconds;
-export const loops = (c:Clip) => c==='idle'||c==='walk'||c==='run'||c==='attack';
-export const strideLength = (clip:Clip) => clip==='run'?250:155;
+export const loops = (c:Clip) => c==='idle'||c==='walk'||c==='run'||c==='sprint'||c==='attack';
+export const strideLength = (clip:Clip) => clip==='sprint'?330:clip==='run'?250:155;
 
 function poseInfected(rig:Rig,type:Walker,clip:Clip,k:number) {
   const {bones:b,pivot}=rig;
   const {spine,hips,head,tail}=b;
-  const big=type==='brute', gas=type==='bloater', runner=type==='runner';
-  const walk=clip==='run'||clip==='walk', t=k*Math.PI*2;
+  const big=type==='brute', gas=type==='bloater', runner=type==='runner', sprint=clip==='sprint';
+  const {shoulder,hip,neck,slump}=hung[type];
+  const walk=clip==='run'||clip==='walk'||sprint, t=k*Math.PI*2;
   const fall=clip==='die'?smooth(k):0;
   const wind=clip==='windup'?smooth(k):0;
   const hit=clip==='hit'?Math.sin(Math.PI*k):0;
   const bite=clip==='attack'?Math.sin(Math.PI*k)**2:0;
   const sway=walk?Math.sin(t):0;
-  const stoop=runner?.49:big?.34:gas?-.13:.21;
+  const stoop=sprint?.74:runner?.46:big?.3:gas?-.1:type==='spitter'?.22:.3;
   const tilt=stoop+.08*Math.sin(t)-hit*.34+wind*(runner?.44:gas?-.1:-.58)+bite*.41;
   hips.position.set(sway*(gas?6:2),91-(walk?4:1)+Math.sin(2*t)*2-17*wind*Number(runner)-fall*6,0);
   spine.position.copy(hips.position);
   spine.rotation.set(tilt*(1-fall),.1*sway+.15*hit,(gas?.15:.07)*Math.sin(t)+.18*fall);
-  head.position.copy(point(spine,0,57,5));
-  head.rotation.set(.12+tilt*.48-.58*wind,.15*Math.cos(t),type==='shambler'?.35:-.12);
-  tail.position.copy(point(spine,0,50,15));
+  head.position.copy(point(spine,...neck));
+  // The neck bends back against the stoop, so that the face stays on whoever it is after.
+  head.rotation.set(.05+(tilt-stoop)*.55+stoop*.12-.5*wind+1.1*fall*(gas?.4:.2),.15*Math.cos(t),type==='shambler'?.24:big?-.1:-.08);
+  tail.position.copy(point(spine,0,47,11.5));
   tail.scale.setScalar(1+wind*.48);
   for(const side of ['L','R'] as const) {
     const s=side==='L'?1:-1;
@@ -271,9 +433,9 @@ function poseInfected(rig:Rig,type:Walker,clip:Clip,k:number) {
     boot.position.set(s*(big?19:gas?17:12),9.5+(walk?Math.sin(lift*Math.PI)*(runner?32:s===1?13:8):0),walk?distance:s*9);
     boot.position.lerp(new T.Vector3(s*21,s>0?27:8,s>0?9:0),fall);
     boot.rotation.set((walk?Math.sin(lift*Math.PI)*.68:0)+fall*.45,s*.17,s*fall*.56);
-    limb(b[`thigh${side}`],b[`shin${side}`],point(hips,s*(big?13:9),0,0),boot.position,new T.Vector3(.16*s,0,1),42);
-    const start=point(spine,(big?28:gas?31:19)*s,42,0);
-    const reach=runner?13+s*sway*47:gas?16:s>0?50:24;
+    limb(b[`thigh${side}`],b[`shin${side}`],point(hips,s*hip,0,0),boot.position,new T.Vector3(.16*s,0,1),42);
+    const start=point(spine,shoulder*s,43.4+s*slump,-1.6);
+    const reach=sprint?-8+s*sway*52:runner?13+s*sway*47:gas?16:s>0?50:24;
     const hand=b[`hand${side}`];
     const length=big?38:31;
     const end=new T.Vector3(s*(big?24:gas?12:8),runner?-39:gas?-55:s>0?-20:-46,reach-9*s*sway);
