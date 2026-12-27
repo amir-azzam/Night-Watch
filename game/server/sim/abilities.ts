@@ -3,10 +3,13 @@
 import { ABILITY_KEYS, abilityBar, slotBit } from '../../shared/data/abilityBar';
 import { AUTO_CAST, CARD_RULES, type CastNeed } from '../../shared/data/design';
 import type { AbilityData } from '../../shared/data/heroes';
+import { BOSS } from '../../shared/data/boss';
 import { MAP_SIZE } from '../../shared/data/map';
+import { TICK_HZ } from '../../shared/data/rules';
 import { WEAPONS } from '../../shared/data/weapons';
 import type { HeroId } from '../../shared/types';
-import { circleType, type CircleType } from '../../shared/protocol';
+import { ZONE_KINDS, circleType, type CircleType } from '../../shared/protocol';
+import { leash } from './boss';
 import { blastBonus } from './builds';
 import { addTelegraph, addZone, later, type Zone } from './effects';
 import {
@@ -18,7 +21,7 @@ import { angleDiff, collide, dist2, slideMove } from './geometry';
 import { openCell, cellX, cellY } from './nav';
 import { grabPickups, orbWithin } from './pickups';
 import {
-  addShield, byRank, has, hasSet, heal, inStrip, isAlive, ready, refreshStats, trigger, PAST_SECONDS, type Player,
+  addShield, byRank, has, hasSet, heal, inStrip, isAlive, ready, refreshStats, tallyMotion, trigger, PAST_SECONDS, type Player,
 } from './players';
 import { cooldownFor } from './stats';
 import { dropMine } from './weapons';
@@ -47,8 +50,11 @@ interface Cast {
 /** Returns false when there is nothing to do, so the cooldown is kept. */
 type CastFn = (c: Cast) => boolean;
 
+type Point = { x: number; y: number };
+
 const TAU = Math.PI * 2;
 const DASH_BODY = 30;
+const TICK = 1 / TICK_HZ;
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -119,26 +125,30 @@ function field(
   return z;
 }
 
-interface DashSpec { dir: number; length: number; width: number; seconds: number; damage: number; carry?: boolean; knock?: { x: number; y: number } }
+interface DashSpec { damage: number; carry?: boolean; knock?: { x: number; y: number } }
 
 function startDash(c: Cast, d: DashSpec) {
-  const { p } = c;
-  p.dash = {
-    path: [{ x: p.x + Math.cos(d.dir) * d.length, y: p.y + Math.sin(d.dir) * d.length }],
-    legSeconds: d.seconds, left: d.seconds, halfWidth: d.width / 2, damage: d.damage, hit: new Set(),
+  const way = dashWay(c);
+  c.p.dash = {
+    ...way, left: way.legSeconds, halfWidth: c.width / 2, damage: d.damage, hit: new Set(),
     slot: c.slot, carry: d.carry, knock: d.knock ? { ...d.knock, by: 150 } : undefined,
   };
+}
+
+/** One tick of a dash toward the end of its leg. The full auto preview walks the same steps. */
+function dashStep(world: World, at: Point, goal: Point, left: number, dt: number) {
+  const share = Math.min(1, dt / left);
+  slideMove(world.map, at.x, at.y, (goal.x - at.x) * share, (goal.y - at.y) * share, DASH_BODY, at);
 }
 
 /** Moves a dashing hero along the path, striking what the body passes. */
 function updateDash(world: World, p: Player, dt: number) {
   const dash = p.dash!;
-  const goal = dash.path[0];
-  const share = Math.min(1, dt / dash.left);
   const fromX = p.x, fromY = p.y;
-  slideMove(world.map, p.x, p.y, (goal.x - p.x) * share, (goal.y - p.y) * share, DASH_BODY, p);
+  dashStep(world, p, dash.path[0], dash.left, dt);
   const dx = p.x - fromX, dy = p.y - fromY;
   const moved = Math.hypot(dx, dy);
+  tallyMotion(p, moved, dt);
   const a = Math.atan2(dy, dx);
   if (dash.damage > 0 || dash.carry) {
     forEachInLane(world, fromX, fromY, a, moved, dash.halfWidth * 2, (i) => {
@@ -170,6 +180,26 @@ function standable(world: World, x: number, y: number) {
   const out = { x, y };
   if (collide(world.map, x, y, DASH_BODY, out)) return { x: cellX(cell), y: cellY(cell) };
   return out;
+}
+
+/** The ways of a dash still to come: one straight leg each, or Kestil's crossings and home. */
+interface Way { path: Point[]; legSeconds: number }
+
+/** Sail pattern: five crossings of the circle, then home. */
+function sailWay(c: Cast, home: Point): Way {
+  const path = Array.from({ length: 5 }, (_, k) => {
+    const a = c.dir + ((k * 4 + 2) * Math.PI) / 5;
+    return { x: home.x + Math.cos(a) * c.radius, y: home.y + Math.sin(a) * c.radius };
+  });
+  path.push(home);
+  return { path, legSeconds: c.duration / path.length };
+}
+
+/** A straight dash from where the hero stands. Signal kick throws her backward. */
+function dashWay(c: Cast): Way {
+  const { p } = c;
+  const way = p.hero === 'pella' ? c.dir + Math.PI : c.dir;
+  return { path: [{ x: p.x + Math.cos(way) * c.length, y: p.y + Math.sin(way) * c.length }], legSeconds: c.a.duration };
 }
 
 const crabs = (p: Player) => p.weapons.find((w) => WEAPONS[w.id].kind === 'crab')?.minions ?? [];
@@ -215,10 +245,7 @@ const pella: CastFn[] = [
   // Signal kick: blast backward, throwing what it passes toward the aim.
   (c) => {
     boom(c, c.p.x, c.p.y, c.width / 2);
-    startDash(c, {
-      dir: c.dir + Math.PI, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power,
-      knock: { x: Math.cos(c.dir), y: Math.sin(c.dir) },
-    });
+    startDash(c, { damage: c.power, knock: { x: Math.cos(c.dir), y: Math.sin(c.dir) } });
     return true;
   },
   // Red sky order: three hits, one second apart.
@@ -304,7 +331,7 @@ const brontel: CastFn[] = [
   },
   // Floodgate.
   (c) => {
-    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power, carry: true });
+    startDash(c, { damage: c.power, carry: true });
     return true;
   },
   // Hold the lock: slam, taunt and shelter.
@@ -328,7 +355,7 @@ const ombru: CastFn[] = [
   },
   // Firebox roll.
   (c) => {
-    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power + c.p.stats.maxHp * 0.08 });
+    startDash(c, { damage: c.power + c.p.stats.maxHp * 0.08 });
     return true;
   },
   // Coal bed.
@@ -373,7 +400,7 @@ const kestil: CastFn[] = [
     addZone(world, 'seam', {
       owner: p.id, x: p.x, y: p.y, r: c.width / 2, a: c.dir, len: c.length, ttl: 3 * p.stats.duration, every: 0, speed: true, tick: () => {},
     });
-    startDash(c, { dir: c.dir, length: c.length, width: c.width, seconds: c.a.duration, damage: c.power });
+    startDash(c, { damage: c.power });
     return true;
   },
   // Unpick: back to where the last dash started.
@@ -395,13 +422,9 @@ const kestil: CastFn[] = [
   (c) => {
     const { p } = c;
     const home = { x: p.x, y: p.y };
-    const path = Array.from({ length: 5 }, (_, k) => {
-      const a = c.dir + ((k * 4 + 2) * Math.PI) / 5;
-      return { x: home.x + Math.cos(a) * c.radius, y: home.y + Math.sin(a) * c.radius };
-    });
-    path.push(home);
-    const leg = c.duration / path.length;
-    p.dash = { path, legSeconds: leg, left: leg, halfWidth: 0, damage: 0, hit: new Set() };
+    const way = sailWay(c, home);
+    const leg = way.legSeconds;
+    p.dash = { ...way, left: leg, halfWidth: 0, damage: 0, hit: new Set() };
     p.invulnUntil = Math.max(p.invulnUntil, c.world.time + c.duration);
     for (let k = 0; k < 5; k++) {
       const cross = () => {
@@ -755,24 +778,59 @@ function met(world: World, p: Player, a: AbilityData, need: CastNeed): boolean {
   return caught >= need.enemiesOnTheWayBack;
 }
 
-/** Whether a hero standing here is inside an enemy or boss warning. */
-const marked = (world: World, x: number, y: number) => world.telegraphs.some((t) => {
-  if (t.owner) return false;
-  if (t.len) return inStrip(t, x, y, DASH_BODY);
-  const d = Math.hypot(x - t.x, y - t.y);
-  if (d > t.r + DASH_BODY) return false;
-  return !t.arc || angleDiff(Math.atan2(y - t.y, x - t.x), t.a) <= t.arc / 2;
-});
+/** A hostile shape on the ground, a warning or the spore wall itself. */
+interface Threat { x: number; y: number; r: number; len?: number; a?: number; arc?: number; gap?: number }
 
-/** Full auto does not move a hero into a warning. Walls are not looked at. */
+/** Whether the blow would hurt a hero at this spot, by the rule its attack uses. */
+function threatens(t: Threat, x: number, y: number): boolean {
+  if (t.len) {
+    const ux = Math.cos(t.a ?? 0), uy = Math.sin(t.a ?? 0);
+    const along = (x - t.x) * ux + (y - t.y) * uy;
+    // A wall hurts across its whole strip but for the gap. A lane is rounded at both ends.
+    if ((t.gap ?? -1) >= 0) return inStrip(t, x, y, DASH_BODY) && Math.abs(along - t.gap!) > BOSS.wallGap / 2;
+    const near = Math.max(0, Math.min(t.len, along));
+    return Math.hypot(x - t.x - ux * near, y - t.y - uy * near) <= t.r + DASH_BODY;
+  }
+  const d = Math.hypot(x - t.x, y - t.y);
+  // A disc takes a hero by their centre, a cone by their body.
+  if (!t.arc) return d <= t.r;
+  return d <= t.r + DASH_BODY && angleDiff(Math.atan2(y - t.y, x - t.x), t.a ?? 0) <= t.arc / 2;
+}
+
+const WALL = ZONE_KINDS.indexOf('wall');
+
+/** Whether a hero standing here is inside an enemy or boss warning. */
+const marked = (world: World, { x, y }: Point) =>
+  world.telegraphs.some((t) => !t.owner && threatens(t, x, y))
+  || world.zones.some((z) => !z.owner && z.kind === WALL && threatens(z, x, y));
+
+/** The boss holds heroes on her arena every tick, so a preview is held there too. */
+function held(world: World, at: Point): Point {
+  if (world.boss && world.enemies.alive[world.boss.idx]) leash(world, world.boss, [at]);
+  return at;
+}
+
+/** Where a dash would leave the hero, walked tick by tick on scratch coordinates. */
+function landing(world: World, p: Player, way: Way): Point {
+  const at = { x: p.x, y: p.y };
+  for (const goal of way.path) {
+    for (let left = way.legSeconds; left > 1e-9; left -= TICK) {
+      dashStep(world, at, goal, left, TICK);
+      held(world, at);
+    }
+  }
+  return at;
+}
+
+/** Full auto does not move a hero into a warning. */
 function dashesIntoDanger(world: World, p: Player, slot: number): boolean {
   const a = abilityBar(p.hero)[slot];
   // Unpick is a dash in all but name: it lands where the last one started.
-  if (p.hero === 'kestil' && slot === 2) return !!p.dashFrom && marked(world, p.dashFrom.x, p.dashFrom.y);
-  if (a.shape !== 'dash') return false;
-  const { dir } = aim(world, p, slot);
-  const way = p.hero === 'pella' ? dir + Math.PI : dir; // Signal kick throws her backward
-  return marked(world, p.x + Math.cos(way) * a.length, p.y + Math.sin(way) * a.length);
+  if (p.hero === 'kestil' && slot === 2) return !!p.dashFrom && marked(world, held(world, { x: p.dashFrom.x, y: p.dashFrom.y }));
+  const sail = p.hero === 'kestil' && slot === 3;
+  if (a.shape !== 'dash' && !sail) return false;
+  const c = aim(world, p, slot);
+  return marked(world, landing(world, p, sail ? sailWay(c, { x: p.x, y: p.y }) : dashWay(c)));
 }
 
 /** Full auto: R, F, E, then Q, so a dash does not get in the way of the ultimate. */

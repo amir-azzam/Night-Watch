@@ -11,7 +11,7 @@ import { DODGE_BIT } from '../../shared/data/abilityBar';
 import type { AimMode, BoonSlot, Choice, HeroId, ItemId, LifeState, PassiveSlot, Stats, WeaponId, WeaponSlot } from '../../shared/types';
 import { activeSets, anyNear, dodgeCooldown, onDodge, robotsOf } from './builds';
 import { progress } from './evolution';
-import { dist2, slideMove } from './geometry';
+import { collide, dist2, slideMove } from './geometry';
 import { computeStats, damageAfterArmor } from './stats';
 import { forEachInCircle, hurtEnemy, stunEnemy } from './enemies';
 import type { World } from './world';
@@ -372,6 +372,18 @@ const TRAIL_POINTS = 13; // 360 units
 const PAST_EVERY = 0.1;
 export const PAST_SECONDS = 3;
 
+/** Moved less than this in a tick is standing: a wall pushed against, or no key held. */
+const STEPPED = 0.01;
+
+/**
+ * Counts a tick as running or standing by how far the hero really got, which is what the
+ * movement cards ask. Called once a tick: by the walk, or by the dash that steers them.
+ */
+export function tallyMotion(p: Player, moved: number, dt: number) {
+  if (moved > STEPPED) { p.movingFor += dt; p.stillFor = 0; }
+  else { p.stillFor += dt; p.movingFor = 0; }
+}
+
 export function movePlayer(world: World, p: Player, dt: number) {
   if (!isAlive(p)) { p.movingFor = p.stillFor = 0; return; }
   if (!p.past.length || world.time - p.past[p.past.length - 1].t >= PAST_EVERY - 1e-9) {
@@ -383,17 +395,19 @@ export function movePlayer(world: World, p: Player, dt: number) {
     startDodge(world, p);
   }
   const len = Math.hypot(p.input.mx, p.input.my);
-  // Dashes and dodges count as moving.
-  if (p.dash || len >= 0.01) { p.movingFor += dt; p.stillFor = 0; }
-  else { p.stillFor += dt; p.movingFor = 0; }
   if (p.dash) return; // sim/abilities.ts moves a dashing hero
-  if (len < 0.01) return;
+  if (len < 0.01) return tallyMotion(p, 0, dt);
   const nx = p.input.mx / len, ny = p.input.my / len;
   p.faceX = nx;
   p.faceY = ny;
   const step = moveSpeedOf(world, p) * Math.min(1, len) * dt;
-  p.travel += step;
-  slideMove(world.map, p.x, p.y, nx * step, ny * step, HERO_BODY, p);
+  // Out of any prop first, so that push is not counted as walking.
+  collide(world.map, p.x, p.y, HERO_BODY, p);
+  const fromX = p.x, fromY = p.y;
+  slideMove(world.map, p.x, p.y, nx * step, ny * step, HERO_BODY, p, true);
+  const moved = Math.min(step, Math.hypot(p.x - fromX, p.y - fromY));
+  p.travel += moved;
+  tallyMotion(p, moved, dt);
   const last = p.trail[p.trail.length - 1];
   if (!last || dist2(last.x, last.y, p.x, p.y) >= TRAIL_STEP ** 2) {
     p.trail.push({ x: p.x, y: p.y });

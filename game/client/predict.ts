@@ -87,7 +87,8 @@ export class Predictor {
         my = (s.move.y / len) * s.speed * s.dt;
       }
     }
-    if (mx || my) slideMove(s.map, pos.x, pos.y, mx, my, HERO_BODY, pos);
+    // The same solver as the server's: a walk is led out of inside corners, a dash is not.
+    if (mx || my) slideMove(s.map, pos.x, pos.y, mx, my, HERO_BODY, pos, !d);
     if (s.arena) {
       const [x, y, r] = s.arena;
       const far = Math.hypot(pos.x - x, pos.y - y);

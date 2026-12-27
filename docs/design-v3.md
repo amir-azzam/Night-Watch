@@ -537,8 +537,8 @@ All points use props and open ground that exist on the current maps. The team ca
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "search", "points": [{"x": 940, "y": 1345}, {"x": 3840, "y": 2330}, {"x": 2575, "y": 3560}, {"x": 1220, "y": 4445}, {"x": 2368, "y": 550}], "radius": 190, "seconds": 5, "onDone": {"spawn": "runner", "perPlayer": 4}},
-        {"kind": "hold", "points": [{"x": 1320, "y": 2325}], "radius": 320, "seconds": 20, "every": 5, "spawn": "shambler", "perPlayer": 4}
+        {"kind": "search", "label": "Wrecks searched", "points": [{"x": 940, "y": 1345}, {"x": 3840, "y": 2330}, {"x": 2575, "y": 3560}, {"x": 1220, "y": 4445}, {"x": 2368, "y": 550}], "radius": 190, "seconds": 5, "onDone": {"spawn": "runner", "perPlayer": 4}},
+        {"kind": "hold", "label": "Bus repaired", "points": [{"x": 1320, "y": 2325}], "radius": 320, "seconds": 20, "every": 5, "spawn": "shambler", "perPlayer": 4}
       ],
       "reward": {"text": "Whole team: +10% move speed, and dodge cooldown is 20% shorter.", "stats": [{"stat": "moveSpeed", "op": "mul", "value": 1.1}], "rule": {"dodgeCooldown": 0.8}, "lasts": "rest of the run"},
       "testRun": {"points": 3, "timeScale": 0.5}
@@ -552,8 +552,8 @@ All points use props and open ground that exist on the current maps. The team ca
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "carry", "from": [{"x": 950, "y": 1059}, {"x": 4150, "y": 1059}, {"x": 950, "y": 3879}, {"x": 4150, "y": 3879}], "pickupRadius": 170, "to": [{"x": 1340, "y": 1940}, {"x": 2700, "y": 2980}], "deliverRadius": 190, "perTarget": 2, "carrierSpeed": 0.85, "dropsWhenDowned": true, "canExpires": false, "onDone": {"spawn": "runner", "perPlayer": 4}},
-        {"kind": "hold", "points": [{"x": 2040, "y": 1760}], "radius": 260, "seconds": 25, "every": 5, "spawn": "shambler", "perPlayer": 4}
+        {"kind": "carry", "label": "Cans delivered", "from": [{"x": 950, "y": 1059}, {"x": 4150, "y": 1059}, {"x": 950, "y": 3879}, {"x": 4150, "y": 3879}], "pickupRadius": 170, "to": [{"x": 1340, "y": 1940}, {"x": 2700, "y": 2980}], "deliverRadius": 190, "perTarget": 2, "carrierSpeed": 0.85, "dropsWhenDowned": true, "canExpires": false, "onDone": {"spawn": "runner", "perPlayer": 4}},
+        {"kind": "hold", "label": "Radio held", "points": [{"x": 2040, "y": 1760}], "radius": 260, "seconds": 25, "every": 5, "spawn": "shambler", "perPlayer": 4}
       ],
       "reward": {"text": "Every 45 seconds, a mortar shell hits the largest crowd for 500.", "rule": {"every": 45, "damage": 500, "radius": 280, "warnSeconds": 1, "hurtsPlayers": false}, "lasts": "rest of the run"},
       "testRun": {"points": 2, "timeScale": 0.5}
@@ -567,7 +567,7 @@ All points use props and open ground that exist on the current maps. The team ca
       "availableFrom": 10,
       "timeLimit": null,
       "steps": [
-        {"kind": "destroy", "points": [{"x": 640, "y": 760}, {"x": 2880, "y": 1880}, {"x": 1480, "y": 2300}, {"x": 800, "y": 3560}, {"x": 4300, "y": 4060}, {"x": 4180, "y": 3160}], "radius": 65, "hpPerPlayer": 1200, "usesHpGrowth": true, "healPerSecond": 0.05, "healsAfter": 6, "every": 6, "withinOfPlayer": 700, "spawn": "shambler", "perPlayer": 3, "autoAimCanTarget": true}
+        {"kind": "destroy", "label": "Roots destroyed", "points": [{"x": 640, "y": 760}, {"x": 2880, "y": 1880}, {"x": 1480, "y": 2300}, {"x": 800, "y": 3560}, {"x": 4300, "y": 4060}, {"x": 4180, "y": 3160}], "radius": 65, "hpPerPlayer": 1200, "usesHpGrowth": true, "healPerSecond": 0.05, "healsAfter": 6, "every": 6, "withinOfPlayer": 700, "spawn": "shambler", "perPlayer": 3, "autoAimCanTarget": true}
       ],
       "reward": {"text": "Whole team: recover 5 HP a second, and +15% healing received.", "stats": [{"stat": "regen", "op": "add", "value": 5}, {"stat": "healing", "op": "add", "value": 0.15}], "lasts": "rest of the run"},
       "testRun": {"points": 3, "timeScale": 0.5}
@@ -581,6 +581,7 @@ All points use props and open ground that exist on the current maps. The team ca
 The players liked the game hard. The first version of this round made it easier: bot heroes went down less in 5-minute runs, full runs were won 12 of 12 and the boss often died in under 60 seconds. The boss claw sweep also covered 2 degrees instead of 120. These are the numbers after the fix.
 
 - **Boss health.** `BOSS.fullRunHp` is 55 in a full run. `BOSS.testRunHp` is 3.1 in a test run, on top of the zombie growth the boss already gets there.
+- **Enrage.** The boss enrages 100 seconds after arriving in a full run, where `BOSS.enrageCap` cuts the 5 minutes short, and wipes the team 30 seconds later. A test run already enraged at 100 seconds. Fights ran about 95 seconds whatever her health, so the old timer never mattered.
 - **Nests.** A destroyed nest takes 5% of the boss's maximum health, down from 8%. At 8%, nests were so large a share of the fight that more health hardly lengthened it.
 - **Zombie health after minute 5.** `hpGrowth` adds `0.07 * max(0, k - 5) ** 2`.
 - **Zombie damage after minute 5.** `damageGrowth` adds `0.35` for each minute past 5, on top of 8% a minute.

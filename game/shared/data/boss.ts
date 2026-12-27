@@ -50,7 +50,12 @@ export const BOSS = {
   phase2At: 0.5,
   phase2Brutes: 1,
   phase2Runners: 5, // per player
-  enrageAfter: 300, // full-run seconds
+  enrageAfter: 300, // full-run seconds, which a short run scales down with its length
+  /**
+   * She never waits longer than this to enrage. Health cannot make a full run's fight long enough
+   * to matter, as each nest takes a share of it, so this is what lets a slow team lose to her.
+   */
+  enrageCap: 100,
   enrageDuration: 30,
   enrageMultiplier: 1.2,
 };

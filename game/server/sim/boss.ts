@@ -48,7 +48,8 @@ export function spawnBoss(world: World) {
     idx, arena: { x, y }, age: 0,
     nestIn: BOSS.nestEvery, chargeIn: BOSS.chargeEvery, barrageIn: BOSS.barrageEvery, sweepIn: BOSS.sweepEvery, wallIn: BOSS.wallEvery,
     freeAt: 0, stun: 0, phase2: false, enraged: false,
-    enrageAfter: runTime(world.bossAt, BOSS.enrageAfter), enrageDuration: runTime(world.bossAt, BOSS.enrageDuration),
+    enrageAfter: Math.min(runTime(world.bossAt, BOSS.enrageAfter), BOSS.enrageCap),
+    enrageDuration: runTime(world.bossAt, BOSS.enrageDuration),
     mode: { k: 'walk' },
   };
   // The team is pulled into the arena with her.
@@ -249,7 +250,7 @@ function aimLane(world: World, b: BossState, lane: Telegraph, target: Player) {
 }
 
 /** Heroes cannot leave the arena while she stands. A prop on the edge wins over the leash. */
-export function leash(world: World, b: BossState, players: Player[]) {
+export function leash(world: World, b: BossState, players: readonly { x: number; y: number }[]) {
   for (const p of players) {
     const dx = p.x - b.arena.x, dy = p.y - b.arena.y;
     const d = Math.hypot(dx, dy);

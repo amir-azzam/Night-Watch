@@ -126,6 +126,7 @@ export interface Point { x: number; y: number }
 
 export interface QuestStep {
   kind: 'search' | 'hold' | 'carry' | 'destroy' | 'escort';
+  label: string; // what the step counts or times, for the task list
   path?: Point[]; // escort: the circle rolls along this as it fills
   points?: Point[];
   from?: Point[];

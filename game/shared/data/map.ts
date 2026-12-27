@@ -77,6 +77,29 @@ function closeGaps(solids: Rect[]): Rect[] {
   return solids;
 }
 
+const areaOf = (r: Rect) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+/** The most new solid ground one merge may add. */
+const TINY_POCKET = HERO_BODY * HERO_BODY;
+
+/**
+ * A filler that almost lines up with what it touches leaves a small step, which catches a walk.
+ * Such a filler grows to the box around the two, when that adds only a tiny piece of ground.
+ * Only fillers change, so every prop stays as it is drawn.
+ */
+function fillPockets(solids: Rect[], props: number): Rect[] {
+  for (let i = props; i < solids.length; i++) {
+    for (let j = 0; j < solids.length; j++) {
+      const a = solids[i], b = solids[j];
+      if (i === j || a.x0 > b.x1 || b.x0 > a.x1 || a.y0 > b.y1 || b.y0 > a.y1) continue;
+      const box = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+      const shared = { x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) };
+      const added = areaOf(box) - areaOf(a) - areaOf(b) + areaOf(shared);
+      if (added > 0 && added <= TINY_POCKET) solids[i] = box;
+    }
+  }
+  return solids;
+}
+
 const bucketOf = (v: number) => Math.max(0, Math.min(BUCKET_COLS - 1, Math.floor(v / BUCKET)));
 
 function build(data: Omit<MapDef, 'solids' | 'buckets'>): MapDef {
@@ -86,7 +109,8 @@ function build(data: Omit<MapDef, 'solids' | 'buckets'>): MapDef {
     const [x, y, w, h] = p.collide;
     solids.push({ x0: x, y0: y, x1: x + w, y1: y + h });
   }
-  closeGaps(solids);
+  const props = solids.length;
+  fillPockets(closeGaps(solids), props);
   const buckets: Rect[][] = Array.from({ length: BUCKET_COLS * BUCKET_COLS }, () => []);
   for (const s of solids) {
     for (let cy = bucketOf(s.y0 - MAX_BODY); cy <= bucketOf(s.y1 + MAX_BODY); cy++) {

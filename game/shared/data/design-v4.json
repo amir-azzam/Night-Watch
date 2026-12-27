@@ -3000,6 +3000,7 @@
    "steps": [
     {
      "kind": "destroy",
+     "label": "Gel mats destroyed",
      "points": [
       {
        "x": 3700,
@@ -3027,6 +3028,7 @@
     },
     {
      "kind": "hold",
+     "label": "Ambulance bay held",
      "points": [
       {
        "x": 2400,
@@ -3070,14 +3072,15 @@
    "steps": [
     {
      "kind": "search",
+     "label": "Switches thrown",
      "points": [
       {
        "x": 700,
        "y": 1890
       },
       {
-       "x": 2400,
-       "y": 1880
+       "x": 2250,
+       "y": 1575
       },
       {
        "x": 4050,
@@ -3093,6 +3096,7 @@
     },
     {
      "kind": "escort",
+     "label": "Powder car pushed",
      "path": [
       {
        "x": 700,

@@ -265,9 +265,10 @@ describe('boss', () => {
     expect(Math.hypot(p.x - at.x, p.y - at.y)).toBeLessThanOrEqual(BOSS.leash + 1);
   });
 
-  it('enrages after 5 minutes and wipes the team 30 seconds later', () => {
+  it('enrages after 100 seconds in a full run and wipes the team 30 seconds later', () => {
     const world = bossFight();
-    // Skip to just before the enrage rather than simulating five minutes.
+    expect([world.boss!.enrageAfter, world.boss!.enrageDuration]).toEqual([100, 30]);
+    // Skip to just before the enrage rather than simulating the fight.
     world.boss!.age = world.boss!.enrageAfter - 2;
     run(world, 1);
     expect(world.boss!.enraged).toBe(false);

@@ -128,6 +128,7 @@ export interface PlayerSnap {
   c: number; // colour slot
   pg: number; // round trip in ms, -1 until measured
   dsh: boolean; // mid dash, so the client does not predict
+  dodging?: true; // only while the dash is a dodge, omitted otherwise
   ev: boolean; // the class weapon has evolved, for the evolved look
   away: boolean; // disconnected, seat held for a rejoin
   au: number; // rings this hero carries, one bit per entry of AURAS
@@ -245,8 +246,8 @@ export const AURA_RADIUS: Record<AuraId, number> = {
 
 /** [id, typeIndex, x, y, hpPct, flags] */
 export const ENEMY_STRIDE = 6;
-/** root marks a map quest root cluster, which travels as a 'nest'. */
-export const EF = { swell: 1, slow: 2, stun: 4, hit: 8, root: 16 } as const;
+/** root marks a map quest root cluster, which travels as a 'nest'. rush marks a Runner mid sprint. */
+export const EF = { swell: 1, slow: 2, stun: 4, hit: 8, root: 16, rush: 32 } as const;
 
 export const PROJ_KINDS = ['shell', 'seed', 'round', 'hook', 'blade', 'arrow', 'rivet', 'drop', 'crab', 'drone'] as const;
 export type ProjKind = (typeof PROJ_KINDS)[number];
