@@ -17,7 +17,7 @@ Every picture comes from the running game on `PORT=3539` to `3541`, except the t
 | Check | Result | Limit |
 | --- | --- | --- |
 | Triangles per hero with gear, base and evolved | 6,606 to 8,986 | 9,000 |
-| Triangles per infected close by, Brute apart | 3,386 to 3,828, Brute 5,154 | 3,900, Brute 5,200 |
+| Triangles per infected close by, Brute apart | 3,386 to 3,828, Brute 5,158 | 3,900, Brute 5,200 |
 | Crowd of 178 to 184, 3 runs: draw calls | 91 to 92 | 180 |
 | Crowd of 178 to 184, 3 runs: peak triangles | 559,919 to 570,977 | 575,000 |
 | Deepest point of a roll, all vertices, 49 samples per form (`pose.test.ts`) | under 1 cm | 1 cm |

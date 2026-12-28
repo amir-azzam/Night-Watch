@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { EnemyTypeId } from '../../../shared/types';
 import { BURST, RUSH, SLAM, SPIT } from '../../../shared/data/enemies';
-import { along, ARM, Clay, cord, creased, cuffed, faceOf, FORE, head, limb as cuts, over, shell, SHIN, shoe, surface, THIGH, torso, trunk, type Build, type Pair, type Ring, type Shell, type Who, type Wrap } from './anatomy';
+import { along, ARM, Clay, cord, creased, cuffed, faceOf, FORE, head, limb as cuts, over, raised, shell, SHIN, shoe, surface, THIGH, torso, trunk, type Build, type Pair, type Ring, type Shell, type Who, type Wrap } from './anatomy';
 import { smooth } from './motion';
 import { limb, point } from './pose';
 import { block, joints, makeRig, oval, SHEET, Tailor, type Finish, type Joint, type Lay, type Point, type Rig } from './rig';
@@ -337,9 +337,12 @@ t.wear('tail',shell([trunk(.5,7.4,[5.8,5.4],[7.8,.6],[5,-3.6],-4.4),trunk(4,4.6,
     const lean=new T.Matrix4().makeRotationFromEuler(new T.Euler(.22,.3,.6)).setPosition(-15.5,8,5), v=new T.Vector3();
     const tilt=(clay:Clay)=>clay.bend((x,y,z)=>v.set(x,y,z).applyMatrix4(lean).toArray() as Point);
     const other:Build={...builds.vest,chest:[1.22,1.24],waist:[1.05,1.1],neck:1.3};
-    t.wear('spine',tilt(shell(torso(other,far?[8,26,44,52]:[6,14,21,28,35,42,48,52.5]),far?6:12,lay('torso',52,-9),{fold:ribs,cap:'bottom'})),skin);
-    if(!far) t.wear('spine',tilt(shell([trunk(45,10,[9,8.6],[14,-1.2],[10,-9],-10.4),trunk(50,7.6,[7,5.4],[10.6,-1.6],[8.4,-8.6],-10),trunk(55,6,[6,3.6],[8,-1.6],[6.2,-7],-9)],10,(view,_,x)=>wrap(view?(x<0?-180-90*x:180-90*x):90*x,-5.6))),skin);
     const nod=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.12,-.34,-.22)).setPosition(0,51.6,1.6);
+    const collar=[raised([8,6.8,10.4,8.6,-11.4],[-8.6,-8.3,-5.6,-5.2,-5.2],[6.2,-1.4,-8.8,-11.4]),raised([6,5,7.4,5.4,-8],[-4.4,-4.2,-1,0,0],[4.4,-1,-6,-8])]
+      .map(({y,at:ring})=>({y:51.6+y,at:ring.map(p=>v.set(...p).applyMatrix4(nod).toArray() as Point)}));
+    const facets=far?6:14;
+    t.wear('spine',tilt(shell(torso(other,far?[8,26,36]:[6,14,21,28,35]),facets,lay('torso',52,-9),{fold:ribs,cap:'bottom'})),skin);
+    t.wear('spine',tilt(shell([...torso(other,far?[36,44]:[35,41]),...collar],facets,lay('bare',54,34),{fold:ribs,cap:'top'})),skin);
     skull('twin','spine',clay=>tilt(clay.bend((x,y,z)=>v.set(x,y,z).applyMatrix4(nod).toArray() as Point)));
     // One mass of shoulder carries both necks.
     flesh('spine',blob(17,41.5,-6.5,15,1.24,.72,.86,1),'bare');

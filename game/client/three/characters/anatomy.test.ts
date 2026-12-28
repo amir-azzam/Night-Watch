@@ -138,6 +138,41 @@ describe('models', () => {
     }
   });
 
+  it.each([['close by', false], ['far off', true]] as const)('shows no inside of the second neck of the Brute from any side, %s', (_, far) => {
+    const g = infected('joined', far), { position, rig } = g.attributes, corners: number[] = [];
+    for (let i = 0; i < position.count; i++) if (joints[rig.getX(i)] === 'spine') corners.push(position.getX(i), position.getY(i), position.getZ(i));
+    const body = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(corners, 3));
+    const mesh = new T.Mesh(body, new T.MeshBasicMaterial({ side: T.DoubleSide })), ray = new T.Raycaster(), neck = new T.Vector3(-43, 47, 22.5);
+    let seen = 0, inside = 0;
+    for (const lift of [0, 0.5]) for (let turn = 0; turn < 8; turn++) {
+      const a = turn * Math.PI / 4, way = new T.Vector3(Math.sin(a) * Math.cos(lift), Math.sin(lift), Math.cos(a) * Math.cos(lift));
+      const right = new T.Vector3(0, 1, 0).cross(way).normalize(), up = way.clone().cross(right);
+      for (let x = -14; x <= 14; x += 2) for (let y = -14; y <= 14; y += 2) {
+        ray.set(neck.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(way, 200), way.clone().negate());
+        const hit = ray.intersectObject(mesh)[0];
+        if (!hit || hit.point.distanceTo(neck) > 16) continue;
+        seen++;
+        if (hit.face!.normal.dot(way) < 0) inside++;
+      }
+    }
+    expect(seen).toBeGreaterThan(500);
+    expect(inside).toBe(0);
+    g.dispose(); body.dispose();
+  });
+
+  it('raises the ram of the evolved shield over the rim and spreads its rails past both edges', () => {
+    const reach = (evolved: boolean) => {
+      const g = costume('brontel', evolved), { position, skinIndex } = g.attributes, box = new T.Box3();
+      for (let i = 0; i < position.count; i++) if (joints[skinIndex.getX(i)] === 'handL') box.expandByPoint(new T.Vector3().fromBufferAttribute(position, i));
+      g.dispose();
+      return box;
+    };
+    const base = reach(false), evolved = reach(true);
+    expect(evolved.max.y - base.max.y).toBeGreaterThan(15);
+    expect(evolved.max.x - base.max.x).toBeGreaterThan(4);
+    expect(base.min.x - evolved.min.x).toBeGreaterThan(4);
+  });
+
   it.each(variants)('keeps the %s sound, and light enough for a crowd', (look) => {
     const near = infected(look), far = infected(look, true), big = look === 'joined';
     for (const g of [near, far]) {

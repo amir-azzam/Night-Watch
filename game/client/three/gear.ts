@@ -244,6 +244,22 @@ export function outfit(t:Tailor,id:HeroId,ev:boolean,{bare=false}:Dressed={}) {
           left(cut([[-9,5.6,4.6],[4,5.2,4.4],[13,2.8,2.6],[14,.1,.1]],6).rotateX(Math.PI/2-.12).translate(x,-54,z),0x9a9288,.65);
           left(block(x,-54,z+1,13,15,3),iron,.5);
         }
+        const bent = (w:number,h:number,d:number,y:number,z:number) => {
+          const g = new T.BoxGeometry(w,h,d,8,1,1), r = g.attributes.position;
+          for (let i=0;i<r.count;i++) r.setXYZ(i,r.getX(i),r.getY(i)+y,r.getZ(i)+z-r.getX(i)**2*.0068);
+          g.computeVertexNormals();
+          return g;
+        };
+        left(bent(64,15,8,56,13),steel,.6);
+        left(bent(58,3.4,9.4,57,13),blue,.27,.45);
+        for (let i=0;i<4;i++) {
+          const x = -24+i*16, z = 13-x*x*.0068;
+          left(cut([[-3,5.6,4.6],[5,5.2,4.4],[15,2.8,2.6],[16.5,.1,.1]],6).rotateX(.22).rotateZ(-x*.007).translate(x,62,z),0x9a9288,.65);
+        }
+        for (const s of both) {
+          left(cut([[-46,2,1.6],[-38,5.6,2.2],[30,5.6,2.2],[38,2,1.6]],4).rotateY(s*.43).translate(s*34.4,-7,1.6),steel,.5);
+          left(block(s*38.4,-11,0,3,64,4),blue,.27,.45);
+        }
       }
       const ram=(x:number,_:number,z:number)=>[474+(z+8)*2.45,STRIP+24+x*3.6] as const;
 
