@@ -105,11 +105,25 @@ export function round(s: number, y: number, front: number, out: number, back: nu
     [x * s, y, z - back], [x * s - right * k, y, z - back * k], [x * s - right, y, z], [x * s - right * k, y, z + front * k]] };
 }
 
+/** A curve through a row of samples, read at a place between them. */
+export function curve(sample: (i: number) => readonly number[], at: number): number[] {
+  const i = Math.floor(at), f = at - i, p = [i - 1, i, i + 1, i + 2].map(sample);
+  return p[1].map((_, c) => .5 * (2 * p[1][c] + (p[2][c] - p[0][c]) * f + (2 * p[0][c] - 5 * p[1][c] + 4 * p[2][c] - p[3][c]) * f * f
+    + (3 * p[1][c] - p[0][c] - 3 * p[2][c] + p[3][c]) * f ** 3));
+}
 /** The point `t` eighths of the way round. */
-export function along(ring: Ring, t: number): Point {
-  const i = Math.floor(t), f = t - i, p = [i - 1, i, i + 1, i + 2].map((j) => ring.at[(j % 8 + 8) % 8]);
-  return [0, 1, 2].map((c) => .5 * (2 * p[1][c] + (p[2][c] - p[0][c]) * f + (2 * p[0][c] - 5 * p[1][c] + 4 * p[2][c] - p[3][c]) * f * f
-    + (3 * p[1][c] - p[0][c] - 3 * p[2][c] + p[3][c]) * f ** 3)) as unknown as Point;
+export const along = (ring: Ring, t: number) => curve((j) => ring.at[(j % 8 + 8) % 8], t) as Point;
+export function winding(path: readonly Point[], steps: number): Point[] {
+  const last = path.length - 1;
+  return Array.from({ length: steps + 1 }, (_, i) => curve((j) => path[clamp(j, 0, last)], i / steps * last) as Point);
+}
+/** Rings with `more` new ones between each two, so that a bowl or a hood has no corners in profile. */
+export function rounder(rings: readonly Ring[], more = 1): Ring[] {
+  const last = rings.length - 1;
+  return Array.from({ length: last * (more + 1) + 1 }, (_, i) => {
+    const t = i / (more + 1), points = rings[0].at.map((_, k) => curve((j) => rings[clamp(j, 0, last)].at[k], t) as Point);
+    return { y: curve((j) => [rings[clamp(j, 0, last)].y], t)[0], at: points };
+  });
 }
 
 /** A ring pulled in by `by` toward its middle and moved up. Turned under, it gives cloth an edge. */
@@ -297,16 +311,16 @@ export function shoe(s:number,k:number,low=false):{upper:Ring[];sole:Ring[]} {
 
 /**
  * A round strand along a path: a finger, a lock of hair, a cord. `r` is its half width at a share of the
- * way, `across` says which way it is wide at a point, and `flat` how much thinner it is the other way.
+ * way and a turn about it, `across` says which way it is wide at a point, and `flat` how much thinner it is the other way.
  */
-export function cord(clay:Clay,path:readonly Point[],r:(k:number)=>number,n:number,across:(p:Point,dir:T.Vector3)=>T.Vector3,flat=1,ink:(k:number,j:number)=>Pair=()=>[0,0]) {
+export function cord(clay:Clay,path:readonly Point[],r:(k:number,turn:number)=>number,n:number,across:(p:Point,dir:T.Vector3)=>T.Vector3,flat=1,ink:(k:number,j:number)=>Pair=()=>[0,0]) {
   let last:number[] = [];
   const end = path.length-1;
   path.forEach((p,i)=>{
-    const a = path[Math.max(0,i-1)], b = path[Math.min(end,i+1)], k = i/end, size = r(k);
+    const a = path[Math.max(0,i-1)], b = path[Math.min(end,i+1)], k = i/end;
     const dir = new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize(), w = across(p,dir).normalize(), up = dir.clone().cross(w).normalize();
     const now = Array.from({length:n},(_,j)=>{
-      const u = Math.cos(j*2*Math.PI/n)*size, v = Math.sin(j*2*Math.PI/n)*size*flat;
+      const turn = j*2*Math.PI/n, size = r(k,turn), u = Math.cos(turn)*size, v = Math.sin(turn)*size*flat;
       return clay.spot(p[0]+w.x*u+up.x*v,p[1]+w.y*u+up.y*v,p[2]+w.z*u+up.z*v);
     });
     for (let j=0;j<n;j++) {
@@ -350,6 +364,8 @@ export const faceOf = (who: Who) => data.heads[who] as Face;
 
 const TURN: readonly number[] = data.columns, HIGH: readonly number[] = data.rows, LAST = TURN.length - 1;
 const row = (h: number) => HIGH.indexOf(h);
+const heightAt = (r: number) => mix(HIGH[Math.floor(r)], HIGH[Math.ceil(r)], r % 1);
+const turnOf = (c: number) => Math.sign(c) * mix(TURN[Math.floor(Math.abs(c))], TURN[Math.ceil(Math.abs(c))], Math.abs(c) % 1);
 const [CHIN, LIP, MOUTH, PHILTRUM, SUBNASAL, TIP, BELOW, EYE, BROW] = [1.5, 3.1, 5, 6.4, 7.3, 8.4, 10.2, 11.9, 13.5].map(row);
 // For every row: its height at the front, the side and the back, half its width, how far back its widest
 // point is, how far it reaches forward and back, and how square it is.
@@ -372,6 +388,7 @@ const CUTS: readonly (readonly number[])[] = [
   [20.2, 20.4, 20.9, 5.7, -.6, 6.7, -5.9, .97, .95],
   [22, 22, 22.1, 3.3, -.7, 3.5, -3.6, 1, 1],
 ];
+const cutAt = (r: number) => Number.isInteger(r) ? CUTS[r] : curve((i) => CUTS[clamp(i, 0, CUTS.length - 1)], r);
 /** The joint of the head sits inside the neck, this far below and behind the chin. */
 const NECK: Point = [0, -3.5, -1.5];
 const bump = (x: number, y: number, cx: number, cy: number, w: number, h: number) => Math.exp(-(((x - cx) / w) ** 2) - (((y - cy) / h) ** 2));
@@ -382,7 +399,7 @@ export const seat = (f: Face) => (x: number, y: number, z: number): Point =>
 
 /** The bare skull at a row and a column, before nose, lids and lips. `c` is negative on the right. */
 function bone(f: Face, r: number, turn: number): Point {
-  const [front, side, rear, W, zs, F, B, a, b] = CUTS[r], s = Math.sign(turn) || 1, deg = Math.abs(turn), t = deg * Math.PI / 180;
+  const [front, side, rear, W, zs, F, B, a, b] = cutAt(r), s = Math.sign(turn) || 1, deg = Math.abs(turn), t = deg * Math.PI / 180;
   const low = clamp((EYE - r) / (EYE - CHIN)), isNeck = r < 3;
   const wide = W * f.wide * (isNeck ? f.neck : mix(1, f.jaw, smooth(low)));
   const drop = f.gape ? f.gape * smooth((MOUTH + .4 - r) / 2) : 0;
@@ -478,8 +495,8 @@ export function head(f: Face, wrap: Wrap, { columns = TURN.map((_, i) => i), row
   const ids = new Map<string, number>();
   const id = (r: number, c: number) => ids.get(`${r},${c}`)!;
   for (const r of rows) {
-    for (const c of signed) ids.set(`${r},${c}`, put(point(r, c), Math.sign(c) * TURN[Math.abs(c)], HIGH[r]));
-    ids.set(`${r},${LAST}`, put(bone(f, r, 180), 180, HIGH[r]));
+    for (const c of signed) ids.set(`${r},${c}`, put(point(r, c), turnOf(c), heightAt(r)));
+    ids.set(`${r},${LAST}`, put(bone(f, r, 180), 180, heightAt(r)));
   }
   const ringed = [...signed, LAST];
   const eyeHole = (r: number, c: number, next: number) => lids && r >= BELOW && r < BROW && Math.min(Math.abs(c), Math.abs(next)) >= 2 && Math.max(Math.abs(c), Math.abs(next)) <= 6;
@@ -589,16 +606,21 @@ export function head(f: Face, wrap: Wrap, { columns = TURN.map((_, i) => i), row
   return { clay, balls: balls.map((b) => ({ ...b, at: place3(...b.at), r: b.r * f.size })), jaws };
 }
 
+export interface Coat {
+  thick: (turn: number, height: number) => number;
+  columns?: readonly number[]; rows?: readonly number[]; crown?: boolean;
+  hide?: (turn: number, height: number) => boolean;
+}
 /** Hair or a beard: the skin again, further out by `thick`. Where that is below zero there is none. */
-export function over(f: Face, wrap: Wrap, { thick, columns: half = TURN.map((_, i) => i), rows = CUTS.map((_, i) => i).slice(3), crown = false }: { thick: (turn: number, height: number) => number; columns?: readonly number[]; rows?: readonly number[]; crown?: boolean }) {
+export function over(f: Face, wrap: Wrap, { thick, columns: half = TURN.map((_, i) => i), rows = CUTS.map((_, i) => i).slice(3), crown = false, hide }: Coat) {
   const clay = new Clay(), to = seat(f), columns = [...half.filter((c) => c && c < LAST).map((c) => -c).reverse(), ...half];
   const grid = rows.map((r) => columns.map((c) => {
-    const turn = Math.sign(c) * TURN[Math.abs(c)] || 0, [x, y, z] = bone(f, r, turn), t = thick(turn, HIGH[r]);
+    const turn = turnOf(c), height = heightAt(r), [x, y, z] = bone(f, r, turn), t = thick(turn, height);
     const d = Math.hypot(x, z + .5) || 1, up = clamp((y - 12) / 11) ** 1.5;
-    return { id: clay.spot(...to(x + x / d * t * (1 - up * .6), y + up * t, z + (z + .5) / d * t * (1 - up * .6))), turn, height: HIGH[r], t };
+    return { id: clay.spot(...to(x + x / d * t * (1 - up * .6), y + up * t, z + (z + .5) / d * t * (1 - up * .6))), turn, height, t };
   }));
   const ink = (p: { turn: number; height: number }, left: boolean) => wrap(left && p.turn > 90 ? p.turn - 360 : p.turn, p.height);
-  const thin = (list: readonly { t: number }[]) => list.every((p) => p.t < 0);
+  const thin = (list: readonly { turn: number; height: number; t: number }[]) => list.every((p) => p.t < 0) || !!hide && list.every((p) => hide(p.turn, p.height));
   for (let j = 1; j < rows.length; j++) for (let k = 0; k < columns.length; k++) {
     const n = (k + 1) % columns.length, q = [grid[j - 1][k], grid[j - 1][n], grid[j][n], grid[j][k]], left = q.some((p) => p.turn < -90);
     if (thin(q)) continue;
@@ -609,7 +631,9 @@ export function over(f: Face, wrap: Wrap, { thick, columns: half = TURN.map((_, 
     const last = grid[grid.length - 1], t = last.reduce((n, p) => n + p.t, 0) / last.length;
     const peak = clay.spot(...to(0, 22.8 + t * .9, -.6));
     last.forEach((p, k) => {
-      const n = last[(k + 1) % last.length], left = p.turn < -90 || n.turn < -90, a = ink(p, left), b = ink(n, left);
+      const n = last[(k + 1) % last.length];
+      if (thin([p, n])) return;
+      const left = p.turn < -90 || n.turn < -90, a = ink(p, left), b = ink(n, left);
       clay.tri(p.id, n.id, peak, a, b, [(a[0] + b[0]) / 2, a[1] - 6]);
     });
   }

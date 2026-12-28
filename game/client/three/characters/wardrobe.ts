@@ -1,7 +1,7 @@
-import { IcosahedronGeometry, Vector3 } from 'three';
+import { IcosahedronGeometry, TorusGeometry, Vector3 } from 'three';
 import type { HeroId } from '../../../shared/types';
-import { ARM, between, Clay, cord, creased, cuffed, faceOf, FORE, head, limb, over, raised, round, seat, shell, SHIN, shoe, surface, THIGH, torso, TRUNK, trunk, wrapped, type Build, type Pair, type Ring, type Shell } from './anatomy';
-import { skin as complexion } from './landmarks.json';
+import { ARM, between, Clay, cord, creased, cuffed, curve, faceOf, FORE, head, limb, over, raised, round, rounder, seat, shell, SHIN, shoe, surface, THIGH, torso, TRUNK, trunk, winding, wrapped, type Build, type Coat, type Pair, type Ring, type Shell } from './anatomy';
+import { locks, skin as complexion } from './landmarks.json';
 import limbs from './limbs.json';
 import { block, joints, oval, ring, texel, tube, type Finish, type Joint, type Lay, type Point, type Tailor } from './rig';
 
@@ -276,6 +276,15 @@ function hand(t:Tailor,id:HeroId,side:'L'|'R') {
 }
 
 type Hair = (turn:number,height:number) => number;
+const CROWNED = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,13.5,14,14.5,15,15.5,16];
+const coats:Partial<Record<HeroId,Omit<Coat,'thick'>>> = {
+  pella: {hide:(turn,h)=>Math.abs(turn)>52&&h>line('pella',turn)+2||h>20.4},
+  sivra: {rows:CROWNED.slice(4),crown:true},
+  veskir: {rows:CROWNED.slice(4),crown:true},
+  nacreth: {hide:(turn,h)=>Math.abs(turn)>66||h>21},
+};
+/** Where the loose hair of Pella ends, as turns from the front and heights. */
+const AFRO = [[0,18.4],[48,18.2],[74,12.8],[98,12.2],[118,7.6],[180,6.4]] as const;
 
 function headOf(t:Tailor,id:HeroId,bare:boolean) {
   const f = faceOf(id), at = seat(f), {hair} = patterns[id];
@@ -287,20 +296,21 @@ function headOf(t:Tailor,id:HeroId,bare:boolean) {
   if (id!=='ombru' || bare) {
     const hide = (turn:number,h:number) => {
       const a = Math.abs(turn);
-      if (curl && curl(turn,h)>.35) return true;
+      if (curl && curl(turn,h)>.06) return true;
       if (helmet && h>15) return true;
       if (helmet && a>85 && h>8) return true;
       if (id==='brontel' && !bare && (a>75 || h<-.5)) return true;
       if (hood && (a>72 || h>17)) return true;
-      if (id==='dorrum' && beard(turn,h)>.5) return true;
+      if (id==='dorrum' && beard(turn,h)>.06) return true;
+      if (id==='pella' && a>96 && h>line('pella',turn)+.9) return true;
       return false;
     };
-    const {clay,balls} = head(f,wrapped,{hide,ears:!helmet&&!hood&&id!=='nacreth',lids:!masked||bare,mouth:!masked||bare});
+    const {clay,balls} = head(f,wrapped,{hide,rows:id==='dorrum'?CROWNED:undefined,ears:!helmet&&!hood&&id!=='nacreth',lids:!masked||bare,mouth:!masked||bare});
     t.wear('head',clay,{shine:masked?.05:.07,kind:masked?'cloth':'skin',cavity:masked?.6:.7});
     if (!masked || bare) for (const b of balls) eyeball(t,b.at,b.r,b.s,{pella:0x5a4a22,kestil:0x5c7a5c,nacreth:0x5a6672,tullo:0x4d6b3a,dorrum:0x6a7f88}[id as string]??0x3a2618);
   }
-  if (curl) t.wear('head',over(f,wrapped,{thick:curl,crown:id!=='tullo'}),{color:hair,print:id==='pella'?0:.8,shine:id==='nacreth'?.3:.08});
-  if (id==='dorrum') t.wear('head',over(f,wrapped,{thick:beard,rows:[2,3,4,5,6,7,8,9,10]}),{color:hair,print:.8,shine:.04});
+  if (curl) t.wear('head',over(f,wrapped,{thick:curl,...coats[id],...helmet&&{hide:(turn:number,h:number)=>h>(Math.abs(turn)<70?16.4:14.6)}}),{color:hair,print:.92,shine:id==='nacreth'?.3:.06});
+  if (id==='dorrum') t.wear('head',over(f,wrapped,{thick:beard,columns:[0,1,2,3,4,5,6,7,8,9,10],rows:[2,2.5,3,3.5,4,4.5,5,5.5,6,7,8,9,10]}),{color:hair,print:.92,shine:.03});
   const add = (g:Parameters<Tailor['put']>[1],c:number,shine=0,glow=0) => t.put('head',g,c,shine,glow);
   const ball = (p:readonly number[],w:number,h:number,d:number,c:number,n=8,shine=0,glow=0) => { const [x,y,z]=put(p); return add(oval(x,y,z,w*scale,h*scale,d*scale,n),c,shine,glow); };
   const rod = (a:readonly number[],b:readonly number[],r:number,c:number,top=r,n=6,shine=.2) => add(tube(put(a),put(b),r*scale,top*scale,n),c,shine);
@@ -310,38 +320,43 @@ function headOf(t:Tailor,id:HeroId,bare:boolean) {
     return t.wear('head',shell(moved,sides,()=>[0,0],more),{print:0,...finish});
   };
 
-  const strand = (path:readonly Point[],r:number,c:number,tip=.2,flat=.6) =>
-    t.wear('head',cord(new Clay(),path.map(p=>put(p) as Point),q=>r*scale*mix(1,tip,q*q)*(q?1:.8),6,
-      ([x,y,z],dir)=>new Vector3(x,(y-13*scale)*.4,z).cross(dir),flat),{color:c,print:0,shine:.12});
-  const plait = (path:(k:number)=>Point,n:number,r:number,c:number,dark:number) => {
-    for (let i=0;i<n;i++) {
-      const k = i/(n-1), [x,y,z] = path(k), size = r*(1-.45*k);
-      ball([x+(i%2-.5)*size*.62,y,z],size,size*1.35,size*.86,i%2?c:dark,8,.1);
-    }
+  const {x:lockX,y:lockY,width:lockLong,plait:woven} = locks;
+  /** A lock of hair that starts thin, swells and runs out to a point. `flat` is how thick it is against its width. */
+  const strand = (path:readonly Point[],r:number,dye:number,flat=.6,steps=9,sides=6) =>
+    t.wear('head',cord(new Clay(),winding(path,steps).map(p=>put(p) as Point),k=>r*scale*(.12+.88*Math.sin(Math.PI*Math.min(1,.16+k*.86))**.7),sides,
+      ([x,y,z],dir)=>new Vector3(x,(y-13*scale)*.4,z).cross(dir),flat,(k,j)=>id==='brontel' ? wrapped(140+k*20,8+3*j/sides) : [lockX+4+k*(lockLong-8),lockY+4+(woven.top-14)*Math.abs(1-2*j/sides)]),{color:dye,print:.9,shine:.1});
+  /** Three strands plaited into one, `turns` crossings long. Its two sides bulge in turn. */
+  const plait = (path:readonly Point[],turns:number,r:(k:number)=>number,sides:number,out:(p:Point)=>Vector3,finish:Finish={},flat=.8) => {
+    const bulge = (k:number,turn:number) => { const side = Math.cos(turn), wide = Math.abs(side), at = k*turns+(side<0?0:.5);
+      return r(k)*scale*(1+.2*wide*(2*Math.abs(Math.sin(at*Math.PI))-1.2)+.1*(1-wide)*Math.cos(k*turns*4*Math.PI)); };
+    return t.wear('head',cord(new Clay(),winding(path,turns*4).map(p=>put(p) as Point),bulge,sides,(p,dir)=>out(p).cross(dir),flat,
+      (k,j)=>[lockX+k*turns/woven.turns*lockLong,lockY+woven.top+2+(locks.height-woven.top-4)*Math.abs(1-2*j/sides)]),{color:hair,print:.95,shine:.08,cavity:.6,...finish});
   };
+  const away = ([x,,z]:Point) => new Vector3(x,0,z);
+  const tuft = (at:Point,down:number,r:number) => strand([at,[at[0],at[1]-down*.4,at[2]],[at[0]*1.04,at[1]-down,at[2]]],r,hair,.9,4);
 
   switch (id) {
     case 'pella': {
-      const g = new IcosahedronGeometry(1,4), p = g.attributes.position, n = g.attributes.normal, v = new Vector3();
-      const shade = new Float32Array(p.count);
+      const g = new IcosahedronGeometry(1,5), p = g.attributes.position, n = g.attributes.normal, v = new Vector3();
+      const shade = new Float32Array(p.count), flat = new Float32Array(p.count*3);
       for (let i=0;i<p.count;i++) {
         v.fromBufferAttribute(p,i);
-        const lump = Math.sin(v.x*6.4+1)*Math.sin(v.y*5.8-1)*Math.sin(v.z*6.1+.6)+.45*Math.sin(v.x*11+v.y*9-v.z*10);
-        const r = 1+.11*lump;
+        const lump = Math.sin(v.x*4.6+1)*Math.sin(v.y*4.2-1)*Math.sin(v.z*4.4+.6)+.5*Math.sin(v.x*5.3+v.y*4.1-v.z*4.7), r = 1+.045*lump;
         let [x,y,z] = [v.x*11.2*r,20.6+v.y*(v.y>0?11:13)*r,-4.6+v.z*10*r];
-        const turn = Math.abs(Math.atan2(x,z+.8))*180/Math.PI, line = turn<56 ? 18.4 : turn<100 ? 12.4 : 6.6;
-        const tuck = smooth((line-y)/2.6)*.62;
+        flat.set([x,y,z],i*3);
+        const turn = Math.abs(Math.atan2(x,z+.8))*180/Math.PI, tuck = smooth((between(AFRO,turn)[1]-y)/3.4)*.62;
         [x,y,z] = [x*(1-tuck),mix(y,13,tuck*.3),mix(z,-1.5,tuck)];
-        shade[i] = (1+.46*lump)*(1-tuck*.4);
+        shade[i] = (1+.16*lump)*(1-tuck*.4);
         n.setXYZ(i,v.x/11.2,v.y/11,v.z/10);
         p.setXYZ(i,...put([x,y,z]));
       }
       g.normalizeNormals();
 
-      const curls = t.put('head',g,0x211814,.03,0,.92), uv = curls.attributes.uv;
+      const curls = t.put('head',g,0x211814,.03,0,.95), uv = curls.attributes.uv;
       for (let i=0;i<p.count;i+=3) {
-        const turns = [0,1,2].map(j=>Math.atan2(n.getX(i+j),n.getZ(i+j))*180/Math.PI), left = turns.some(a=>a<-90);
-        turns.forEach((a,j)=>uv.setXY(i+j,...texel(...wrapped(left&&a>90?a-360:a,20+3*n.getY(i+j)))));
+        const facing = [0,1,2].map(c=>Math.abs(n.getComponent(i,c)+n.getComponent(i+1,c)+n.getComponent(i+2,c)));
+        const [a,b] = facing[0]>Math.max(facing[1],facing[2]) ? [2,1] : facing[1]>facing[2] ? [0,2] : [0,1], from = [-14,7,-16];
+        for (let j=i;j<i+3;j++) uv.setXY(j,...texel(locks.x+6+(flat[j*3+a]-from[a])*10.4,locks.y+4+(flat[j*3+b]-from[b])*7.8));
       }
       curls.attributes.shade.array.set(shade);
 
@@ -352,53 +367,58 @@ function headOf(t:Tailor,id:HeroId,bare:boolean) {
           return put([x,y,10.15+out-.08*x*x-.26*(y-17.55)]);
         })};
       };
-      t.wear('head',shell([rim(-2.2,1.1),rim(.3,1.12),rim(1,1.04),rim(1.2,.9),rim(.4,.86)],16,()=>[0,0]),{color:0x5d5650,print:0,shine:.4});
+      t.wear('head',shell([rim(-2.2,1.1),rim(.4,1.11),rim(1.2,.94),rim(.4,.86)],16,()=>[0,0]),{color:0x5d5650,print:0,shine:.4});
       t.wear('head',shell([rim(.9,.9),rim(1.42,.55)],16,()=>[0,0],{cap:'top'}),{color:0x8d9a9c,print:0,shine:.95});
       for (const s of both) {
-        rod([s*7.4,17.55,4.5],[s*8.2,16.8,-.6],1.15,0x3a322d,1.05,6,.2);
-        add(ring(0,0,0,1.15,.17,8).rotateY(Math.PI/2).translate(...put([s*7.8,6.9,-1.9])),0xb9a27a,.7);
+        rod([s*7.4,17.55,4.5],[s*8.2,16.8,-.6],1.15,0x3a322d,1.05,5,.2);
+        add(new TorusGeometry(1.15,.17,4,8).rotateY(Math.PI/2).translate(...put([s*7.8,6.9,-1.9])),0xb9a27a,.7);
       }
       break;
     }
     case 'sivra': {
-      for (const [r,n,z,size] of [[3.7,11,-10.4,1.75],[1.8,6,-12,1.5]] as const) for (let i=0;i<n;i++) {
-        const a = i*2*Math.PI/n;
-        ball([Math.sin(a)*r,15.4+Math.cos(a)*r,z],size*1.05,size,size*.85,i%2?0xa9acad:0xc3c6c6,7,.1);
-      }
+      const coil = Array.from({length:15},(_,i):Point=>{ const k = i/14, a = k*3.6*Math.PI+.6, r = 4.1-3.7*k; return [Math.sin(a)*r,15.2+Math.cos(a)*r,-10.2-2.2*k*k]; });
+      plait(coil,11,()=>1.55,8,()=>new Vector3(0,0,-1),{},.95);
       for (const s of both) add(ring(0,0,0,1.25,.24,8).rotateY(Math.PI/2).translate(...put([s*8,6,-1.2])),0xd8d3c6,.85);
       break;
     }
     case 'veskir': {
       skin([round(1,7,2.2,2.6,2.2,2.6,0,-10.6),round(1,9.4,2.5,2.9,2.5,2.9,0,-10.8)],8,{color:0x4a382c,shine:.2});
-      plait(k=>[Math.sin(k*3)*.6,8-19*k,-11.6-1.6*Math.sin(k*2.6)],9,2.9,0x3a2b23,0x2a1f1a);
-      for (const s of both) plait(k=>[s*(3.4+k*.9),7-9*k,-9.6-k*.8],5,1.5,0x3a2b23,0x2a1f1a);
+      plait([[0,11.6,-8.4],[.3,6,-11.9],[.6,-1,-13.1],[.4,-7,-12.9],[.1,-11.6,-12.2]],6,k=>3-1.2*k,9,()=>new Vector3(0,0,-1));
+      tuft([.1,-10.6,-12.2],4,1.7);
+      for (const s of both) plait([[s*3,9.6,-7.8],[s*3.7,4,-10],[s*4.2,-2.6,-10.4]],4,k=>1.6-.6*k,6,()=>new Vector3(s*.3,0,-1));
       break;
     }
     case 'nacreth': bob(t); break;
     case 'kestil': {
       if (!bare) hoodOf(skin,patterns.kestil.coat);
 
-      strand([[1.2,18.6,9.6],[3.6,16.6,10],[5.6,13.4,8.8],[6.6,9.4,7.2]],1.7,0x8d4526);
-      strand([[-.6,18.8,9.6],[-2.6,17,10.2],[-4.8,14.6,9.2],[-6.2,11,7.6]],1.8,0x7b3a20);
-      strand([[.2,18.8,9.8],[.8,17,10.3],[1,14.6,10.2]],1.2,0xa0522e);
-      for (const s of both) strand([[s*6,13,7.4],[s*6.7,8.6,6.6],[s*6.2,4.2,6.6]],1.3,s>0?0x7b3a20:0x8d4526);
+      strand([[.2,20,8.6],[3,17.4,10],[5.4,13.8,8.9],[6.7,9,7]],2.1,0x8d4526,.5,12,8);
+      strand([[-.2,20,8.6],[-2.6,17.6,10.2],[-4.9,14.4,9.2],[-6.4,10,7.4]],2.2,0x7b3a20,.5,12,8);
+      strand([[1.4,20,8.4],[4.6,17.4,8.6],[6.2,14,7.6],[6.9,11,6.4]],1.7,0x7b3a20,.5,10,8);
+      strand([[-1.4,20,8.4],[-4.4,17.4,8.8],[-6,14.4,7.8],[-6.9,11.4,6.4]],1.7,0x8d4526,.5,10,8);
+      strand([[0,19.8,9],[.9,17.4,10.4],[1.5,15.4,10.5],[1.2,13.6,10.4]],1.05,0xa0522e,.5,9);
+      for (const s of both) strand([[s*6.2,14.4,7],[s*6.9,9.6,6.6],[s*6.7,6,6.7],[s*5.9,2.6,6.9]],1.35,s>0?0x7b3a20:0x8d4526,.55,11,8);
       break;
     }
     case 'dorrum': {
       for (const s of both) {
-        strand([[s*1.3,13.2,10],[s*3.4,14.1,9.6],[s*5.7,13.7,7.9]],.72,0x77726c,.4,.7);
-        strand([[-s*.3,6.9,10.5],[s*1.8,6.4,10.7],[s*3.7,4.9,9.7],[s*4.9,2.6,8.6]],1.5,0xb0ada7,.3,.75);
+        strand([[s*.9,12.9,10],[s*2.2,13.7,10],[s*3.8,14.2,9.4],[s*6,13.5,7.7]],.85,0x77726c,.6,8);
+        strand([[-s*.5,6.9,10.2],[s*1.4,6.7,10.8],[s*3.3,5.4,10.2],[s*4.7,3.4,9.2],[s*5.6,1.8,8.4]],1.55,0xb0ada7,.72,10,8);
       }
-      plait(k=>[0,-2.4-9*k,8.4-1.4*k],6,1.75,0xa09d97,0x7f7c77);
-      ball([0,-12.6,7],.9,1.7,.8,0x8f8c86,6);
+      plait([[0,-.6,8.2],[0,-4.4,8.5],[0,-8,7.8],[0,-11.4,7.1]],4,k=>1.9-.7*k,8,()=>new Vector3(0,0,1));
+      tuft([0,-10.6,7.1],3.4,1.1);
       break;
     }
     case 'ombru': if (!bare) furnaceHood(t); break;
     case 'brontel': {
-      for (const s of both) strand([[-s*.3,7,10.3],[s*1.7,6.5,10.6],[s*3.3,5,9.8],[s*4,3.4,9]],1.35,0x9d9993,.45,.75);
-      for (const s of both) strand([[s*1.4,13.3,10],[s*3.4,14,9.6],[s*5.4,13.5,8.1]],.5,0x4b4540,.4,.7);
+      for (const s of both) strand([[-s*.5,7,10.1],[s*1.5,6.7,10.7],[s*3.2,5.3,10],[s*4.4,3.2,8.9]],1.4,0x9d9993,.75,11,8);
+      for (const s of both) strand([[s*1,13,10],[s*2.4,13.7,9.9],[s*3.9,14,9.3],[s*5.7,13.3,7.9]],.62,0x4b4540,.65,8);
       break;
     }
+  }
+  if (id==='tullo') for (const s of both) {
+    plait([[s*6.4,8.4,-5.4],[s*7.1,3,-6.9],[s*7.5,-3.4,-6.7],[s*7.9,-9.4,-5]],6,k=>2.05-.75*k,8,away);
+    tuft([s*7.9,-8.8,-5],4.4,1.2);
   }
   if (helmet) shellHelmet(id,skin,add,ball,rod);
 }
@@ -406,8 +426,9 @@ function headOf(t:Tailor,id:HeroId,bare:boolean) {
 const line = (id:HeroId,turn:number) => between(faceOf(id).hairline,Math.abs(turn))[1];
 const pellaHair:Hair = (turn,h) => .9*smooth((h-line('pella',turn))/2)-.3;
 
-const sivraHair:Hair = (turn,h) => smooth((h-line('sivra',turn))/1.8)*(1.35+.35*Math.sin(turn*.22))-.35;
-const veskirHair:Hair = (turn,h) => smooth((h-line('veskir',turn))/1.4)*(.75+.42*Math.cos(turn*.42))-.3;
+const behindEar = (turn:number,h:number) => 1-Math.exp(-(((Math.abs(turn)-94)/15)**2)-((h-11)/3)**2);
+const sivraHair:Hair = (turn,h) => smooth((h-line('sivra',turn))/1.8)*(1.35+.35*Math.sin(turn*.22))*behindEar(turn,h)-.35;
+const veskirHair:Hair = (turn,h) => smooth((h-line('veskir',turn))/1.4)*(.75+.42*Math.cos(turn*.42))*behindEar(turn,h)-.3;
 const tulloHair:Hair = (turn,h) => h>18 ? -1 : 1.2*smooth((h-line('tullo',turn))/2)-(Math.abs(turn)<56?.7:.3);
 const nacrethHair:Hair = (turn,h) => 1.5*smooth((h-line('nacreth',turn))/2.4)-.35;
 const beard:Hair = (turn,h) => {
@@ -419,9 +440,10 @@ const beard:Hair = (turn,h) => {
 type Skin = (rings:readonly Ring[],sides:number,finish:Finish,more?:Shell) => unknown;
 
 function bob(t:Tailor) {
-  const at = seat(faceOf('nacreth')), clay = new Clay(), n = 18;
+  const at = seat(faceOf('nacreth')), clay = new Clay(), n = 24;
 
-  const rows = [[3.6,7.4,7,-9.4,64],[2.3,8.6,7.8,-10.4,62],[4.4,9.3,8.2,-11,61],[8.4,9.3,8.4,-11.2,57],[12.4,8.9,8.6,-10.9,50],[16,8.5,9.4,-10.2,39],[19.2,7.4,9.2,-8.8,21],[21.8,5.5,6.6,-6.8,4],[23.7,2.9,3.4,-3.8,0]] as const;
+  const cuts = [[3.6,7.4,7,-9.4,64],[2.3,8.6,7.8,-10.4,62],[4.4,9.3,8.2,-11,61],[8.4,9.3,8.4,-11.2,57],[12.4,8.9,8.6,-10.9,50],[16,8.5,9.4,-10.2,39],[19.2,7.4,9.2,-8.8,21],[21.8,5.5,6.6,-6.8,4],[23.7,2.9,3.4,-3.8,0]] as const;
+  const rows = [0,1,1.5,2,3,4,4.5,5,5.5,6,6.5,7,7.5,8].map(r=>curve(i=>cuts[Math.min(8,Math.max(0,i))],r));
   const grid = rows.map(([y,w,f,b,edge])=>Array.from({length:n+3},(_,i)=>{
     const fold = i===0||i===n+2, k = Math.min(n,Math.max(0,i-1))/n, turn = edge+(360-2*edge)*k, a = turn*Math.PI/180;
     const wave = 1+.022*Math.sin(turn*.31+y*.1), in1 = fold ? .82 : 1, c = Math.cos(a);
@@ -446,9 +468,9 @@ const loop = (z:number,top:number,bottom:number,wide:number,at=.55,lean=0,k=.78,
 function hoodOf(skin:Skin,color:number) {
   const ring = (z:number,top:number,bottom:number,wide:number,at:number,lean:number,low=.64) => loop(z,top,bottom,wide,at,lean,.72,low);
 
-  skin([ring(-12.6,14,-2,3.4,.62,.8),ring(-11.6,18.6,-6.4,6.6,.64,.8),ring(-9,22.6,-8.6,9,.64,.4),ring(-4.8,25,-9.4,10.3,.62,.2),ring(0,25.6,-8.8,10.5,.6,.8),ring(4.4,24.7,-7,9.8,.58,2,.68),
-    ring(7.4,23.3,-4.8,9,.57,2.9,.7),ring(8.1,21.8,-3.4,8.1,.58,2.7,.72),ring(6.4,20.8,-2.4,7.6,.58,1.8,.72),ring(1,20.4,-1.6,7.4,.6,0,.72),ring(-1.6,17,0,5,.6,0)],20,
-    {color,shine:.05},{cap:'bottom',fold:(a,y)=>.62*Math.sin(a*4+y*1.3)+.3*Math.sin(a*2-y)});
+  skin(rounder([ring(-12.6,14,-2,3.4,.62,.8),ring(-11.6,18.6,-6.4,6.6,.64,.8),ring(-9,22.6,-8.6,9,.64,.4),ring(-4.8,25,-9.4,10.3,.62,.2),ring(0,25.6,-8.8,10.5,.6,.8),ring(4.4,24.7,-7,9.8,.58,2,.68),
+    ring(7.4,23.3,-4.8,9,.57,2.9,.7),ring(8.1,21.8,-3.4,8.1,.58,2.7,.72),ring(6.4,20.8,-2.4,7.6,.58,1.8,.72),ring(1,20.4,-1.6,7.4,.6,0,.72),ring(-1.6,17,0,5,.6,0)]),30,
+    {color,shine:.05},{cap:'bottom',fold:(a,y)=>.34*Math.sin(a*4+y*.24)+.26*Math.sin(a*2-y*.18)});
 }
 
 function furnaceHood(t:Tailor) {
@@ -470,18 +492,20 @@ function shellHelmet(id:HeroId,skin:Skin,add:Put,ball:Ball,rod:Rod) {
   const here = (g:Parameters<Tailor['put']>[1],p:Point) => g.scale(f.size,f.size,f.size).translate(...at(...p));
 
   const bowl = (brow:number,ear:number,nape:number,out:number,color:number,shine:number,crest=0) => skin([
-    raised([8.6+out,6.2+out*.6,7+out,6+out*.7,0],[brow+1,brow+.6,ear+1,nape+1,nape+.6],[7+out*.6,-.6,-7.4-out*.5,-8.8-out]),
-    raised([10+out,7+out*.72,8+out,6.8+out*.76,0],[brow-.5,brow-.7,ear-.5,nape-.4,nape-.6],[7.8+out*.7,-.6,-8-out*.7,-9.8-out]),
-    raised([10.2+out,7.2+out*.72,8.2+out,7+out*.76,0],[brow+.9,brow+.8,ear+1.1,nape+1.2,nape+1],[7.9+out*.7,-.6,-8.1-out*.7,-10-out]),
+    ...[raised([8.6+out,6.2+out*.6,7+out,6+out*.7,0],[brow+1,brow+.6,ear+1,nape+1,nape+.6],[7+out*.6,-.6,-7.4-out*.5,-8.8-out]),
+    raised([10+out,7+out*.72,8+out,6.8+out*.76,0],[brow-.5,brow-.7,ear-.5,nape-.4,nape-.6],[7.8+out*.7,-.6,-8-out*.7,-9.8-out])],
+    ...rounder([raised([10.2+out,7.2+out*.72,8.2+out,7+out*.76,0],[brow+.9,brow+.8,ear+1.1,nape+1.2,nape+1],[7.9+out*.7,-.6,-8.1-out*.7,-10-out]),
     trunk(18.4,9.7+out,[6.9+out*.7,7.4+out*.68],[7.9+out,-.7],[6.6+out*.72,-7.4-out*.7],-9.1-out),
     trunk(21.6,7.8+out*.9,[5.6+out*.62,5.6+out*.62],[6.4+out*.9,-.7],[5.4+out*.62,-6+out*-.62],-7.3-out*.9),
-    trunk(24+out*.5+crest,4.4+out*.6,[3.1+out*.42,3+out*.42],[3.7+out*.6,-.7],[3+out*.42,-3.8-out*.42],-4.6-out*.6),
-  ],18,{color,shine},{cap:'top'});
+    trunk(24+out*.5+crest,4.4+out*.6,[3.1+out*.42,3+out*.42],[3.7+out*.6,-.7],[3+out*.42,-3.8-out*.42],-4.6-out*.6)]),
+    trunk(24.9+out*.6+crest,2.2+out*.3,[1.5+out*.2,1.4+out*.2],[1.8+out*.3,-.7],[1.5+out*.2,-2-out*.2],-2.6-out*.3),
+  ],24,{color,shine},{cap:'top'});
   if (id==='tullo') {
     bowl(14.8,14,11.4,1.7,0xb6e03a,.2,.4);
 
-    for (const x of [-2.6,0,2.6]) skin([[0,8,11.2],[0,23.4,8.4],[0,26,0],[0,23.6,-8.6],[0,17,-11.6]].map((_,i)=>round(1,i,.5,.62,.9,.62,x*(i===0||i===4?1.1:1),0)).map((r,i)=>({y:i,at:r.at.map(([px,,pz])=>{
-      const [y,z] = [[17.6,11.6],[22.6,8.8],[25.6,0],[22.8,-8.8],[16.4,-11.9]][i], n = Math.hypot(y-13,z)||1;
+    const ridge = winding([[0,17.6,11.6],[0,22.6,8.8],[0,25.8,0],[0,22.8,-8.8],[0,16.4,-11.9]],8);
+    for (const x of [-2.6,0,2.6]) skin(ridge.map(([,y,z],i)=>({y:i,at:round(1,i,.5,.62,.9,.62,x*(1+.1*Math.abs(i/4-1)**3)).at.map(([px,,pz])=>{
+      const n = Math.hypot(y-13,z)||1;
       return [px,y+(y-13)/n*pz,z+z/n*pz] as Point;
     })})),6,{color:0x9cc62c,shine:.2});
     skin([raised([12.4,8.8,10.4,8.9,0],[16.4,16.2,16,14.8,14.4],[9.4,-.6,-9.7,-12.4]),raised([12.3,8.7,10.3,8.8,0],[18.4,18.2,18,16.8,16.4],[9.3,-.6,-9.6,-12.2])],16,{color:0x1f1f21,shine:.16});
@@ -490,12 +514,6 @@ function shellHelmet(id:HeroId,skin:Skin,add:Put,ball:Ball,rod:Rod) {
     for (const s of both) {
       rod([s*7.6,13.4,2.2],[s*6.2,3,4],.42,0x232326,.42,5);
       rod([s*6.2,3,4],[s*2.2,-.7,8],.42,0x232326,.42,5);
-      const c = [0x8f4826,0x74381d];
-      for (let i=0;i<9;i++) {
-        const k = i/8, r = 2.1*(1-.42*k);
-        ball([s*(6.6+1.3*k+(i%2-.5)*r*.55),6.4-19*k,-5.6-2.4*Math.sin(k*2.2)+3*k],r*.95,r*1.3,r*.84,c[i%2],6);
-      }
-      ball([s*8,-14,-4.4],.8,1.8,.8,0x7c3c1f,6);
     }
     rod([-2.2,-.7,8],[2.2,-.7,8],.42,0x232326,.42,5);
   } else {

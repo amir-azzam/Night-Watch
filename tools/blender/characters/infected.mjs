@@ -302,7 +302,7 @@ function paint({ sculpt, wrap }) {
         paint(hair.map(n => n * strand), 0.95 * edge * (1 - 0.8 * bald) * (1 - near(a, h, 93, 10.4, 17, 2.6, 0.3)));
       } else if (h > 14) {
         paint([80, 42, 44], 0.4 * ease(noise(u * 0.9, v * 0.6) * 2.4 - 1.2));
-        paint([44, 36, 32], 0.5 * ease((noise(turn * 0.8, h * 0.16) - 0.66) / 0.1) * ease((h - 15) / 2));
+        paint([44, 36, 32], 0.5 * ease((noise(turn * 0.8, h * 0.16) - 0.66) / 0.1) * ease((h - 15) / 2) * ease((21.6 - h) / 3));
       }
       if (h < -6 && a > 150) c = [34, 9, 11];
       const grit = 0.94 + 0.12 * speck(px, py + index * 100), at = (py * width + px) * 4;

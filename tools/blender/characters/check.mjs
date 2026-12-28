@@ -67,7 +67,11 @@ try {
   room.profiles.mayPick = () => true;
   for(let i=1;i<4;i++) await bot(i);
   [...room.members.values()].forEach((m,i) => { m.hero = ['pella','sivra','brontel','torven'][i]; m.ready = true; });
+  // The seed picks the map. This one is the City, so that every run has the same backdrop.
+  const random = Math.random;
+  Math.random = () => 46936/2**31;
   room.handle(room.host,{t:'start'});
+  Math.random = random;
   const world = room.world;
   world.spawning = false;
   world.players.forEach((p,i) => Object.assign(p,{x:2400+(i ? 185*i : 0),y:2400,invulnUntil:1e12}));

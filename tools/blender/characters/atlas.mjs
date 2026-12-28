@@ -166,15 +166,15 @@ function arms(known, [front, back], outlines) {
 }
 
 const faces = {
-  pella: { hair: 0x1d1613, brow: 0x17100d, lips: 0x8c4a38, lash: 1.1, slant: .34, curl: 'curls', mole: [-3.9, 9.6] },
-  sivra: { hair: 0xb4b5b4, brow: 0x241a16, lips: 0x7a4236, lash: .9, slant: .2, thick: 0.46, curl: 'braids', age: .8 },
+  pella: { hair: 0x1d1613, loose: true, brow: 0x17100d, lips: 0x8c4a38, lash: 1.1, slant: .34, curl: 'curls', mole: [-3.9, 9.6] },
+  sivra: { hair: 0xb4b5b4, loose: true, brow: 0x241a16, lips: 0x7a4236, lash: .9, slant: .2, thick: 0.46, curl: 'braids', wisp: .35, age: .8 },
   brontel: { hair: 0x8d8780, brow: 0x413a35, lips: 0x8a5546, lash: .5, slant: .4, thick: 0.62, curl: 'short', age: 1, stubble: .35 },
   ombru: { hair: 0x2a221e, brow: 0x2a1f1a, lips: 0x86503f, lash: .5, slant: .2, thick: 0.6, curl: 'short', age: .5, stubble: .6 },
-  kestil: { hair: 0x7a3a20, brow: 0x4a2415, lips: 0xb0685a, lash: 1, slant: .42, curl: 'straight', freckles: .7 },
-  dorrum: { hair: 0x9d9a94, brow: 0x55504b, lips: 0xa06a5a, lash: .4, slant: .5, thick: 0.6, curl: 'beard', age: 1.1 },
-  veskir: { hair: 0x2a1f1a, brow: 0x1b1310, lips: 0x6a3f36, lash: 1, slant: .4, thick: 0.48, curl: 'braids' },
-  nacreth: { hair: 0x18181d, brow: 0x1a1715, lips: 0xa65f50, lash: 1.05, slant: .36, curl: 'straight' },
-  tullo: { hair: 0x9c4a26, brow: 0x5a2a17, lips: 0xb26a58, lash: 1.1, slant: .4, curl: 'straight', freckles: 1 },
+  kestil: { hair: 0x7a3a20, loose: true, brow: 0x4a2415, lips: 0xb0685a, lash: 1, slant: .42, curl: 'straight', freckles: .7 },
+  dorrum: { hair: 0x9d9a94, loose: true, brow: 0x8d8983, lips: 0xa06a5a, lash: .4, slant: .5, thick: 0.6, curl: 'beard', age: 1.1 },
+  veskir: { hair: 0x2a1f1a, loose: true, brow: 0x1b1310, lips: 0x6a3f36, lash: 1, slant: .4, thick: 0.48, curl: 'braids' },
+  nacreth: { hair: 0x18181d, brow: 0x1a1715, lips: 0xa65f50, lash: 1.05, slant: .36, curl: 'straight', wisp: .3, covered: true },
+  tullo: { hair: 0x9c4a26, loose: true, brow: 0x5a2a17, lips: 0xb26a58, lash: 1.1, slant: .4, curl: 'straight', freckles: 1, covered: true },
   torven: { cloth: true },
 };
 const rgbOf = hex => [hex >> 16, hex >> 8 & 255, hex & 255];
@@ -197,6 +197,36 @@ function stroke(x, y, path, thick, thin = thick * .4, soft = .12) {
   return best;
 }
 const spot = (x, y, cx, cy, rx, ry, soft = .5) => 1 - ease((Math.hypot((x - cx) / rx, (y - cy) / ry) - 1 + soft) / (soft * 2 || 1e-6));
+
+/** Nine places inside one pixel, so that single hairs end softly. */
+const FINE = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => [x / 3, y / 3]));
+
+/** Hair seen from close by: loose curls, or a lock over a plait, both combed from left to right. */
+function lockPatch(hero) {
+  const { width, height, plait } = sculpt.locks, { hair, curl } = faces[hero], out = new Float32Array(width * height * 3);
+  const curls = (x, y) => {
+    let near = 9, turn = 0;
+    const u = x / 10 + 1.5 * noise(x * .06, y * .06), v = y / 10 + 1.5 * noise(x * .06 + 9, y * .06), i = Math.floor(u), j = Math.floor(v);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const dx = u - a - .15 - .7 * speck(a, b), dy = v - b - .15 - .7 * speck(b + 31, a), far = Math.hypot(dx, dy);
+      if (far < near) { near = far; turn = Math.atan2(dy, dx) + 6.28 * speck(a + 7, b + 3); }
+    }
+    const clump = noise(x * .055 + 3, y * .055) * noise(x * .13, y * .13 + 5) * 3;
+    return .42 + (.34 + .5 * clump) * ease(.5 + .5 * Math.sin(near * 8 - turn)) + .5 * clump * ease(1.1 - near) + .3 * (noise(x * .6, y * .6) - .5);
+  };
+  const lock = (x, y) => .6 + .5 * noise(x * .02, y * .5) + .3 * noise(x * .012 + 4, y * .16) + .12 * Math.sin(y * Math.PI / 24);
+  const plaited = (x, y) => {
+    const { top, turns } = plait, across = (y - top) / (height - top) * 2 - 1, far = Math.abs(across);
+    const at = x / width * turns - far * .55 + (across > 0 ? .5 : 0), q = at - Math.floor(at);
+    return .3 + .82 * Math.sin(Math.PI * q) ** .6 * (.8 + .2 * far) + .42 * (noise(q * 9 + Math.floor(at) * 17, far * 1.3 + (across > 0 ? 9 : 0)) - .5);
+  };
+  const tone = (x, y) => curl === 'curls' ? curls(x, y) : y < plait.top - 4 ? lock(x, y) : plaited(x, Math.max(plait.top, y));
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const k = FINE.reduce((n, [dx, dy]) => n + tone(x + .5 + dx, y + .5 + dy), 0) / FINE.length;
+    rgbOf(hair).forEach((v, c) => { out[(y * width + x) * 3 + c] = Math.min(255, v * k); });
+  }
+  return out;
+}
 
 function headWrap(hero) {
   const { width, height, pad } = sculpt.wrap, f = sculpt.heads[hero], look = faces[hero], out = new Float32Array(width * height * 3);
@@ -224,8 +254,10 @@ function headWrap(hero) {
   const bearded = (turn, h) => {
     if (look.curl !== 'beard') return 0;
     const a = Math.abs(turn), high = a < 17 ? 3.9 : a < 34 ? blend(3.9, 7.6, (a - 17) / 17) : blend(7.6, 10, (a - 34) / 44);
-    return ease((high - h + noise(turn * .8, h) * .8) / .9) * ease((98 - a) / 9) * ease((h + 5) / 2);
+    const wisp = noise(turn * .8, h * .3) - .5;
+    return ease((high - h + .4 + wisp * 1.3) / .7) * ease((94 - a + wisp * 9) / 7) * ease((h + 2.4 + wisp * 1.6) / 1.2);
   };
+  const acrossStep = 360 / (width - 2 * pad), downStep = (top - bottom) / (height - 2 * pad);
   const [open, tilt, size] = f.eyes, [, , , full] = f.lips, broad = f.nose[1];
   const arch = k => Math.max(0, 1 - Math.abs(k) ** 2.3);
   for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
@@ -290,12 +322,18 @@ function headWrap(hero) {
 
     paint(warm, .2 * spot(a, h, 92, 10.4, 17, 2.7, .6));
     paint(deep, .16 * spot(a, h, 90, 10.3, 7, 1.3, .7));
-    const line = lineAt(turn), edge = ease((h - line + (noise(turn * .17, h * .4) - .5) * .42) / .85 + .5), ear = spot(a, h, 93, 10.4, 19, 2.9, .3) * (hero !== 'nacreth');
-    const coat = Math.max(edge * (1 - ear), bearded(turn, h));
-    if (coat > 0) { const tone = strands(turn, h); paint(hair.map(v => Math.min(255, v * tone)), coat * .97); }
+    const ear = spot(a, h, 93, 10.4, 19, 2.9, .3) * !look.covered;
+    let coat = 0, tone = 0;
+    for (const [dx, dy] of FINE) {
+      const t = turn + dx * acrossStep, v = h + dy * downStep, wisp = noise(t * .17, v * .4) * .42 + noise(t * .8 + 5, v * .22) * (look.wisp ?? .7);
+      const on = Math.max(ease((v - lineAt(t) - .56 + wisp) / .6 + .5) * (1 - ear), bearded(t, v));
+      coat += on / FINE.length;
+      tone += on * strands(t, v);
+    }
+    if (coat > 0) { tone /= coat * FINE.length; paint(hair.map(v => Math.min(255, v * tone)), coat * .97); }
     out.set(c, (py * width + px) * 3);
   }
-  return { out, skin: skin.map(Math.round) };
+  return out;
 }
 
 async function build(hero) {
@@ -330,9 +368,9 @@ async function build(hero) {
   const extent = { legs: legs(known, axis), arms: arms(known, axis, sleeves[hero]) };
   if (leftSleeves[hero]) extent.left = arms(known, axis, leftSleeves[hero]);
   heal(figure, known, W, FIGURE);
-  const free = sculpt.wrap;
-  for (const [, , w, h, left, top] of Object.values(gear))
-    if (left + w > free.x && top + h > free.y - FIGURE) throw new Error(hero + ': a weapon lies on the painted head');
+  const painted = [[sculpt.wrap, headWrap(hero)], ...(faces[hero].loose ? [[sculpt.locks, lockPatch(hero)]] : [])];
+  for (const [free] of painted) for (const [, , w, h, left, top] of Object.values(gear))
+    if (left + w > free.x && left < free.x + free.width && top + h > free.y - FIGURE) throw new Error(hero + ': a weapon lies on the painted head');
   const strip = new Float32Array(W * (H - FIGURE) * 3), printed = new Uint8Array(W * (H - FIGURE));
   for (const [[cx, cy], turn, w, h, left, top] of Object.values(gear)) {
     const patch = new Float32Array(w * h * 3), filled = new Uint8Array(w * h);
@@ -357,10 +395,9 @@ async function build(hero) {
     }
   }
   heal(strip, printed, W, H - FIGURE);
-  const { out: head, skin } = headWrap(hero);
-  for (let y = 0; y < free.height; y++) for (let x = 0; x < free.width; x++) for (let c = 0; c < 3; c++)
-    strip[((y + free.y - FIGURE) * W + x + free.x) * 3 + c] = head[(y * free.width + x) * 3 + c];
-  console.log(hero.padEnd(8), 'skin #' + skin.map(v => v.toString(16).padStart(2, '0')).join(''));
+  for (const [free, picture] of painted) for (let y = 0; y < free.height; y++) for (let x = 0; x < free.width; x++) for (let c = 0; c < 3; c++)
+    strip[((y + free.y - FIGURE) * W + x + free.x) * 3 + c] = picture[(y * free.width + x) * 3 + c];
+  console.log(hero.padEnd(8), 'skin #' + Number(sculpt.skin[hero]).toString(16).padStart(6, '0'));
   const out = Buffer.alloc(W * H * 3);
   for (let i = 0; i < figure.length; i++) out[i] = figure[i];
   for (let i = 0; i < strip.length; i++) out[figure.length + i] = strip[i];

@@ -52,7 +52,7 @@ function blob(x:number,y:number,z:number,r:number,wide=1,tall=1,deep=1,fine=1) {
   return g;
 }
 /** Columns and rows of the head for a zombie close by, and for one in the back of the crowd. */
-const NEAR = {columns:[0,1,2,3,4,5,6,8,10,12,13],rows:[0,3,4,5,6,7,8,9,10,11,12,14,16]};
+const NEAR = {columns:[0,1,2,3,4,5,6,8,10,12,13],rows:[0,3,4,5,6,7,8,9,10,11,12,13.5,15,16]};
 const FAR = {columns:[0,3,7,10,13],rows:[0,3,4,6,9,11,12,14,16]};
 
 /** `far` is the same person with fewer sides, no fingers and a painted mouth, for the back of the crowd and for corpses. */
@@ -125,13 +125,13 @@ export function infected(look:Variant,far=false) {
     }
     if(haired) {
       // Matted, and torn out in places.
-      const hair=over(f,wrap,{columns:far?FAR.columns:[0,2,4,6,8,10,12,13],rows:far?[9,11,12,14,16]:[7,9,11,12,14,16],crown:true,
+      const hair=over(f,wrap,{columns:far?FAR.columns:[0,2,4,6,8,10,12,13],rows:far?[9,11,12,14,16]:[7,9,11,12,13.5,15,16],crown:true,
         thick:(turn,h)=>1.35*smooth((h-line(turn))/2.2)*(.75+.5*Math.sin(turn*.13+cell)*Math.sin(h*.9+cell*2))-.35});
       t.wear(bone_,place(hair),{cavity:1.4});
       if(!far) {
         const locks=new Clay();
-        for(const [x,z,long] of [[-7.4,1.5,9],[7.6,-1,11],[-6.6,-6.5,13],[6,-7.6,12],[4.6,7.6,6]] as const)
-          cord(locks,[[x*.92*f.size,19*f.size,z*.92*f.size+1],[x*1.12*f.size,(17-long*.4)*f.size,z*1.1*f.size+1.4],[x*1.06*f.size,(17-long)*f.size,z*1.12*f.size+1]],k=>1.5*(1-.8*k),3,(p,dir)=>new T.Vector3(p[0],0,p[2]).cross(dir),.35,(k,j)=>wrap(150+j*2,20-k*4));
+        for(const [x,z,long] of [[-7.4,1.5,9],[7.4,-3.4,11],[-6.6,-6.5,13],[6,-7.6,12],[6.6,4.6,7]] as const)
+          cord(locks,[[x*.88*f.size,18.6*f.size,z*.88*f.size],[x*1.12*f.size,(17-long*.4)*f.size,z*1.1*f.size+1],[x*1.08*f.size,(17-long)*f.size,z*1.12*f.size+1]],k=>.3+2.4*k*(1.02-k),3,(p,dir)=>new T.Vector3(p[0],0,p[2]).cross(dir),.35,(k,j)=>wrap(150+j*2,20-k*4));
         t.wear(bone_,place(locks),{cavity:0});
       }
     }
