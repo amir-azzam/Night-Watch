@@ -1,6 +1,3 @@
-// Where an off-screen marker sits: on the line from the middle of the screen to its target, at
-// the edge of the window, pulled in far enough that it never lies over part of the HUD. Markers
-// that would lie on each other slide along the edge, and each keeps pointing the way it did.
 export interface Box { left: number; top: number; right: number; bottom: number }
 
 export interface Arrow { x: number; y: number; angle: number; kind: 'mate' | 'loot' | 'goal'; label: string }
@@ -13,9 +10,9 @@ export const PILL = { width: 60, height: 21 };
 export const TIP = { x: 33, y: 16, size: 14 };
 /** How near the window edge the middle of a pill may come. */
 const INSET = { left: 54, right: 54, top: 30, bottom: 34 };
-const SPACE = 2; // px kept clear between two markers
-const STEP = 8; // px of one slide along the edge
-const LOOT_SLIDE = 480; // px. A loot marker that must slide further than this is left out.
+const SPACE = 2;
+const STEP = 8;
+const LOOT_SLIDE = 480;
 
 const EDGE = 40; // from the window edge
 const GAP = 22; // from the HUD, about half a marker
@@ -41,7 +38,6 @@ export function placeMarker(width: number, height: number, dx: number, dy: numbe
   return { x: x + dx * k, y: y + dy * k };
 }
 
-/** The two rectangles a marker covers, its pill and its tip. */
 export function markerBoxes(a: Pick<Arrow, 'x' | 'y' | 'angle'>): Box[] {
   const tx = a.x + Math.cos(a.angle) * TIP.x, ty = a.y + Math.sin(a.angle) * TIP.y;
   return [
@@ -94,7 +90,6 @@ export function layoutMarkers(width: number, height: number, wants: Want[], bloc
       top: -Math.min(...reachOf.map((b) => b.top)), bottom: Math.max(...reachOf.map((b) => b.bottom)),
     };
     const shut = blocks.map((b) => ({ left: b.left - ext.right, right: b.right + ext.left, top: b.top - ext.bottom, bottom: b.bottom + ext.top }));
-    /** Where the line from the middle towards (dx, dy) puts a pill. */
     const at = (tx: number, ty: number) => {
       const p = placeMarker(width, height, tx, ty, shut, SPACE);
       return { x: clampX(p.x), y: clampY(p.y) };
@@ -108,7 +103,6 @@ export function layoutMarkers(width: number, height: number, wants: Want[], bloc
     for (let slide = STEP; !spot && slide <= reach; slide += STEP) {
       for (const way of [slide, -slide]) {
         const edge = alongEdge(width, height, start + way);
-        // Pulled off the HUD again, along the line to that point of the edge.
         const p = at(edge.x - width / 2, edge.y - height / 2);
         if (free(p)) {
           spot = p;

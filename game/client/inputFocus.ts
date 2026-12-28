@@ -1,6 +1,4 @@
-// One rule for who a key press belongs to: the game, or a control the player is using. While the
-// settings are open or a form field has focus the game hears nothing, and everything it was
-// holding is dropped. Every key listener of the game asks here.
+// Every key listener of the game asks here whether a press is the game's or a control's.
 
 let settingsOpen = false;
 const listeners = new Set<() => void>();
@@ -20,7 +18,6 @@ export function setSettingsOpen(open: boolean) {
   if (open) interrupt();
 }
 
-/** What a key event or focus change is aimed at, as far as this rule cares. */
 type Target = { tagName?: string; isContentEditable?: boolean } | null;
 
 export function isFormField(target: EventTarget | null) {

@@ -34,7 +34,6 @@ export function collide(map: MapDef, x: number, y: number, r: number, out: { x: 
   return hit;
 }
 
-/** Looks outward in rings for somewhere the circle fits. */
 function freeSpot(map: MapDef, x: number, y: number, r: number, out: { x: number; y: number }) {
   for (let far = 8; far <= 800; far += 8) {
     for (let k = 0; k < 24; k++) {
@@ -65,7 +64,6 @@ const TOUCH = 0.001;
 
 type Axis = 'x' | 'y';
 const OTHER: Record<Axis, Axis> = { x: 'y', y: 'x' };
-/** The span a solid blocks on one axis for a circle of radius r. */
 const span = (s: Rect, axis: Axis, r: number): [number, number] =>
   (axis === 'x' ? [s.x0 - r, s.x1 + r] : [s.y0 - r, s.y1 + r]);
 
@@ -123,7 +121,7 @@ function exitAlong(map: MapDef, axis: Axis, corner: { x: number; y: number }, st
     // Just short of the start, so the wall is found where two faces only meet.
     const end = faceEnd(map, wall, at, step[wall], from - back * TOUCH * 2, back, r);
     if (end === null || Math.abs(end - corner[axis]) > POCKET || end < r || end > MAP_SIZE - r) return null;
-    if ((stopAhead(map, axis, at, from, back, r) - end) * back < -TOUCH) return null; // something is in the way
+    if ((stopAhead(map, axis, at, from, back, r) - end) * back < -TOUCH) return null;
     const gained = (stopAhead(map, wall, end, at, step[wall], r) - at) * step[wall];
     if (gained >= r * 2) return end;
     at += gained * step[wall];
@@ -152,7 +150,6 @@ function wayOut(map: MapDef, x: number, y: number, sx: number, sy: number, r: nu
   if (!wallX && !wallY) return null;
   const corner = { x, y };
   if (!(wallX && wallY)) {
-    // Sliding along one wall: is there a corner before it ends?
     const held: Axis = wallX ? 'x' : 'y', free = OTHER[held];
     const stop = stopAhead(map, free, pos[held], pos[free], step[free], r);
     const end = faceEnd(map, held, pos[held], step[held], pos[free], step[free], r);
@@ -184,7 +181,6 @@ function wayOut(map: MapDef, x: number, y: number, sx: number, sy: number, r: nu
 export function slideMove(
   map: MapDef, fromX: number, fromY: number, dx: number, dy: number, r: number, out: { x: number; y: number }, walking = false,
 ): boolean {
-  // Something that starts inside a prop is pushed out first.
   let hit = collide(map, fromX, fromY, r, at);
   let { x, y } = at;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 30));
@@ -193,7 +189,6 @@ export function slideMove(
     let mx = sx, my = sy;
     const back = walking && sx && sy ? wayOut(map, x, y, sx, sy, r) : null;
     if (back) {
-      // One axis turns round, at the same speed, and stops exactly at the end of the wall.
       if (back.axis === 'x') mx = back.dir * Math.min(Math.abs(sx), back.left);
       else my = back.dir * Math.min(Math.abs(sy), back.left);
       hit = true;

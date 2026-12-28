@@ -1,20 +1,17 @@
-// Your own hero moves the moment you press, and the server has the last word. The server says
-// which input its position includes, so it is compared with where you were when you sent that
-// input, not with where you are now. Comparing with now would drag the hero backward by the ping.
+// The server's position is compared with where the hero was when the input it includes was sent.
+// Comparing with now would drag the hero backward by the ping.
 import { DODGE } from '../shared/data/rules';
 import { HERO_BODY, blocked, type MapDef } from '../shared/data/map';
 import { collide, slideMove } from '../server/sim/geometry';
 
 type Point = { x: number; y: number };
 
-/** Share of the remaining error taken out by each snapshot. */
 const GAIN = 0.3;
 /** Further off than this is a teleport, a rewind or a respawn. */
 const SNAP = 250;
 /** Off by more than this with a prop in between, the screen took another way round it. */
 const ACROSS = 40;
 
-/** Whether the straight line between two places goes through something solid. */
 function crosses(map: MapDef, a: Point, b: Point) {
   const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 10);
   for (let i = 1; i < steps; i++) {
@@ -40,7 +37,6 @@ export interface Report {
   x: number; y: number;
   /** When the input this position includes was sent. */
   sentAt: number;
-  /** The server is steering a dash. */
   dashing: boolean;
 }
 
@@ -59,7 +55,6 @@ export class Predictor {
     this.following = false;
   }
 
-  /** Starts the dodge at once. The server starts its own when the key reaches it. */
   dodge(now: number, move: Point, facing: Point) {
     const len = Math.hypot(move.x, move.y);
     const dx = len ? move.x / len : facing.x, dy = len ? move.y / len : facing.y;
@@ -67,7 +62,6 @@ export class Predictor {
     this.ownDodgeAt = now;
   }
 
-  /** One drawn frame. */
   step(start: Point, s: Step): Point {
     const pos = (this.pos ??= { x: start.x, y: start.y });
     this.map = s.map;
@@ -95,7 +89,7 @@ export class Predictor {
       if (far > r) {
         pos.x = x + ((pos.x - x) / far) * r;
         pos.y = y + ((pos.y - y) / far) * r;
-        // The circle may run through a prop.
+        // The arena circle may run through a prop.
         collide(s.map, pos.x, pos.y, HERO_BODY, pos);
       }
     }
@@ -104,7 +98,6 @@ export class Predictor {
     return pos;
   }
 
-  /** Takes in one new snapshot. */
   correct(now: number, report: Report) {
     const pos = this.pos;
     if (!pos) return;

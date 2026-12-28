@@ -1,15 +1,12 @@
-// Text and bars that stay the same size whatever the camera does: hero labels, enemy health and
-// damage numbers, on a 2D canvas laid over the 3D one. The hero labels are placed first and drawn
-// last, and the numbers make room for them.
+// Hero labels are placed first and drawn last: the damage numbers make room for them.
 import { overlaps, type Box } from '../markers';
 import type { Stage } from './stage';
 
 /** Hits on one target within this many seconds add up into the total shown. */
 export const WINDOW = 0.35;
-/** A number stays this long after the last hit. */
 export const LINGER = 0.7;
 export const NUMBER_CAP = 24;
-const RISE = 22; // px a new number climbs
+const RISE = 22;
 const RISE_SECONDS = 0.25;
 const FONT = '"IBM Plex Sans", system-ui, sans-serif';
 /** Your own hero's body around its chest, which numbers keep off. */
@@ -18,7 +15,7 @@ const BODY = { x: 26, up: 46, down: 34 };
 export interface Hit { x: number; y: number; up: number; value: number; key: number; big: boolean }
 export interface Total extends Hit { bornAt: number; windowAt: number; hitAt: number }
 
-/** One running total per target, the boss under key -1. Never more than `NUMBER_CAP` of them. */
+/** Key -1 is the boss, whose total is never evicted. */
 export class Ledger {
   private totals = new Map<number, Total>();
 
@@ -42,7 +39,6 @@ export class Ledger {
     this.totals.set(hit.key, { ...hit, bornAt: now, windowAt: now, hitAt: now });
   }
 
-  /** Drops the stalest small number. A big one only gives way to another big one. */
   private makeRoom(big: boolean) {
     let victim: Total | undefined;
     for (const t of this.totals.values()) {
@@ -53,7 +49,6 @@ export class Ledger {
     return !!victim;
   }
 
-  /** The totals still on show, boss first, then the big ones, then the latest hit. */
   live(now: number) {
     for (const [key, t] of this.totals) if (now - t.hitAt >= LINGER) this.totals.delete(key);
     const rank = (t: Total) => (t.key === -1 ? 2 : t.big ? 1 : 0);
@@ -73,7 +68,7 @@ export interface Tag {
   hp: number; // 0 to 1
   hpColor: string;
   shield: number; // 0 to 1, no bar at 0
-  status: string; // Down 7, Reviving, Away, or nothing
+  status: string;
   mine: boolean;
 }
 
@@ -101,7 +96,6 @@ export function stackTags(anchors: Anchor[], lifts: Map<number, number>) {
     const box = (lift: number) => tagBox(px, py, width, status, lift);
     const hits = (lift: number, room: number) => placed.filter((p) => overlaps(box(lift), p.box, room));
     let lift = lifts.get(id) && hits(0, HOLD).length ? lifts.get(id)! : 0;
-    // Just above whatever is in the way, until nothing is.
     for (let under = hits(lift, 0); under.length; under = hits(lift, 0)) {
       lift = Math.ceil(box(0).bottom - Math.min(...under.map((p) => p.box.top))) + 2;
     }
@@ -201,12 +195,11 @@ export class Overlay {
     return this.g.measureText(text).width;
   }
 
-  /** A hero's name, health, shield and state. Drawn by `drawTags`, on top of the rest. */
+  /** Only queued here. `drawTags` paints it. */
   hero(tag: Tag) {
     this.tags.push(tag);
   }
 
-  /** A hit on an enemy. */
   hurt(x: number, y: number, up: number, value: number, key: number, big = false) {
     if (value >= 1) this.ledger.add(this.time, { x, y, up, value, key, big });
   }
@@ -221,7 +214,7 @@ export class Overlay {
     return placed.map((p) => ({ ...p, ...anchors.find((a) => a.id === p.id)! }));
   }
 
-  /** `spare` is your own hero's sim position. Numbers keep off the body and off every label. */
+  /** `spare` is your own hero's sim position. */
   drawNumbers(dt: number, spare?: { x: number; y: number }) {
     this.time += dt;
     const reserved = this.layTags().map((t) => t.box);
