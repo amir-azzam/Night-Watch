@@ -1,8 +1,5 @@
-// Every zombie, in a handful of draw calls. The skeleton's clips are baked once into a texture of
-// bone matrices, shared by every body, and each instance only says which two frames to blend.
-// The same joint layout drives the infected and the crew.
 import * as THREE from 'three';
-import { BURST, ENEMIES, RUSH, SLAM, SPIT } from '../../shared/data/enemies';
+import { BURST, ENEMIES, ENEMY_CAPACITY, RUSH, SLAM, SPIT } from '../../shared/data/enemies';
 import { EF, type TelegraphSnap } from '../../shared/protocol';
 import { ENEMY_TYPES, type EnemyTypeId } from '../../shared/types';
 import { easeAngle } from '../anim/direction';
@@ -12,21 +9,18 @@ import { S } from './stage';
 import { bake, infected, kinds as KINDS, loops, strideLength, type Walker, type Variant, type Clip } from './characters/infected';
 
 export type ZombieClip = Clip | 'rise';
-const CAP = 420;
 const CORPSE_CAP = 40;
-/** Set by the server on a runner while it rushes. The same bit as EF.rush in shared/protocol.ts. */
-const RUSH_FLAG = 32;
-// Triangles the whole frame may hold. Everyone gets the light model first, and whoever matters most
-// gets the full one from what the scene leaves over. Some is held back, since the scene is last frame's.
+const BATCH_CAPACITY = ENEMY_CAPACITY + CORPSE_CAP;
+
 const SCENE_TRIANGLES = 560_000;
-const HOLD = 1.15; // a full model gives way only to someone this much more important
-const NEAR = 760; // units from your hero. Beyond this nobody can tell the two apart.
+const MELEE_RANGE = 150;
+const HOLD = 1.15;
+const NEAR = 760;
 const RISE_SECONDS = .7;
 const WALKERS = Object.keys(KINDS) as Walker[];
 const TINTS = [[1,1,1],[.8,.88,.98],[.95,.86,.76],[1.1,1.02,.9],[.76,.72,.72]] as const;
 type Poses = ReturnType<typeof bake>;
 
-/** The painted clothes, skin and faces. Tests run without a page and see plain cloth. */
 function painted() {
   const map = typeof document === 'undefined' ? new THREE.Texture() : new THREE.TextureLoader().load('models/infected.webp');
   map.colorSpace = THREE.SRGBColorSpace;
@@ -42,9 +36,9 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         uniform highp sampler2D bones;
         varying vec3 clothP;
         attribute vec3 zcolor;
-        attribute vec4 rig;    // bone, wears the paint, glows, kind (0 cloth, 1 skin, 2 eye, 3 shin gel)
-        attribute vec3 frames; // from, to, blend
-        attribute vec4 tint;   // color of the clothes, and 1 during a rush
+        attribute vec4 rig;
+        attribute vec3 frames;
+        attribute vec4 tint;
         attribute vec4 flash;
         varying vec3 vZed;
         varying float vGlow;
@@ -66,11 +60,11 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         vDead = max(0.,-flash.a);
         vZed = zcolor;
         vKind = rig.w;
-        // Skin takes little of the color that sets the clothes apart.
+
         vWear = vec4(mix(tint.rgb, vec3(1.), rig.w > .5 ? .7 : 0.), rig.y);
         vFlash = vec4(flash.rgb, max(0.,flash.a));
         rawGlow = rig.z;
-        // Only the gel in the shins lights up, and only while it runs its rush.
+
         vGlow = (rig.z + (rig.w > 2.5 ? 1.5 * tint.w : 0.)) * (1. - vDead);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -78,7 +72,7 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
         const vec3 luma = vec3(.35,.5,.15);`)
       .replace('#include <map_fragment>', `
         vec3 ink = texture2D(map, vMapUv).rgb;
-        // Threads of darker gel run under the surface of every lump.
+
         float cell = sin(clothP.x*.9+sin(clothP.y*.7)*1.6)*cos(clothP.y*.8+sin(clothP.z*.9)*1.4);
         vec3 lump = vZed * mix(vec3(.9), vec3(.92,.66,.66) * (.5 + .5*smoothstep(-.7,.6,cell)), step(.01,rawGlow));
         diffuseColor.rgb = mix(lump, pow(ink,vec3(.92)) * .94 * vWear.rgb * vZed, vWear.a);
@@ -95,15 +89,15 @@ function animated(material: THREE.Material, uniforms: { bones: { value: THREE.Te
       .replace('#include <emissivemap_fragment>', `
         vec3 eye = normalize(vViewPosition);
         float facing = saturate(dot(normal, eye));
-        // Gel lets light through where it is thick, and catches one hard highlight because it is wet.
+
         float wet = pow(saturate(dot(reflect(-eye,normal), normalize(vec3(-.3,.86,.42)))),24.);
         float gelled = step(.01,vGlow)*(1.-vWear.a*.75);
         totalEmissiveRadiance += vGlow * vec3(1.,.09,.06) * (.1+.9*facing*facing*facing+.35*smoothstep(.2,.9,cell));
-        // Skin is damp, and an eye is wet.
+
         totalEmissiveRadiance += (1.-vDead) * wet * (vKind > 1.5 && vKind < 2.5 ? vec3(.5,.42,.38) : vKind > .5 && vKind < 1.5 ? vec3(.05,.046,.04) : vec3(0.));
         totalEmissiveRadiance += gelled * (1.-vDead) * (wet*vec3(1.,.8,.74)*.7 + pow(1.-facing,3.)*vec3(.16,.012,.012));`)
       .replace('#include <opaque_fragment>', `
-        // Enough sky on the shoulders to lift each one off the one behind.
+
         outgoingLight += diffuseColor.rgb*.14;
         outgoingLight += vec3(.07,.076,.09)*(1.-vDead)*pow(1.-facing,3.)*(.3+.7*saturate(normal.y));
         #include <opaque_fragment>`);
@@ -120,20 +114,20 @@ interface Zombie {
   moving: boolean;
   hp: number;
   flags: number;
-  phase: number; // seconds into the loop
+  phase: number;
   clip: ZombieClip;
   clipT: number;
-  from: ZombieClip; // the clip it is blending out of
+  from: ZombieClip;
   fromT: number;
   blend: number;
   hitT: number;
   attackT: number;
-  swell: number; // seconds since it started to burst
+  swell: number;
   seed: number;
-  windup: number; // the telegraph it is winding up for, 0 if none
+  windup: number;
   rushing: boolean;
   biting: boolean;
-  near: boolean; // drawn with the full model
+  near: boolean;
   riseT: number;
 }
 
@@ -149,12 +143,11 @@ interface Body {
   count: number;
 }
 
-/** Someone in view, and how much they matter to the picture. */
-interface Shown { z: Zombie; sink: number; variant: Variant; score: number }
+interface Shown { z: Zombie; sink: number; variant: Variant; score: number; distance: number }
 
 export class Horde {
   private poses: Poses | null = null;
-  // By variant, and once more with ' far' for the lighter model.
+
   private bodies = new Map<string, Body>();
   private focus: { x: number; y: number } | undefined;
   private uniforms = { bones: { value: null as THREE.Texture | null } };
@@ -168,7 +161,7 @@ export class Horde {
   private pos = new THREE.Vector3();
   private size = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
-  // What the camera saw in the last frame. Nobody outside it is drawn.
+
   private view: THREE.Frustum | null = null;
   private eye = new THREE.Vector3();
   private renderer: THREE.WebGLRenderer | null = null;
@@ -182,11 +175,10 @@ export class Horde {
   readonly counts = { deaths: 0, hits: 0, attacks: 0 };
 
   constructor(private scene: THREE.Scene, private sound: (name: Sfx) => void) {
-    // A soft disc under each one stands in for a cast shadow, which would double the triangles.
     this.shadows = new THREE.InstancedMesh(
       new THREE.CircleGeometry(0.34, 10).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }),
-      CAP + CORPSE_CAP,
+      BATCH_CAPACITY,
     );
     this.shadows.frustumCulled = false;
     this.shadows.count = 0;
@@ -208,21 +200,20 @@ export class Horde {
   private build(poses: Poses) {
     this.poses = poses;
     this.uniforms.bones.value = poses.texture;
-    const material = new THREE.MeshLambertMaterial({ map: painted(), side: THREE.DoubleSide }); // torn cloth shows its inside
+    const material = new THREE.MeshLambertMaterial({ map: painted(), side: THREE.DoubleSide });
     animated(material, this.uniforms);
     for (const type of WALKERS) {
       for (const variant of KINDS[type].bodies) for (const far of [false, true]) {
         const geometry = infected(variant, far);
         geometry.setAttribute('zcolor', geometry.attributes.color);
         geometry.deleteAttribute('color');
-        const cap = type === 'brute' ? 60 : type === 'bloater' || type === 'spitter' ? 120 : CAP;
         const attribute = (name: string, size: number) => {
-          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size).setUsage(THREE.DynamicDrawUsage);
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(BATCH_CAPACITY * size), size).setUsage(THREE.DynamicDrawUsage);
           geometry.setAttribute(name, a);
           return a;
         };
         const frames = attribute('frames', 3), tint = attribute('tint', 4), flash = attribute('flash', 4);
-        const mesh = new THREE.InstancedMesh(geometry, material, cap);
+        const mesh = new THREE.InstancedMesh(geometry, material, BATCH_CAPACITY);
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -231,6 +222,12 @@ export class Horde {
         this.bodies.set(far ? variant + ' far' : variant, { type, mesh, frames, tint, flash, triangles: geometry.attributes.position.count / 3, count: 0 });
       }
     }
+  }
+
+  get submitted() {
+    let count = 0;
+    for (const { mesh } of this.bodies.values()) count += mesh.count;
+    return count;
   }
 
   has(id: number) {
@@ -242,7 +239,6 @@ export class Horde {
     return KINDS[type as Walker]?.height ?? 1.62;
   }
 
-  /** `rises` says it appeared well inside the view, so something summoned it out of the ground. */
   private add(e: Lerped, type: Walker, rises: boolean): Zombie {
     const seed = (e.id * 0.618) % 1;
     const z: Zombie = {
@@ -256,7 +252,6 @@ export class Horde {
 
   /** `heroes` are who they face, `focus` the hero the camera follows, all in sim units. */
   update(list: Lerped[], heroes: { x: number; y: number; ls: number }[], telegraphs: TelegraphSnap[], focus: { x: number; y: number } | undefined, dt: number) {
-    // The first snapshot of a run or of a new place is not a summoning.
     const settled = this.zombies.size > 0;
     this.focus = focus;
     this.damage.length = 0;
@@ -273,7 +268,7 @@ export class Horde {
     for (const [id, z] of this.zombies) {
       if (present.has(id)) continue;
       this.zombies.delete(id);
-      // Gone while well inside the view means it died. Otherwise it only left the area we are sent.
+
       if (focus && Math.abs(z.x - focus.x) < 1150 && Math.abs(z.y - focus.y) < 700) this.die(z);
     }
     this.draw(dt);
@@ -288,7 +283,6 @@ export class Horde {
     this.corpses.push({ ...z, rushing: false, age: 0 });
   }
 
-  /** A new hostile warning tells which zombie is attacking, so it can wind up until it lands. */
   private watch(telegraphs: TelegraphSnap[]) {
     const live = this.liveTelegraphs;
     live.clear();
@@ -299,7 +293,7 @@ export class Horde {
       const type: Walker | null = t.len > 0 ? (t.r <= ENEMIES.runner.radius ? 'runner' : null)
         : t.r === SPIT.radius ? 'spitter' : t.r === SLAM.radius ? 'brute' : t.r === BURST.radius ? 'bloater' : null;
       if (!type) continue;
-      // A spit lands away from the spitter. The others warn from where the zombie stands.
+
       const reach = type === 'spitter' ? SPIT.range + 120 : type === 'runner' ? RUSH.within : SLAM.range + 100;
       let best: Zombie | null = null, bestD = reach ** 2;
       for (const z of this.zombies.values()) {
@@ -354,7 +348,7 @@ export class Horde {
       toward = Math.atan2(p.y - e.y, p.x - e.x);
     }
     const biting = z.biting = nearest < (ENEMIES[z.type].radius + 55) ** 2;
-    // Walking faces the way it goes, attacking faces the hero.
+
     if (z.moving && !biting && moved > dt * 20) toward = Math.atan2(e.y - z.y, e.x - z.x);
     z.facing = easeAngle(z.facing, toward, dt, 8);
     z.x = e.x;
@@ -364,7 +358,7 @@ export class Horde {
     z.swell = e.flags & EF.swell ? z.swell + dt : 0;
 
     const stunned = !!(e.flags & EF.stun);
-    z.rushing = z.type === 'runner' && !stunned && (e.flags & RUSH_FLAG) !== 0;
+    z.rushing = z.type === 'runner' && !stunned && (e.flags & EF.rush) !== 0;
     const clip: ZombieClip = z.riseT < RISE_SECONDS ? 'rise'
       : stunned ? 'idle'
       : z.rushing ? 'sprint'
@@ -398,11 +392,9 @@ export class Horde {
     return c.from + Math.min(c.frames - 1, Math.floor((loops(clip) ? k % 1 : Math.min(1, k)) * c.frames));
   }
 
-  /** Put someone on the list for this frame, unless the camera cannot see them. */
   private show(z: Zombie, sink: number) {
-    if (this.shown.length >= CAP + CORPSE_CAP) return;
     const kind = KINDS[z.type];
-    // Room for raised arms, and for the camera to move before the next frame.
+
     this.sphere.center.set(z.x * S, kind.height * .5, z.y * S);
     this.sphere.radius = kind.height * .8 + .6;
     if (this.view && !this.view.intersectsSphere(this.sphere)) return;
@@ -410,17 +402,22 @@ export class Horde {
     const threat = z.clip === 'die' ? .5 : z.rushing || z.windup || z.swell ? 1.8 : z.biting ? 1.5 : 1;
     const size = this.view ? kind.height / Math.max(1, this.eye.distanceTo(this.sphere.center)) : kind.height;
     const score = away > (z.near ? NEAR * HOLD : NEAR) ? 0 : size * threat * (2 - Math.min(1, away / NEAR)) * (z.near ? HOLD : 1);
-    this.shown.push({ z, sink, score, variant: kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length] });
+    this.shown.push({ z, sink, score, distance: z.clip === 'die' ? Infinity : away, variant: kind.bodies[Math.floor(z.seed * 7919) % kind.bodies.length] });
   }
 
-  /** Decide who gets the full model: those who matter most, for as long as the frame has room. */
   private rank() {
     const cost = (variant: string) => this.bodies.get(variant)!.triangles;
     // The counters still hold the whole of the last frame. What was not ours is what the scene needs.
     const scene = this.renderer ? Math.max(0, this.renderer.info.render.triangles - this.drawnTriangles) : 0;
     let room = SCENE_TRIANGLES - scene;
-    for (const { variant } of this.shown) room -= cost(variant + ' far');
-    this.shown.sort((a, b) => b.score - a.score || a.z.id - b.z.id);
+    let closest = NEAR;
+    for (const { variant, distance } of this.shown) {
+      room -= cost(variant + ' far') + this.shadows.geometry.index!.count / 3;
+      closest = Math.min(closest, distance);
+    }
+    const priorityRange = Math.max(MELEE_RANGE, closest);
+    const priority = ({ distance }: Shown) => distance <= priorityRange ? distance : Number.MAX_VALUE;
+    this.shown.sort((a, b) => priority(a) - priority(b) || b.score - a.score || a.z.id - b.z.id);
     for (const { z, variant, score } of this.shown) {
       const extra = cost(variant) - cost(variant + ' far');
       z.near = score > 0 && room >= extra;
@@ -435,11 +432,9 @@ export class Horde {
     for (const body of this.bodies.values()) body.count = 0;
     const put = ({ z, sink, variant }: Shown) => {
       const body = this.bodies.get(z.near ? variant : variant + ' far')!;
-      const i = body.count;
-      if (i >= body.mesh.instanceMatrix.count) return;
-      body.count++;
+      const i = body.count++;
       const swell = z.swell ? 1 + Math.min(0.25, z.swell / BURST.swell / 4) + 0.06 * Math.sin(z.swell * 40) : 1;
-      // No two are quite the same height.
+
       const scale = this.scale(z);
       this.quat.setFromAxisAngle(this.up, Math.atan2(Math.cos(z.facing), Math.sin(z.facing)));
       const tremble = z.flags & EF.stun ? Math.sin(z.phase * 90 + z.seed * 20) * 0.02 : 0;
@@ -449,7 +444,7 @@ export class Horde {
       body.mesh.setMatrixAt(i, this.matrix);
       const tint = TINTS[Math.floor(z.seed * 131) % TINTS.length];
       body.tint.setXYZW(i, tint[0], tint[1], tint[2], z.rushing ? 1 : 0);
-      // Zombies are under fire most of the time, so every tint is faint. Your hero has to stand out.
+
       if(z.clip==='die') body.flash.setXYZW(i,0,0,0,-Math.min(1,z.clipT*2.8));
       else if (z.hitT < 0.06) body.flash.setXYZW(i, 1, 0.82, 0.74, 0.1);
       else if (z.swell) body.flash.setXYZW(i, 0.77, 0.12, 0.1, 0.36);

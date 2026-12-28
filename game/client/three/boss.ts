@@ -1,7 +1,3 @@
-// The Hive Mother: the waste tank of ward 3, full of used gel, dragging itself on ropes of it.
-// Below half health the drum splits into three plates, and a long arm makes the claw sweep.
-// Built from primitives. Nests and supply pods are here too, being the other
-// things the horde brings that are not zombies.
 import * as THREE from 'three';
 import { BOSS } from '../../shared/data/boss';
 import { ENEMIES } from '../../shared/data/enemies';
@@ -13,14 +9,13 @@ import { box, mesh, rod } from './shapes';
 import { claw, colony, enamel, hatch, jelly, pipes, plate, rupture, spill, tendril, viscera, webs } from './characters/waste';
 import { S } from './stage';
 
-// The gel is the same two colours on every infected thing. Never green: green is healing.
 const GLOW = 0xff5a4a;
 const RADIUS = ENEMIES.hive_mother.radius * S;
-/** The long arm reaches as far as the claw sweep does. */
+
 const ARM = BOSS.sweepRange * S;
-/** The tear and the core light up this colour while she is stunned. */
+
 const OPEN = 0xf58a76;
-/** The arm holds back for this share of the warning, then crosses the cone in what is left of it. */
+
 const WIND = 0.75;
 const SWING = BOSS.sweepWarn * (1 - WIND);
 const SPLIT_SECONDS = 2;
@@ -36,26 +31,22 @@ const ease = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * 
 export class Claw {
   /** Where the arm points, how far it is out (0.3 to 1) and how high. Null while it is put away. */
   pose: { at: number; out: number; lift: number } | null = null;
-  /** The cone it is acting out. */
   private cone: Cone | null = null;
   private done = -1;
   private progress = 0;
-  private share = 0; // of the arc it has crossed
-  private from = 0; // where it pointed when it took up the cone
-  private start = 0; // the edge of the cone it crosses from
+  private share = 0;
+  private from = 0;
+  private start = 0;
 
   update(warnings: readonly Cone[], dt: number) {
-    // No other hostile warning is a cone.
     const cones = warnings.filter((t) => !t.o && t.arc > 0 && t.id !== this.done);
     const live = this.cone && cones.find((t) => t.id === this.cone!.id);
     const next = cones.find((t) => t.id !== this.cone?.id);
     if (!this.cone && next) this.take(next);
     else if (live) {
-      // Snapshots come in steps. Between two of them the arm keeps its own time, but never runs far ahead.
       this.progress = Math.max(live.p, Math.min(this.progress + dt / BOSS.sweepWarn, live.p + 0.09));
       this.share = Math.max(this.share, Math.min(1, (this.progress - WIND) / (1 - WIND), this.share + (dt / SWING) * 2));
     } else if (this.cone) {
-      // Gone. It landed if the swing had begun, or if the next one is already here. Otherwise it was called off.
       if (this.share > 0 || next) this.share += dt / SWING;
       else this.drop();
     }
@@ -71,7 +62,7 @@ export class Claw {
 
   private take(cone: Cone) {
     const edge = cone.a + cone.arc / 2, turn = 2 * Math.PI;
-    // Out of rest it starts where the arc does. From a cone just crossed it goes on round the same way.
+
     this.pose ??= { at: edge, out: 0.3, lift: 0 };
     this.from = this.pose.at;
     this.start = this.from - (((this.from - edge) % turn) + turn) % turn;
@@ -142,7 +133,7 @@ class Tank {
     }
     this.plates=[0,1,2].map(i=>plate(r,i,this.stencil));
     this.needle.position.set(-.69,2.23,1.34);
-    // The tear is in the front plate and goes with it.
+
     this.tear.position.set(0,0,r+.02);
     this.plates[0].add(this.tear);
     this.lid.position.set(-r*.88,2.76,-r*.84);
@@ -169,7 +160,6 @@ class Tank {
     }
   }
 
-  /** The claw sweep. `facing` is the tank's own turn, which the arm does not follow. */
   private reach(claw: Claw['pose'], facing: number) {
     this.arm.visible = !!claw;
     if (!claw) return;
@@ -187,7 +177,6 @@ class Tank {
     b.rotation.set(state.moving ? 0.07 : 0, 0, state.moving ? Math.sin(t * 3) * 0.05 : Math.sin(t) * 0.02);
     let swell = 1 + Math.sin(t * 2.6) * 0.012;
     if (state.mark > 0) {
-      // Winding up: it rocks back on its ropes and trembles.
       const k = Math.min(1, state.mark);
       b.rotation.x = -0.28 * k;
       b.position.x = Math.sin(t * 45) * 0.06 * k;
@@ -222,11 +211,10 @@ class Tank {
       const reach = 1 + Math.sin(t * 2 + i * 1.3) * 0.05;
       rope.scale.set(reach, 1, reach);
     });
-    // Stunned, the heart is what lights up. The gel round it only warms, so the plates and strands keep their edges.
+
     this.liquid.material.emissive.setHex(state.hit<.09?0x9c3029:state.mark>0?0xc93c30:state.stunned?0xa02a24:0x861820);
     this.heart.material.emissive.setHex(state.hit<.09?0xd0564a:state.stunned?OPEN:state.mark>0?GLOW:0xb82a26);
 
-    // The split: the drum comes apart into three plates that lean out on the gel.
     this.split = state.broken ? Math.min(1, this.split + dt / SPLIT_SECONDS) : 0;
     const apart = this.split * this.split * (3 - 2 * this.split);
     this.core.visible = state.broken;
@@ -237,7 +225,7 @@ class Tank {
       const lean = 0.16 * apart + (dead ? Math.min(1, state.death / 2) * 1.1 : 0);
       plate.rotation.set(Math.cos(a) * lean, 0, -Math.sin(a) * lean);
     });
-    // Stunned, the tear opens wide and the core shows: the moment to hit her.
+
     const open = state.stunned ? 2.3 : 1;
     this.tear.scale.x += (open - this.tear.scale.x) * Math.min(1, dt * 10);
     this.tear.scale.z = .75 + .25 * this.tear.scale.x + .08 * Math.sin(t * 2.6);
@@ -254,7 +242,6 @@ class Tank {
     }
     this.reach(dead ? null : state.claw, this.root.rotation.y);
     if (dead) {
-      // It topples, the gel runs out across the floor and the glow goes.
       const k = Math.min(1, state.death / 2);
       b.rotation.z = 1.25 * k * k;
       b.position.set(-0.6 * k, -0.35 * k, 0);
@@ -280,7 +267,6 @@ const pod = () => mesh([
 
 type Hero = { id: number; x: number; y: number; ls: number };
 
-/** The tank, the nests and the pods, keyed by enemy id. */
 export class Fixtures {
   private mounds = new Map<number, Mound>();
   private tank: Tank | null = null;
@@ -302,7 +288,7 @@ export class Fixtures {
 
   constructor(private scene: THREE.Scene) {}
 
-  update(list: Lerped[], boss: BossSnap | null, warnings: TelegraphSnap[], heroes: Hero[], nestType: number, podType: number, bossType: number, dt: number) {
+  update(list: Lerped[], boss: BossSnap | null, warnings: TelegraphSnap[], heroes: Hero[], nestType: number, podType: number, bossType: number, dt: number, won: boolean) {
     this.clock += dt;
     const present = new Set<number>();
     let tankSeen: Lerped | null = null;
@@ -332,7 +318,7 @@ export class Fixtures {
     }
     if (tankSeen && boss) this.claw.update(warnings, dt); else this.claw.reset();
     this.core = null;
-    this.poseBoss(tankSeen, boss, heroes, dt);
+    this.poseBoss(tankSeen, boss, heroes, dt, won);
   }
 
   private remove(group: THREE.Object3D) {
@@ -340,10 +326,9 @@ export class Fixtures {
     group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   }
 
-  private poseBoss(e: Lerped | null, boss: BossSnap | null, heroes: Hero[], dt: number) {
-    if (!e || !boss) {
-      // Dead: play the collapse once where it stood.
-      if (this.tank && this.boss && this.boss.hp <= 0.05 * 100) {
+  private poseBoss(e: Lerped | null, boss: BossSnap | null, heroes: Hero[], dt: number, won: boolean) {
+    if (won || !e || !boss) {
+      if (won && this.tank) {
         this.dying = this.dying < 0 ? 0 : this.dying + dt;
         this.tank.pose(dt, { moving: false, mark: 0, charge: 0, stagger: 1e9, summon: 1e9, hit: 1e9, death: this.dying, broken: true, enraged: false, stunned: false, claw: null });
         if (this.dying > 5) this.dropTank();
@@ -377,7 +362,7 @@ export class Fixtures {
     this.wasMarked = !!boss.mark;
     const moved = Math.hypot(e.x - b.x, e.y - b.y);
     b.moving += (moved / Math.max(dt, 1e-3) - b.moving) * Math.min(1, dt * 8);
-    // Faces whoever is marked, else whoever is nearest.
+
     let target = heroes.find((h) => h.id === boss.mark);
     if (!target) {
       let best = Infinity;

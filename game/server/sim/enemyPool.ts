@@ -1,43 +1,44 @@
 // Struct-of-arrays enemy pool. Indices stay stable for the life of an enemy; a slot freed
 // during a tick is only reused after flush(), so loops and the spatial hash never alias.
-export const CAPACITY = 640;
+import { ENEMY_CAPACITY as CAPACITY } from '../../shared/data/enemies';
+export { CAPACITY };
 
 /** Bits of `role`. A summoned zombie drops nothing. */
-export const ROLE = { summon: 1, siege: 2, hunted: 4, root: 8 } as const; // root: a map quest cluster
+export const ROLE = { summon: 1, siege: 2, hunted: 4, root: 8 } as const;
 
 export class EnemyPool {
   readonly alive = new Uint8Array(CAPACITY);
-  readonly type = new Uint8Array(CAPACITY); // index into ENEMY_TYPES
+  readonly type = new Uint8Array(CAPACITY);
   readonly id = new Uint32Array(CAPACITY);
   readonly x = new Float32Array(CAPACITY);
   readonly y = new Float32Array(CAPACITY);
   readonly hp = new Float32Array(CAPACITY);
   readonly maxHp = new Float32Array(CAPACITY);
-  readonly target = new Int32Array(CAPACITY); // player id, 0 = none
-  readonly attackCd = new Float32Array(CAPACITY); // spit, slam, nest pulse, runner sprint
+  readonly target = new Int32Array(CAPACITY);
+  readonly attackCd = new Float32Array(CAPACITY);
   readonly contactCd = new Float32Array(CAPACITY);
-  readonly windup = new Float32Array(CAPACITY); // stands still while > 0
-  readonly swell = new Float32Array(CAPACITY); // bloater fuse, -1 = not swelling
+  readonly windup = new Float32Array(CAPACITY);
+  readonly swell = new Float32Array(CAPACITY);
   readonly slowUntil = new Float64Array(CAPACITY);
   readonly slowBy = new Float32Array(CAPACITY);
   readonly stunUntil = new Float64Array(CAPACITY);
   readonly hitUntil = new Float64Array(CAPACITY);
-  readonly orb = new Float32Array(CAPACITY); // XP in the orb it drops, 0 = none
+  readonly orb = new Float32Array(CAPACITY);
   readonly role = new Uint8Array(CAPACITY);
-  readonly chase = new Int32Array(CAPACITY); // player id it will not give up, 0 = nearest
-  readonly seen = new Uint8Array(CAPACITY); // 1 while the way to its target is straight
-  readonly rush = new Float32Array(CAPACITY); // seconds of sprint left
+  readonly chase = new Int32Array(CAPACITY);
+  readonly seen = new Uint8Array(CAPACITY);
+  readonly rush = new Float32Array(CAPACITY);
   readonly rushA = new Float32Array(CAPACITY);
-  readonly markUntil = new Float64Array(CAPACITY); // Survey pin
+  readonly markUntil = new Float64Array(CAPACITY);
   readonly bleedUntil = new Float64Array(CAPACITY);
   readonly bleedBy = new Int32Array(CAPACITY);
   readonly bleedDps = new Float32Array(CAPACITY);
   readonly burnUntil = new Float64Array(CAPACITY);
   readonly burnBy = new Int32Array(CAPACITY);
   readonly burnDps = new Float32Array(CAPACITY);
-  readonly calledUntil = new Float64Array(CAPACITY); // Called target: allies of calledBy hit harder
+  readonly calledUntil = new Float64Array(CAPACITY);
   readonly calledBy = new Int32Array(CAPACITY);
-  readonly chillUntil = new Float64Array(CAPACITY); // Deep cold: takes more from everyone
+  readonly chillUntil = new Float64Array(CAPACITY);
   readonly giantUntil = new Float64Array(CAPACITY);
 
   /** One past the highest slot ever used. */

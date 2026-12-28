@@ -1,14 +1,10 @@
 // From game/: node ../tools/blender/characters/infected.mjs [preview.png]
-// Paints weathered clothes, bruised corpse skin, and gaunt faces of the infected using soft
-// painterly grime, fabric weave, and realistic shading (no heavy cartoon outlines or stitches),
-// and writes game/public/models/infected.webp. Eight outfits, one 512 px square each, four to a row.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const { chromium } = createRequire(resolve('package.json'))('playwright-core');
 
-// One padded head per outfit. infected.ts reads the same patch.
 const wrap = { x: 352, y: 0, width: 160, height: 96, pad: 4 };
 const sculpt = JSON.parse(readFileSync('client/three/characters/landmarks.json', 'utf8'));
 
@@ -67,7 +63,7 @@ function paint({ sculpt, wrap }) {
   const softBox = (color, x, y, w, h, edgeAlpha = 0.32) => {
     g.fillStyle = color;
     g.fillRect(x, y, w, h);
-    // Subtle recessed stitch/edge shadow without cartoon outline
+
     stroke([[x, y + h], [x, y], [x + w, y]], 1.4, '#efe2cc', edgeAlpha * 0.25);
     stroke([[x + w, y], [x + w, y + h], [x, y + h]], 1.8, '#1a1412', edgeAlpha);
   };
@@ -77,14 +73,14 @@ function paint({ sculpt, wrap }) {
       g.fillRect(r() * w, r() * h, 1 + r() * 1.8, 1 + r() * 1.4);
     }
   }
-  // Subtle woven fabric texture so cloth reads as tactile matte textile under directional lighting.
+
   function weave(w, h, step = 3, alpha = 0.045) {
     g.fillStyle = `rgba(18,14,12,${alpha})`;
     for (let y = 0; y < h; y += step) g.fillRect(0, y, w, 1);
     g.fillStyle = `rgba(230,220,205,${alpha * 0.55})`;
     for (let x = 0; x < w; x += step + 1) g.fillRect(x, 0, 1, h);
   }
-  // Soft cylindrical limb shading around the turn of each piece.
+
   function round(w, h, alpha = 0.5) {
     const s = g.createLinearGradient(0, 0, w, 0);
     for (const [at, a] of [[0, 1], [0.18, 0.32], [0.4, 0], [0.62, 0], [0.84, 0.34], [1, 1]]) {
@@ -93,7 +89,7 @@ function paint({ sculpt, wrap }) {
     g.fillStyle = s;
     g.fillRect(0, 0, w, h);
   }
-  // Soft painterly drapery crease using feathered shadow + subtle highlight (no hard ink stroke).
+
   function crease(x, y, length, angle, width, darkAlpha = 0.28, lightAlpha = 0.09) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const at = (along, side) => [x + c * along - s * side, y + s * along + c * side];
@@ -118,7 +114,7 @@ function paint({ sculpt, wrap }) {
   function cloth(w, h, color, folds = 10, spread = 0.85) {
     g.fillStyle = color;
     g.fillRect(0, 0, w, h);
-    // Broad organic wear, dampness, and dirt blotches
+
     for (let i = 0; i < 32; i++) {
       const c = ['#1a1410', '#2b221a', '#807664', '#4a3d32'][i % 4];
       soft(r() * w, r() * h, span(14, w * 0.45), c, span(0.06, 0.18));
@@ -136,7 +132,7 @@ function paint({ sculpt, wrap }) {
     grain(w, h, (w * h) / 26, 0.075);
     round(w, h, 0.48);
   }
-  // Fine subsurface capillaries — delicate, organic, low-alpha (never thick cartoon scribbles).
+
   function vein(x, y, angle, width, color, steps = 8, alpha = 0.34) {
     if (width < 0.35 || steps <= 0) return;
     const points = [[x, y]];
@@ -152,12 +148,12 @@ function paint({ sculpt, wrap }) {
   function skin(w, h, color = '#848375', veins = 5) {
     g.fillStyle = color;
     g.fillRect(0, 0, w, h);
-    // Layered corpse bruising, livor mortis, and mottled pallor
+
     for (let i = 0; i < 30; i++) {
       const c = ['#4a2e38', '#9e9280', '#616858', '#5e2e2e', '#3d332d'][i % 5];
       soft(r() * w, r() * h, span(10, w * 0.38), c, span(0.1, 0.28));
     }
-    // Soft anatomical muscle / tendon shadow contours
+
     for (let i = 0; i < 8; i++) {
       crease(r() * w, r() * h, span(14, h * 0.26), Math.PI / 2 + span(-0.45, 0.45), span(3, 7), 0.2, 0.05);
     }
@@ -167,7 +163,7 @@ function paint({ sculpt, wrap }) {
     grain(w, h, (w * h) / 28, 0.07);
     round(w, h, 0.46);
   }
-  // Organic dark bruised tissue fusion seam (replaces Frankenstein stitches on brutes/wounds).
+
   function bruiseSeam(points, width = 10) {
     for (let i = 1; i < points.length; i++) {
       const [ax, ay] = points[i - 1], [bx, by] = points[i];
@@ -183,7 +179,7 @@ function paint({ sculpt, wrap }) {
     }
     stroke(points, width * 0.28, '#260b0f', 0.55);
   }
-  // Ragged bruised bite wound — layered dark tissue and wet red-brown center, no cartoon outline.
+
   function bite(x, y, size) {
     soft(x, y, size * 2.4, '#3a1b20', 0.55);
     for (let i = 0; i < 8; i++) vein(x, y, i * 0.78 + r(), 1.5, '#591c22', 6 + Math.floor(size / 9), 0.42);
@@ -228,7 +224,7 @@ function paint({ sculpt, wrap }) {
     teeth.push([w, y]);
     return teeth;
   }
-  // Soft torn-cloth edge: subtle cast shadow + frayed lighter thread edge (no thick black outline).
+
   function ragEdge(teeth) {
     stroke(teeth.map(([x, y]) => [x, y + 1.5]), 2.4, '#1b1412', 0.45);
     stroke(teeth, 1.0, '#bdb29c', 0.22);
@@ -243,8 +239,7 @@ function paint({ sculpt, wrap }) {
   };
   const near = (x, y, cx, cy, rx, ry, soft = 0.5) => 1 - ease((Math.hypot((x - cx) / rx, (y - cy) / ry) - 1 + soft) / (soft * 2));
   const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  // The whole head, unrolled from the back of the skull: across it the turn from the front, up it the
-  // height on the bare head, as in landmarks.json. The outer pixels repeat their neighbours.
+
   function headWrap(look, index) {
     const { width, height, pad } = wrap, f = sculpt.heads[look.name], image = g.createImageData(width, height);
     const top = sculpt.rows[sculpt.rows.length - 1], bottom = sculpt.rows[0], base = rgb(look.skin), hair = look.hair && rgb(look.hair);
@@ -261,7 +256,7 @@ function paint({ sculpt, wrap }) {
       const u = turn * 0.12 + index * 17, v = h + index * 9;
       let c = [...base];
       const paint = (color, k) => { if (k > 0) c = c.map((n, i) => mix(n, color[i], Math.min(1, k))); };
-      // Blood has settled in blotches, and dark vessels run through what is left.
+
       paint([88, 62, 66], 0.5 * ease(noise(u * 0.55, v * 0.4) * 1.9 - 0.75));
       paint([176, 166, 138], 0.4 * ease(noise(u * 0.7 + 5, v * 0.5 + 3) * 2 - 0.95));
       paint([86, 92, 70], 0.32 * ease(noise(u * 0.4 + 9, v * 0.3 + 7) * 2 - 0.9));
@@ -269,32 +264,37 @@ function paint({ sculpt, wrap }) {
       paint(look.name === 'office' && h < 7 ? [104, 116, 44] : [78, 34, 44], 0.42 * ease((vessel - 0.86) / 0.12));
       if (front) {
         paint([188, 176, 150], 0.3 * near(X, h, 5.2, 10, 1.5, 0.9, 0.8) + 0.26 * near(x, h, 0, 10, 0.5, 1.8, 0.8) + 0.2 * near(X, h, 3, 14.2, 2.6, 0.6, 0.8));
-        paint([50, 28, 30], 0.62 * near(X, h, 5.2, 6.4, 1.7, 2.2, 0.9) * (f.hollow > 0) + 0.5 * near(X, h, 1.6, 11.6, 0.8, 1.6, 0.8));
+        paint([50, 28, 30], 0.32 * near(X, h, 5.2, 6.4, 1.7, 2.2, 0.9) * (f.hollow > 0) + 0.5 * near(X, h, 1.6, 11.6, 0.8, 1.6, 0.8));
         if (f.hollow < 0) paint([124, 66, 62], 0.4 * near(X, h, 4.6, 7.4, 2.6, 2.6, 0.9));
-        // Eyes far back in the skull. The small light in them is what shows from afar.
+
         paint([34, 20, 24], 0.86 * near(X, h, 3.25, 11.8, 2.7, 1.9, 0.55));
         paint([12, 6, 8], 0.92 * near(X, h, 3.25, 11.9, 1.7, 1, 0.4));
         paint([255, 122, 90], 0.95 * near(X, h, 3.25, 11.9, 0.62, 0.5, 0.4));
         paint([40, 24, 24], 0.5 * near(X, h, 3.3, 13.4, 2.6, 0.45, 0.8));
-        // Nostrils, or the hole that is left of the nose.
+
         paint([20, 9, 11], 0.9 * near(X, h, 0.95, 7.8, 0.55, 0.36, 0.5));
         if (f.broken > 0.6) paint([44, 12, 14], 0.92 * near(x, h, 0.2, 8.4, 1.15, 1.2, 0.4));
-        // The mouth and the gore round it. From afar the teeth are painted too.
+
         paint([66, 22, 24], 0.7 * near(x, h, 0, 4.6, 3.6, 2.1, 0.7));
         paint([20, 6, 8], 0.95 * near(x, h, 0, 4.9, 2.3, 1.05, 0.3));
         const tooth = Math.abs(((x * 1.5 + 9) % 1) - 0.5) < 0.34 && speck(Math.floor(x * 1.5 + 9), index) > 0.24;
         if (tooth && X < 1.9) paint([170, 156, 120], 0.8 * near(h, 0, 5.72, 0, 0.32, 1, 0.4) + 0.7 * near(h, 0, 4.12, 0, 0.26, 1, 0.4));
         paint([58, 14, 17], 0.85 * ease((4.2 - h) / 1) * ease((h + 5) / 3) * ease((2.9 - X) / 1) * ease(noise(x * 2.4 + index * 5, h * 0.18) * 2.6 - 1));
         if (f.torn) {
-          const hole = near(x, h + 0.5 * (noise(x * 2, h * 2) - 0.5), 4.4, 5.3, 1.9 * f.torn ** 0.4, 1.9 * f.torn ** 0.4, 0.25);
-          paint([92, 26, 26], 0.95 * hole);
-          if (Math.abs(((x * 1.35 + 9) % 1) - 0.5) < 0.36) paint([176, 160, 124], hole * (near(h, 0, 5.9, 0, 0.6, 1, 0.4) + near(h, 0, 4.4, 0, 0.55, 1, 0.4)));
-          paint([24, 7, 9], 0.8 * hole * near(h, 0, 5.15, 0, 0.3, 1, 0.5));
+          const gum = 5.35 + (x - 3) * .28;
+          const cut = h - gum + .32 * (noise(x * 2, h * 2) - .5);
+          const tear = near(x, cut, 3.55, 0, 1.75 * f.torn ** .4, 1.05, .32);
+          paint([96, 32, 29], tear);
+          const recess = tear * near(x, cut, 3.35, 0, 1.5, .73, .36);
+          paint([35, 12, 14], recess);
+          for (const [cx, y] of [[2.94, .22], [3.55, .32], [4.13, .4], [3.22, -.46]]) {
+            paint([154, 136, 106], recess * near(x, cut, cx, y, .24, .33, .26));
+          }
         }
         if (look.gash) paint([60, 16, 19], 0.85 * near(x, 0, -3.6 + (h - 14) * 0.32, 0, 0.4, 1, 0.5) * ease((h - 12.6) / 1) * ease((19 - h) / 1.4));
       }
-      // Cords of the neck, in the shadow of the jaw. The last rows at the back are the throat inside the mouth.
-      if (h < 1.5) { paint([48, 32, 32], 0.5 * ease((1.5 - h) / 3) * ease((130 - a) / 90)); paint([40, 26, 27], 0.4 * ease((1 - h) / 2) * ease(Math.sin(turn * 0.19) * 1.4)); }
+
+      if (h < 1.5) { paint([48, 32, 32], 0.2 * ease((1.5 - h) / 3) * ease((130 - a) / 90)); paint([40, 26, 27], 0.16 * ease((1 - h) / 2) * ease(Math.sin(turn * 0.19) * 1.4)); }
       paint([96, 48, 46], 0.4 * near(a, h, 92, 10.4, 15, 2.6, 0.6));
       const edge = ease((h - lineAt(turn) + (noise(turn * 0.5, h * 0.4) - 0.5) * 3) / 1.2 + 0.3);
       if (hair) {
@@ -312,7 +312,6 @@ function paint({ sculpt, wrap }) {
     return image;
   }
 
-  // Eight outfits — matching the coordinates read by infected.ts.
   const looks = [
     {
       name: 'gown', skin: '#868779', hair: '#382f29',
@@ -487,7 +486,7 @@ function paint({ sculpt, wrap }) {
       },
       leg(w, h) {
         skin(w, h, '#8e8676', 6);
-        // Subtle bruised crimson-veined inflammation running down the shins (matches embedded gel)
+
         for (let i = 0; i < 6; i++) {
           soft(w * span(0.32, 0.72), h * span(0.32, 0.88), span(10, 22), '#5c1f22', 0.34);
           vein(w * span(0.32, 0.72), h * 0.25, Math.PI / 2, 1.8, '#7a2526', 18, 0.42);
@@ -552,11 +551,11 @@ function paint({ sculpt, wrap }) {
           fill('#938e7d', [[w * 0.7, 0], [w * 0.5, 28], [w * 0.58, 46], [w * 0.76, 14]]);
           stroke([[w * 0.3, 0], [w * 0.5, 28], [w * 0.42, 46], [w * 0.24, 14]], 1.8, '#36322b', 0.45);
           stroke([[w * 0.7, 0], [w * 0.5, 28], [w * 0.58, 46], [w * 0.76, 14]], 1.8, '#36322b', 0.45);
-          // Loosened weathered navy tie (no harsh black border)
+
           fill('#344163', [[w * 0.46, 30], [w * 0.54, 30], [w * 0.56, 44], [w * 0.66, h * 0.7], [w * 0.57, h * 0.8], [w * 0.5, h * 0.68], [w * 0.45, 44]]);
           for (let i = 0; i < 5; i++) stroke([[w * 0.48 + i * 3, 56 + i * 20], [w * 0.56 + i * 3, 50 + i * 20]], 2.2, '#6c799a', 0.55);
           softBox('#9d9887', w * 0.13, h * 0.28, 32, 34, 0.28);
-          // Subtle chartreuse bile stain around upper chest/collar + dark dried blood
+
           soft(w * 0.5, 18, 28, '#6e7634', 0.38);
           blood(w * 0.33, h * 0.55, 25, 7);
           blood(w * 0.5, 12, 22, 5);
@@ -615,13 +614,13 @@ function paint({ sculpt, wrap }) {
       torso(w, h, back) {
         skin(w, h, '#8b7768', 9);
         for (let i = 0; i < 16; i++) crease(r() * w, r() * h, span(28, 66), span(0.7, 2.5), span(5, 11), 0.26, 0.04);
-        // Fused tattered hospital scrub remnant (soft edge, bruised fusion groove — NO black stitches)
+
         fill('#637470', [[0, h * 0.05], [w * 0.3, h * 0.16], [w * 0.42, h * 0.5], [w * 0.27, h * 0.82], [0, h]], 0.92);
         for (let i = 0; i < 8; i++) crease(span(0, w * 0.28), h * span(0.2, 0.8), 34, span(0.7, 2.2), 7, 0.32, 0.05);
         const edge = rag(w, h, h * 0.78);
         fill('#5a3630', edge.concat([[w, h], [0, h]]));
         ragEdge(edge);
-        // Dark bruised tissue fusion seams instead of cartoon stitches
+
         bruiseSeam([[w * 0.3, h * 0.16], [w * 0.42, h * 0.5], [w * 0.27, h * 0.82]], 8);
         bruiseSeam([[w * 0.95, h * 0.12], [w * 0.6, h * 0.3], [w * 0.62, h * 0.74]], 8);
         if (!back) {
@@ -640,7 +639,7 @@ function paint({ sculpt, wrap }) {
       arm(w, h) {
         skin(w, h, '#8b7768', 7);
         for (let i = 0; i < 7; i++) crease(r() * w, r() * h, 38, span(1, 2.1), 7, 0.26, 0.04);
-        // Subtle bruised band across muscle rather than cartoon stitches
+
         bruiseSeam([[0, h * 0.3], [w * 0.5, h * 0.35], [w, h * 0.3]], 5);
       },
       leg(w, h) {
@@ -689,7 +688,7 @@ function paint({ sculpt, wrap }) {
         stroke([[0, h * 0.84], [w, h * 0.84]], 3.5, '#191412', 0.65);
       }
     });
-    // Bare bloated / fused flesh patch: mottled bruised skin with delicate subsurface veins.
+
     area(384, 368, 128, 144, (w, h) => {
       const base = look.name === 'overalls' ? '#8b7b6c' : '#806e62';
       skin(w, h, base, 6);
@@ -702,7 +701,7 @@ function paint({ sculpt, wrap }) {
       }
     });
     g.restore();
-    // Pixels are set straight, so they need the place on the whole sheet.
+
     g.putImageData(headWrap(look, i), (i % 4) * 512 + wrap.x, (i >> 2) * 512 + wrap.y);
   });
   return canvas.toDataURL('image/png');

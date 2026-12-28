@@ -1,6 +1,8 @@
 import type { EnemyTypeId } from '../types';
 import { BOSS } from './boss';
 
+export const ENEMY_CAPACITY = 640;
+
 export type EnemyAi = 'chase' | 'ranged' | 'exploder' | 'slammer' | 'static' | 'boss';
 
 export interface EnemyDef {
@@ -9,8 +11,8 @@ export interface EnemyDef {
   hp: number;
   speed: number;
   radius: number;
-  contact: number; // basic attack damage
-  counts: boolean; // counts as a kill
+  contact: number;
+  counts: boolean;
 }
 
 export const ENEMIES: Record<EnemyTypeId, EnemyDef> = {
@@ -28,5 +30,4 @@ export const CONTACT_COOLDOWN = 0.8;
 export const SPIT = { range: 520, cooldown: 3.5, warn: 0.8, radius: 90, damage: 45, puddle: 3, puddleDps: 25 };
 export const BURST = { swell: 0.6, radius: 180, damage: 95, trigger: 40 };
 export const SLAM = { range: 190, radius: 230, warn: 0.9, cooldown: 4, damage: 160 };
-/** A runner close by crouches, then sprints along a marked line. */
 export const RUSH = { every: 5, within: 500, crouch: 0.5, seconds: 0.8, speed: 560 };

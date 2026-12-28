@@ -1,5 +1,3 @@
-// The 3D renderer: reads the interpolated world each frame and draws it with Three.js. The DOM
-// HUD, menus and cards sit over it.
 import * as THREE from 'three';
 import { ENEMIES } from '../../shared/data/enemies';
 import { HEROES } from '../../shared/data/heroes';
@@ -24,12 +22,12 @@ import { Painter } from './painter';
 import { S, Stage } from './stage';
 
 const EVOLVED = 0xedc264;
-/** A one off pulse stays this long, and a teammate's are thinned to this many at once. */
+
 const PULSE_SECONDS = 0.45;
-/** The gel every infected thing bleeds, the same as the server's zombies and the boss. */
+
 const GEL = 0xc9736b, GEL_GLOW = 0xff5a4a, MUZZLE = 0xffd080, FIRE = 0xffa040;
 const ALLY_PULSES = 12;
-const GROAN_EVERY = 5; // seconds, on average
+const GROAN_EVERY = 5;
 const NEST = ENEMY_TYPES.indexOf('nest'), POD = ENEMY_TYPES.indexOf('pod'), BOSS_TYPE = ENEMY_TYPES.indexOf('hive_mother');
 const SPLAT: Record<EnemyTypeId, [color: number, radius: number]> = {
   shambler: [0x57292d, 40], runner: [0x602c33, 36], spitter: [0x733338, 46], bloater: [0x682c33, 90],
@@ -37,7 +35,6 @@ const SPLAT: Record<EnemyTypeId, [color: number, radius: number]> = {
 };
 const HEAD: Record<string, number> = { brontel: 2.35, dorrum: 2.4, veskir: 2.25, tullo: 2.0, torven: 2.2, ombru: 2.25 };
 
-/** The teammate this hero is reviving: down, within reach and nearest, the lower id on a tie. */
 function nearestDowned(p: PlayerSnap, players: PlayerSnap[]) {
   if (p.ls !== 0) return undefined;
   let best: { id: number; x: number; y: number } | undefined;
@@ -52,11 +49,9 @@ function nearestDowned(p: PlayerSnap, players: PlayerSnap[]) {
   return best;
 }
 
-/** A colour scaled and washed toward white, for the parts of one glowing thing. */
 const glow = (color: number, strength: number, white = 0) =>
   new THREE.Color(color).lerp(new THREE.Color(0xffffff), white).multiplyScalar(strength).getHex();
 
-/** Something drawn for a moment that the snapshot does not carry. */
 interface Mark { kind: 'splat' | 'level' | 'dodge'; x: number; y: number; r: number; a: number; color: number; age: number; life: number }
 
 export class Renderer3D implements Renderer {
@@ -67,7 +62,7 @@ export class Renderer3D implements Renderer {
   private circles: Circles;
   private owners = new Map<number, Owner>();
   private allyPulses: number[] = [];
-  /** Circles drawn on top of the game's own, for the screenshot script to show every type. */
+
   readonly gallery: Circle[] = [];
   private overlay: Overlay;
   private horde: Horde;
@@ -95,7 +90,7 @@ export class Renderer3D implements Renderer {
   private at = { x: 0, y: 0 };
   /**
    * For the performance probe, one entry a frame, newest last: milliseconds since the frame
-   * before and spent inside it, what the GPU was asked to draw, and the zombies on screen.
+   * before and spent inside it, what the GPU was asked to draw, and submitted infected bodies including corpses.
    */
   readonly timing = { frame: [] as number[], work: [] as number[], calls: [] as number[], triangles: [] as number[], zombies: [] as number[] };
 
@@ -191,14 +186,13 @@ export class Renderer3D implements Renderer {
     const latest = this.deps.interp.latest!;
     const you = this.deps.you();
 
-    // The light comes first, because a new map draws its reflections with it.
     if (latest.map !== this.map.id) this.stage.setLook(latest.map);
     this.map.show(latest.map);
     const drawn = this.controls.players(now, dt, latest, players);
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
     const boss = latest.boss ? enemies.find((e) => e.kind === BOSS_TYPE) : undefined;
-    if (focus) this.stage.follow(focus.x, focus.y, dt, boss, snap.tg);
+    if (focus && latest.ph !== 'won') this.stage.follow(focus.x, focus.y, dt, boss, snap.tg);
     this.map.reveal(drawn.filter((p) => p.ls === 0), dt, focus);
 
     this.stage.ground(this.pointer.x, this.pointer.y, this.cursor);
@@ -211,7 +205,7 @@ export class Renderer3D implements Renderer {
     this.toneOf = toneFor(latest.ps, you);
     this.owners = new Map(latest.ps.map((p) => [p.id, { hero: p.h, you: p.id === you, seat: slotColor(p.c) }]));
     this.circles.begin(now / 1000);
-    // Player effects go down first and warnings go over them.
+
     this.drawMarks(dt);
     this.stepFx(dt, now);
     this.drawAreas(snap, latest, drawn, dt);
@@ -227,7 +221,7 @@ export class Renderer3D implements Renderer {
       this.effects.spark(d.x, d.y, 0.9, GEL_GLOW, big ? 10 : 3, 3);
     }
     for (const hit of this.horde.damage.slice(0, 16)) this.effects.spark(hit.x, hit.y, 1, GEL, 3, 2.5);
-    this.fixtures.update(enemies, latest.boss, snap.tg, drawn, NEST, POD, BOSS_TYPE, dt);
+    this.fixtures.update(enemies, latest.boss, snap.tg, drawn, NEST, POD, BOSS_TYPE, dt, latest.ph === 'won');
     this.bossGlow(boss);
     this.enemyHud(enemies, latest);
     this.drawPlayers(drawn, latest, now, dt);
@@ -248,7 +242,7 @@ export class Renderer3D implements Renderer {
     const { render } = this.stage.renderer.info;
     t.calls.push(render.calls);
     t.triangles.push(render.triangles);
-    t.zombies.push(enemies.reduce((n, e) => n + Number(this.stage.sees(e.x, e.y, 0)), 0));
+    t.zombies.push(this.horde.submitted);
     if (t.frame.length > 3600) for (const list of Object.values(t)) list.shift();
   }
 
@@ -304,7 +298,6 @@ export class Renderer3D implements Renderer {
     return this.owners.get(id) ?? null;
   }
 
-  /** One off effects: a pulse of the same circle language, and what flies off it. */
   private stepFx(dt: number, now: number) {
     this.allyPulses = this.allyPulses.filter((at) => now - at < 250);
     for (const fx of this.pendingFx) {
@@ -327,7 +320,6 @@ export class Renderer3D implements Renderer {
     }
   }
 
-  /** The sparks, bolts and lights of one effect. */
   private burst(fx: Fx) {
     const effects = this.effects;
     switch (fx.k) {
@@ -335,11 +327,9 @@ export class Renderer3D implements Renderer {
         this.stage.shake(0.7, 0.35);
         break;
       case 'chain': {
-        // Jagged lightning at chest height, from one target to the next, in its owner's colour
-        // with a pale middle. A teammate's is dimmer and thinner.
         const tone = this.toneOf(fx.o);
         const strength = 0.4 + 0.6 * tone.strength;
-        const color = glow(tone.color, strength), core = glow(tone.color, strength, 0.8);
+        const color = glow(tone.color, strength), core = glow(tone.color, strength, 0.32 + 0.48 * tone.strength);
         const width = 0.022 + 0.022 * tone.strength;
         for (let i = 2; i + 1 < fx.pts.length; i += 2) {
           const [x0, y0, x1, y1] = [fx.pts[i - 2], fx.pts[i - 1], fx.pts[i], fx.pts[i + 1]];
@@ -389,7 +379,6 @@ export class Renderer3D implements Renderer {
     }
   }
 
-  /** Her glow, and the gel she leaves behind as she drags herself along. */
   private bossGlow(boss: Lerped | undefined) {
     const core = this.fixtures.core;
     if (core) this.effects.glow(core.x, core.y, 3.2, GEL_GLOW, core.power, 10);
@@ -399,7 +388,6 @@ export class Renderer3D implements Renderer {
     }
   }
 
-  /** Everything that stays on the ground for a while: zones, warnings, quests, the chest, the arena. */
   private drawAreas(snap: Snapshot, latest: Snapshot, players: PlayerSnap[], dt: number) {
     const circles = this.circles;
     for (const c of this.gallery) circles.add(c);
@@ -407,7 +395,7 @@ export class Renderer3D implements Renderer {
       if (z[3] <= 0) continue;
       for (const c of zoneCircles(z, this.owner(z[4]))) circles.add(c);
       this.burn(z, dt);
-      // The loader that Tullo leaves behind is a machine, not only an area.
+
       if (ZONE_KINDS[z[0]] === 'cog') loader(this.under, z[1], z[2], performance.now());
     }
     for (const t of snap.tg) circles.add(warningCircle(t, this.owner(t.o)));
@@ -436,7 +424,6 @@ export class Renderer3D implements Renderer {
     }
   }
 
-  /** Arrow heads along the way the escort car will roll. */
   private drawRoute(path: [number, number][]) {
     const g = this.under;
     g.lineStyle(6, OBJECTIVE, 0.55);
@@ -459,7 +446,6 @@ export class Renderer3D implements Renderer {
     this.effects.flash(x, y, 1.3, MUZZLE, 2.1, 0.08, 3.8);
   }
 
-  /** Flames and their light over burning ground. */
   private burn([kind, x, y, r]: Snapshot['z'][number], dt: number) {
     const name = ZONE_KINDS[kind];
     if (name !== 'fire' && name !== 'coal') return;
@@ -477,7 +463,6 @@ export class Renderer3D implements Renderer {
     this.level = level;
   }
 
-  /** Health bars of the big ones, and the damage numbers. */
   private enemyHud(enemies: Lerped[], latest: Snapshot) {
     for (const e of enemies) {
       const type = ENEMY_TYPES[e.kind];
@@ -485,8 +470,7 @@ export class Renderer3D implements Renderer {
       const up = type === 'brute' ? this.horde.heightOf(type) + 0.35 : type === 'nest' ? 0.95 : 0.75;
       this.overlay.bar(e.x, e.y, up, 44, e.extra / 100, '#d0564a');
     }
-    // The snapshot has health as a percentage, so a number is worked out from the kind's base
-    // health. It is close, not exact. The boss's own health is exact.
+
     const growth = DIFFICULTY.story.hp * hpGrowth(latest.time / 60);
     for (const hit of this.horde.damage) {
       const lost = hit.lost * ENEMIES[hit.type].hp * growth;
@@ -514,11 +498,10 @@ export class Renderer3D implements Renderer {
         this.heroes.set(p.id, held);
       }
       const mine = p.id === this.deps.you();
-      // Through a variable, so it fits the options the hero view takes now and ones with a target.
+
       const helpTarget = nearestDowned(p, players);
-      const opts = { helping: !!helpTarget, helpTarget };
-      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won', opts);
-      // Streaks behind a hero the moment a dodge or a dash starts.
+      held.view.update(p, dt, mine && this.controls.aim === 'manual' ? this.cursorAngle : null, latest.ph === 'won', { helping: !!helpTarget, helpTarget });
+
       const moved = Math.hypot(p.x - held.x, p.y - held.y);
       if (p.dsh && !held.dashing && p.ls === 0) {
         const a = moved > 1 ? Math.atan2(p.y - held.y, p.x - held.x) : p.aim;
@@ -533,7 +516,7 @@ export class Renderer3D implements Renderer {
       const own = slotColor(p.c);
       const owner = this.owner(p.id);
       this.circles.owner(p.x, p.y, own, mine);
-      // The aura weapon: the teeth of a damage circle, faint, with no fill.
+
       if (p.aura) this.circles.add({ type: 'damage', x: p.x, y: p.y, r: p.aura, bare: true, alpha: 0.5, ...(mine ? {} : { seat: own }) });
       for (const c of auraCircles(p, owner)) this.circles.add(c);
       const reach = mine ? latest.me?.pick : undefined;
@@ -541,22 +524,20 @@ export class Renderer3D implements Renderer {
         const flying = latest.pk.some(([, , x, y]) => (x - p.x) ** 2 + (y - p.y) ** 2 < reach * reach * 2.25);
         this.circles.add({ type: 'pickup', x: p.x, y: p.y, r: reach, progress: flying ? 1 : 0, alpha: 0.6 });
       }
-      // An evolved weapon stays marked while its owner walks: gold sparks circle their feet.
+
       if (p.ev && p.ls === 0) {
         for (let i = 0; i < 3; i++) {
           const at = time / 420 + (i * Math.PI * 2) / 3;
           this.over.fillStyle(EVOLVED, 0.9 * tone.strength).fillCircle(p.x + Math.cos(at) * 74, p.y + Math.sin(at) * 74, 8);
         }
       }
-      // In a crowd the ring on the ground is covered, so yours is traced again over everything.
+
       if (mine) this.over.lineStyle(4, own, 0.5).strokeCircle(p.x, p.y, 58);
       const up = HEAD[p.h] ?? 2.15;
       if (p.ls === 1) {
-        // Helping is green: stand inside the segmented ring to revive.
         this.circles.add(reviveCircle(p));
         plus(this.over, p.x, p.y - 100, 40, HEAL, 1);
       } else {
-        // Your own manual aim is where the mouse is now, not where the server last had it.
         held.aim = mine && this.controls.aim === 'manual' ? this.cursorAngle : easeAngle(held.aim, p.aim, dt, 18);
         const a = held.aim, tip = 108;
         this.over.fillStyle(own, mine ? 0.95 : 0.35).fillTriangle(

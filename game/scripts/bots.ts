@@ -1,10 +1,3 @@
-// Four bots play a run to the boss.
-//   npm run bots -- --seconds 540            over real WebSockets, in real time
-//   npm run bots -- --fast --seeds 5         the same bots on the sim alone, as fast as it goes
-//   npm run bots -- --duel --seeds 5         a level 8 team that cannot die, against the boss
-// Also --map city|camp|farm|hospital|railyard and --length test|full.
-// --seconds is wall time. The sim pauses for every card pick and its countdown, so a test run
-// needs well over its 300 s to reach the boss. RUN_SECONDS=60 overrides the length.
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app';
 import { sharedFrame, snapshotFor } from '../server/snapshot';
@@ -20,7 +13,7 @@ import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { makeBrain } from './bot-brain';
 
 const TICK_BUDGET_MS = 10;
-const BOSS_FLOOR = 60; // seconds the boss must last
+const BOSS_FLOOR = 60;
 const arg = (name: string) => {
   const at = process.argv.indexOf(name);
   return at > 0 ? process.argv[at + 1] : undefined;
@@ -48,20 +41,19 @@ const seconds = Number(arg('--seconds') ?? 150);
 const length = (arg('--length') ?? 'test') as RunLength;
 const map = (arg('--map') ?? DEFAULT_MAP) as MapId;
 const seeds = Number(arg('--seeds') ?? 3);
-const from = Number(arg('--from') ?? 1); // the first seed, so that a batch can be split
-const teamSeed = Number(arg('--team') ?? 1); // which four heroes the socket run takes
+const from = Number(arg('--from') ?? 1);
+const teamSeed = Number(arg('--team') ?? 1);
 if (!MAP_IDS.includes(map)) throw new Error(`no map ${map}`);
 const failures: string[] = [];
 
-/** Four heroes, a different four for each seed. */
 const team = (seed: number) => [0, 1, 2, 3].map((i) => HERO_IDS[(seed * 3 + i) % HERO_IDS.length]);
 
 interface Run {
   levelAtBoss: number | null;
   bossSpawnedAt: number | null;
-  bossSeconds: number | null; // arrival to death
-  taskAt: (number | null)[]; // when each bot's evolution task was done
-  evoAt: (number | null)[]; // when its class weapon evolved
+  bossSeconds: number | null;
+  taskAt: (number | null)[];
+  evoAt: (number | null)[];
   end: string;
   ticks: number;
   total: number;
@@ -69,7 +61,6 @@ interface Run {
   world: World;
 }
 
-/** Plays one run on the sim alone, snapshots included, so the tick time is the server's. */
 function fastRun(seed: number, duel: boolean): Run {
   const runSeconds = Number(process.env.RUN_SECONDS) || RUN_LENGTHS[length].seconds;
   const world = new World({ seed, runSeconds, map: MAPS[map] });
@@ -79,7 +70,7 @@ function fastRun(seed: number, duel: boolean): Run {
   if (duel) {
     world.spawning = false;
     world.team.level = 8;
-    // Seven random picks each, as a run would have given them by level 8.
+
     for (const p of world.players) {
       for (let k = 0; k < 7; k++) {
         const choices = rollChoices({ ...p, level: 8 }, 'level', world.rng);
@@ -95,14 +86,14 @@ function fastRun(seed: number, duel: boolean): Run {
   const out: Run = { levelAtBoss: null, bossSpawnedAt: null, bossSeconds: null, taskAt: world.players.map(() => null), evoAt: world.players.map(() => null), end: '', ticks: 0, total: 0, max: 0, world };
   let snapOwed = 0;
   const encoders = world.players.map(() => snapshotEncoder());
-  // Twice the run is enough for any boss fight, enrage included.
+
   const limit = (runSeconds * 2 + 400) * TICK_HZ;
   for (let n = 0; n < limit && world.state.kind !== 'won' && world.state.kind !== 'lost'; n++) {
     if (world.state.kind === 'levelup') {
       const round = world.state.round;
       for (const p of world.players) {
         if (!p.choices) continue;
-        // Any card, except that nobody passes an evolution by.
+
         const evolve = p.choices.findIndex((c) => c.t === 'evolve');
         world.choose(p.id, round, evolve >= 0 ? evolve : Math.floor(world.rng() * p.choices.length));
       }
@@ -141,7 +132,8 @@ function fastRun(seed: number, duel: boolean): Run {
 const bossLeft = (world: World) => {
   const b = world.boss;
   if (!b || !world.enemies.alive[b.idx]) return '0%';
-  return `${Math.round((world.enemies.hp[b.idx] / world.enemies.maxHp[b.idx]) * 100)}%`;
+  const percent = 100 * world.enemies.hp[b.idx] / world.enemies.maxHp[b.idx];
+  return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
 };
 
 const times = (at: (number | null)[]) => at.map((t) => (t === null ? '-' : t.toFixed(0))).join(' ');
@@ -162,7 +154,6 @@ function describe(label: string, run: Run) {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-/** One line for a batch of runs: wins, boss fights and evolution times. */
 function summary(runs: Run[]) {
   const boss = runs.flatMap((r) => (r.bossSeconds !== null ? [r.bossSeconds] : []));
   const done = (of: (r: Run) => (number | null)[]) => runs.flatMap((r) => of(r).filter((t): t is number => t !== null));
@@ -192,8 +183,6 @@ if (has('--fast') || has('--duel')) {
   summary(runs);
   finish();
 }
-
-// ---------------------------------------------------------------- over real sockets
 
 process.on('uncaughtException', (e) => {
   console.error('Server crashed:', e);
@@ -274,7 +263,6 @@ if (!room.world) {
   process.exit(1);
 }
 
-// Stops early once the run is decided.
 for (let s = 0; s < seconds; s++) {
   await new Promise((r) => setTimeout(r, 1000));
   const kind = room.world!.state.kind;

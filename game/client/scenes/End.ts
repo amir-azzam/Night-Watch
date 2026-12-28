@@ -26,6 +26,7 @@ function payoutBox(pay: Payout) {
 export function updateEnd(s: Snapshot, you: number, pay: Payout | null, again: () => void) {
   const over = s.ph === 'won' || s.ph === 'lost';
   const node = root();
+  node.classList.toggle('victory', s.ph === 'won');
   node.hidden = !over;
   if (!over) {
     node.dataset.key = '';
