@@ -138,12 +138,17 @@ export class Overlay {
   private lifts = new Map<number, number>();
   private time = 0;
   private at = { x: 0, y: 0 };
+  private fontSize = 0;
+  private widths = new Map<string, number>();
+  private laid: ReturnType<Overlay['layTags']> | null = null;
   /** What the last frame drew, for the checks. */
   private shown = { numbers: [] as { key: number; box: Box }[], labels: [] as { id: number; box: Box; lift: number }[] };
 
   constructor(parent: HTMLElement, private stage: Stage) {
     this.canvas.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     parent.append(this.canvas);
+    // Widths measured in the fallback font are wrong once the real one arrives.
+    document.fonts.addEventListener('loadingdone', () => this.widths.clear());
   }
 
   begin() {
@@ -154,10 +159,13 @@ export class Overlay {
       this.canvas.height = Math.round(height * ratio);
       this.canvas.style.width = `${width}px`;
       this.canvas.style.height = `${height}px`;
+      // Resizing a canvas resets its context, font included.
+      this.fontSize = 0;
     }
     this.g.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.g.clearRect(0, 0, width, height);
     this.tags = [];
+    this.laid = null;
   }
 
   /** A health bar above a sim point, `up` world units off the ground. */
@@ -175,6 +183,8 @@ export class Overlay {
   }
 
   private font(size: number) {
+    if (size === this.fontSize) return;
+    this.fontSize = size;
     this.g.font = `600 ${size}px ${FONT}`;
   }
 
@@ -191,8 +201,14 @@ export class Overlay {
   }
 
   private width(text: string, size: number) {
-    this.font(size);
-    return this.g.measureText(text).width;
+    const key = `${size} ${text}`;
+    let width = this.widths.get(key);
+    if (width === undefined) {
+      this.font(size);
+      if (this.widths.size >= 2000) this.widths.clear();
+      this.widths.set(key, (width = this.g.measureText(text).width));
+    }
+    return width;
   }
 
   /** Only queued here. `drawTags` paints it. */
@@ -217,7 +233,7 @@ export class Overlay {
   /** `spare` is your own hero's sim position. */
   drawNumbers(dt: number, spare?: { x: number; y: number }) {
     this.time += dt;
-    const reserved = this.layTags().map((t) => t.box);
+    const reserved = (this.laid = this.layTags()).map((t) => t.box);
     if (spare) {
       const body = this.stage.project(spare.x, spare.y, 0.95, { x: 0, y: 0 });
       reserved.push({ left: body.x - BODY.x, right: body.x + BODY.x, top: body.y - BODY.up, bottom: body.y + BODY.down });
@@ -242,7 +258,7 @@ export class Overlay {
 
   /** The hero labels, after everything else so nothing lies on them. */
   drawTags() {
-    const placed = this.layTags();
+    const placed = this.laid ?? this.layTags();
     // Every leader goes down before any label, so no line crosses a name.
     for (const { id, px, py, box, lift } of placed) {
       if (lift < LEADER_AT) continue;

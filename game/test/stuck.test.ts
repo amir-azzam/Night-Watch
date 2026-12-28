@@ -266,6 +266,26 @@ describe('stuck: the boss fight', () => {
   });
 });
 
+describe('stuck: a push a hair off straight', () => {
+  // A bot aiming due east sends a minor axis like -4e-15, which is not zero.
+  it.each([0, -4.06e-15, -0.0001])('clears the City prop with my = %s, on the server and on screen', (my) => {
+    const map = MAPS.city;
+    const world = arena(['pella'], { map });
+    const p = world.players[0];
+    Object.assign(p, { x: 784, y: 1704 });
+    p.input = { mx: 1, my, ax: 0, ay: 0, am: 'cursor', k: 0 };
+    const predictor = new Predictor();
+    let shown = { x: p.x, y: p.y };
+    for (let t = 0; t < 10; t++) {
+      shown = predictor.step({ x: 784, y: 1704 }, { now: t * DT * 1000, dt: DT, move: { x: 1, y: my }, speed: p.stats.moveSpeed, map });
+      movePlayer(world, p, DT);
+    }
+    expect(p.x).toBeGreaterThan(810);
+    expect(shown.x).toBeGreaterThan(810);
+    expect(apartFrom(shown, p)).toBeLessThan(1);
+  });
+});
+
 // These held up in the reproduction, and stay here so they keep holding.
 describe('stuck: thrown, dodging, crowded, revived', () => {
   it('is never left inside a prop by a dodge or a shove', () => {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ENEMIES } from '../../shared/data/enemies';
 import { HEROES } from '../../shared/data/heroes';
 import { DIFFICULTY, REVIVE_RADIUS, hpGrowth } from '../../shared/data/rules';
@@ -24,6 +25,7 @@ import { S, Stage } from './stage';
 const EVOLVED = 0xedc264;
 
 const PULSE_SECONDS = 0.45;
+const UNDER_HEIGHT = 0.045;
 
 const GEL = 0xc9736b, GEL_GLOW = 0xff5a4a, MUZZLE = 0xffd080, FIRE = 0xffa040;
 const ALLY_PULSES = 12;
@@ -54,10 +56,86 @@ const glow = (color: number, strength: number, white = 0) =>
 
 interface Mark { kind: 'splat' | 'level' | 'dodge'; x: number; y: number; r: number; a: number; color: number; age: number; life: number }
 
+const SPLAT_CAP = 256;
+
+/** One merged splat of radius 1, instanced, so up to a hundred and sixty are not cut into triangles again every frame. */
+function splatShape() {
+  const blots = [new THREE.CircleGeometry(0.7, 20)];
+  for (let i = 0; i < 4; i++) {
+    const blot = new THREE.CircleGeometry(0.18 + (i % 3) * 0.08, 16);
+    blots.push(blot.translate(Math.cos(i * 1.7) * 0.75, Math.sin(i * 1.7) * 0.75, 0));
+  }
+  return mergeGeometries(blots).rotateX(Math.PI / 2);
+}
+
+class Splats {
+  private alpha = new THREE.InstancedBufferAttribute(new Float32Array(SPLAT_CAP), 1).setUsage(THREE.DynamicDrawUsage);
+  private color = new THREE.Color();
+  private count = 0;
+  readonly mesh: THREE.InstancedMesh;
+
+  constructor() {
+    const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'attribute float fade;\nvarying float vFade;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
+      shader.fragmentShader = 'varying float vFade;\n' + shader.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;');
+    };
+    material.customProgramCacheKey = () => 'splat';
+    const shape = splatShape();
+    shape.setAttribute('fade', this.alpha);
+    this.mesh = new THREE.InstancedMesh(shape, material, SPLAT_CAP);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, this.color);
+    this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+  }
+
+  begin() {
+    this.count = 0;
+  }
+
+  add(x: number, y: number, r: number, turn: number, color: number, alpha: number) {
+    if (this.count >= SPLAT_CAP) return;
+    const i = this.count++;
+    const m = this.mesh.instanceMatrix.array, at = i * 16;
+    const cos = Math.cos(turn) * r * S, sin = Math.sin(turn) * r * S;
+    m.fill(0, at, at + 16);
+    m[at] = cos;
+    m[at + 2] = sin;
+    m[at + 5] = 1;
+    m[at + 8] = -sin;
+    m[at + 10] = cos;
+    m[at + 12] = x * S;
+    m[at + 13] = UNDER_HEIGHT;
+    m[at + 14] = y * S;
+    m[at + 15] = 1;
+    this.mesh.setColorAt(i, this.color.setHex(color));
+    this.alpha.setX(i, alpha);
+  }
+
+  end() {
+    this.mesh.count = this.count;
+    this.mesh.visible = this.count > 0;
+    if (!this.count) return;
+    for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!, this.alpha]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}
+
 export class Renderer3D implements Renderer {
   private stage: Stage;
   private map: MapScene;
-  private under = new Painter(0.045, true, 1);
+  // Made before `under`: at one render order the older object draws first, so splats lie beneath the marks.
+  private splats = new Splats();
+  private under = new Painter(UNDER_HEIGHT, true, 1);
   private over = new Painter(0.07, false, 10);
   private circles: Circles;
   private owners = new Map<number, Owner>();
@@ -97,7 +175,7 @@ export class Renderer3D implements Renderer {
   constructor(private deps: GameDeps, parent: HTMLElement) {
     this.stage = new Stage(parent);
     this.map = new MapScene(this.stage.scene, this.stage.renderer);
-    this.stage.scene.add(this.under.mesh, this.over.mesh);
+    this.stage.scene.add(this.splats.mesh, this.under.mesh, this.over.mesh);
     this.overlay = new Overlay(parent, this.stage);
     this.circles = new Circles(this.stage.scene);
     this.effects = new Effects(this.stage.scene);
@@ -270,17 +348,13 @@ export class Renderer3D implements Renderer {
 
   private drawMarks(dt: number) {
     const g = this.under;
+    this.splats.begin();
     this.marks = this.marks.filter((m) => {
       m.age += dt;
       if (m.age >= m.life) return false;
       const k = m.age / m.life;
       if (m.kind === 'splat') {
-        const alpha = 0.55 * Math.min(1, (m.life - m.age) / 2.5);
-        g.fillStyle(m.color, alpha).fillCircle(m.x, m.y, m.r * 0.7);
-        for (let i = 0; i < 4; i++) {
-          const a = m.a + i * 1.7;
-          g.fillCircle(m.x + Math.cos(a) * m.r * 0.75, m.y + Math.sin(a) * m.r * 0.75, m.r * (0.18 + (i % 3) * 0.08));
-        }
+        this.splats.add(m.x, m.y, m.r, m.a, m.color, 0.55 * Math.min(1, (m.life - m.age) / 2.5));
       } else if (m.kind === 'level') {
         g.lineStyle(14 * (1 - k) + 2, 0xffe08a, 1 - k).strokeCircle(m.x, m.y, m.r * (0.3 + k));
         g.lineStyle(4, 0xffffff, 0.7 * (1 - k)).strokeCircle(m.x, m.y, m.r * (0.2 + 0.7 * k));
@@ -292,6 +366,7 @@ export class Renderer3D implements Renderer {
       }
       return true;
     });
+    this.splats.end();
   }
 
   private owner(id: number): Owner | null {

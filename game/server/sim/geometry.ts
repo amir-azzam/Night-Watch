@@ -57,6 +57,9 @@ const CORNER = 60;
 const around = (v: number, lo: number, hi: number, step: number) =>
   v - lo <= CORNER ? -Math.min(step, v - lo) : hi - v <= CORNER ? Math.min(step, hi - v) : 0;
 
+/** A push with less than this share of itself on the other axis counts as straight, about 3 degrees. */
+const STRAIGHT = 0.05;
+
 /** How far back along a face a walk is led out of an inside corner. */
 const POCKET = 400;
 /** Positions this close to a face are touching it. Clamped moves land on it exactly. */
@@ -185,9 +188,10 @@ export function slideMove(
   let { x, y } = at;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 30));
   const sx = dx / steps, sy = dy / steps;
+  const alongX = Math.abs(sy) <= Math.abs(sx) * STRAIGHT, alongY = Math.abs(sx) <= Math.abs(sy) * STRAIGHT;
   for (let k = 0; k < steps; k++) {
     let mx = sx, my = sy;
-    const back = walking && sx && sy ? wayOut(map, x, y, sx, sy, r) : null;
+    const back = walking && !alongX && !alongY ? wayOut(map, x, y, sx, sy, r) : null;
     if (back) {
       if (back.axis === 'x') mx = back.dir * Math.min(Math.abs(sx), back.left);
       else my = back.dir * Math.min(Math.abs(sy), back.left);
@@ -202,13 +206,13 @@ export function slideMove(
       else continue;
       hit = true;
       // Walking straight into the very end of a prop slips around it.
-      if (!sy) ry = around(y, s.y0 - r, s.y1 + r, Math.abs(sx));
+      if (alongX) ry = around(y, s.y0 - r, s.y1 + r, Math.abs(sx)) || my;
     }
     let slip = 0;
     for (const s of bucketAt(map, x, y)) {
       if (x <= s.x0 - r || x >= s.x1 + r) continue;
       if ((y <= s.y0 - r && y + sy > s.y0 - r) || (y >= s.y1 + r && y + sy < s.y1 + r)) {
-        if (!sx) slip = around(x, s.x0 - r, s.x1 + r, Math.abs(sy));
+        if (alongY) slip = around(x, s.x0 - r, s.x1 + r, Math.abs(sy));
       }
     }
     // The slip is a step sideways like any other, and stops at whatever stands there.

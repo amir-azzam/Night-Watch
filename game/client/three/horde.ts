@@ -143,6 +143,13 @@ interface Body {
   count: number;
 }
 
+/** Every live instance is rewritten each frame, so the rest of the buffer need not go to the GPU. */
+function upload(a: THREE.InstancedBufferAttribute, instances: number) {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, instances * a.itemSize);
+  a.needsUpdate = true;
+}
+
 interface Shown { z: Zombie; sink: number; variant: Variant; score: number; distance: number }
 
 export class Horde {
@@ -486,11 +493,10 @@ export class Horde {
       this.drawnTriangles += body.count * body.triangles;
       body.mesh.visible = body.count > 0;
       if (!body.count) continue;
-      body.mesh.instanceMatrix.needsUpdate = true;
-      body.frames.needsUpdate = body.tint.needsUpdate = body.flash.needsUpdate = true;
+      for (const a of [body.mesh.instanceMatrix, body.frames, body.tint, body.flash]) upload(a, body.count);
     }
     this.shadows.count = n;
-    this.shadows.instanceMatrix.needsUpdate = true;
+    upload(this.shadows.instanceMatrix, n);
   }
 
   clear() {
