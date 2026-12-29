@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_VOICES, SOUND_RULES, Voices } from '../client/audio/cues';
+import { HERO_IDS } from '../shared/data/heroIds';
+import { SYNTH_SFX, synthesizeSfx } from '../client/audio/attackSfx';
+import { HERO_ATTACK_SOUND, MAX_VOICES, SOUND_RULES, Voices } from '../client/audio/cues';
 import { MoodTracker, dangerOf } from '../client/audio/danger';
 import { MIX } from '../client/audio/engine';
 import { BPM, LAYERS, PHRASE_BARS, composeBar, progressionAt } from '../client/audio/score';
@@ -91,5 +93,23 @@ describe('voice limits', () => {
     for (let i = 0; i < MAX_VOICES; i++) v.take(`other${i}`);
     expect(v.free('shot_bow', 3)).toBe(false);
     expect(v.free('player_hurt', 2)).toBe(true);
+  });
+});
+
+describe('per-character attack sounds', () => {
+  it('gives every hero a unique sound rule and synthesizes finite non-silent waveforms', () => {
+    const cues = new Set(HERO_IDS.map((h) => HERO_ATTACK_SOUND[h]));
+    expect(cues.size).toBe(HERO_IDS.length);
+    for (const name of SYNTH_SFX) {
+      expect(SOUND_RULES[name]).toBeDefined();
+      const pcm = synthesizeSfx(name, 22050, 0);
+      expect(pcm.length).toBeGreaterThan(500);
+      let peak = 0;
+      for (let i = 0; i < pcm.length; i++) {
+        expect(Number.isFinite(pcm[i])).toBe(true);
+        peak = Math.max(peak, Math.abs(pcm[i]));
+      }
+      expect(peak).toBeGreaterThan(0.5);
+    }
   });
 });

@@ -4,7 +4,7 @@ import { DODGE_BIT, slotBit } from '../shared/data/abilityBar';
 import { MAPS } from '../shared/data/map';
 import { PICKUP_KINDS, PROJ_KINDS, PROJ_STRIDE, type Fx, type PlayerSnap, type Snapshot } from '../shared/protocol';
 import type { AimMode } from '../shared/types';
-import { SHOT_SOUND, castSound, type Sfx } from './audio/cues';
+import { HERO_ATTACK_SOUND, SHOT_SOUND, castSound, type Sfx } from './audio/cues';
 import { HERO_FIRE } from './anim/profiles';
 import type { Interpolator } from './interp';
 import { gameKey, onInputBlocked } from './inputFocus';
@@ -208,14 +208,29 @@ export class ShotWatch {
     return owner === this.deps.you() ? 1 : 0.5;
   }
 
+  private ownerHero(owner: number): PlayerSnap | undefined {
+    return this.deps.interp.latest?.ps.find((p) => p.id === owner);
+  }
+
   fx(list: Fx[]) {
-    // A melee signature weapon shows itself as a swing centred on its owner.
+    // A melee or nova signature weapon shows itself as an effect centred on its owner.
     for (const f of list) {
       if (f.k === 'cone') {
-        this.deps.sound('shot_cannon', this.loudness(f.o));
+        const who = this.ownerHero(f.o);
+        const sfx: Sfx = who && 'cone' in HERO_FIRE[who.h] ? HERO_ATTACK_SOUND[who.h] : 'shot_cannon';
+        this.deps.sound(sfx, this.loudness(f.o));
         this.near(f.x, f.y, f.a, (h) => 'cone' in HERO_FIRE[h]);
       } else if (f.k === 'ring') {
+        const who = this.ownerHero(f.o);
+        if (who && 'ring' in HERO_FIRE[who.h]) this.deps.sound(HERO_ATTACK_SOUND[who.h], this.loudness(f.o));
         this.near(f.x, f.y, 0, (h) => 'ring' in HERO_FIRE[h]);
+      } else if (f.k === 'boom') {
+        const who = this.ownerHero(f.o);
+        if (who?.h === 'tullo') {
+          this.deps.sound(HERO_ATTACK_SOUND.tullo, this.loudness(f.o));
+          this.fired(who, Math.atan2(f.y - who.y, f.x - who.x));
+          this.count++;
+        }
       } else if (f.k === 'chain') this.deps.sound('shot_magic', this.loudness(f.o));
       else if (f.k === 'beam') this.deps.sound('shot_bow', this.loudness(f.o));
       else if (f.k === 'cast') {

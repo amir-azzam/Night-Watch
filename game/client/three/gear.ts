@@ -559,34 +559,80 @@ export function outfit(t:Tailor,id:HeroId,ev:boolean,{bare=false}:Dressed={}) {
       raise(0,'hips',[[148,300,186,350],[302,300,340,350],[232,322,288,344]],4.6);
       raise(1,'hips',[[750,284,842,344],[846,284,880,342],[886,284,930,344]],5.2);
       back(tube([15.4,46,8],[16.4,66,8],.6,.5,5),black);
-      const tan=0xc9b48a;
 
-      const gun=(_:number,y:number,z:number)=>[12+(z+36)*2.62,STRIP+47-(y-9)*2.7] as const;
-      t.print('handR',block(0,8,8,7,10,30,1),gun,.25);
-      right(block(0,0,0,4,14,6,1),black);
-      right(tube([0,9,-5],[0,9,-28],2.4,2.4,7),iron);
-      t.print('handR',block(0,6.6,-25,5.6,9,17,1),gun,.2);
-      right(block(0,3,-33.6,5.6,16,2.6),black);
-      right(tube([0,-3.6,-31],[0,3.4,-17],1.3,1.3,5),tan,.2);
-      t.print('handR',block(0,9,39,7,8,36,1.4),gun,.25);
-      for(let i=0;i<8;i++) right(block(0,13.2,20+i*4.5,6,1.4,1.8),0x9c8965);
-      right(tube([0,9,56],[0,9,87],1.9,1.9,7),0x7d6e54,.4);
+      // Dark tactical M4 carbine with matte obsidian polymer, dark anodized receiver and full rail attachments.
+      const obs=0x15171b, charcoal=0x232730, gunmetal=0x3a414c, bore=0x090a0c;
+      const ruby=0xc83232, laserGreen=0x34d16c, torchLens=0xdce6f2;
 
-      const end = ev?124:92;
-      t.print('handR',tube([0,9,ev?62:65],[0,9,end],ev?4.9:3.5,ev?4.9:3.5,10),(x,y,z)=>gun(x,9+(y-9)*.6,ev?65+(z-62)*.44:z),.25);
-      if (ev) for (const z of [70,92,114]) right(pipe([0,9,z],[0,9,z+2.4],5.5,5.5,10),0x5b5140,.3);
-      right(lid([0,9,end+.1],2,8),black);
-      right(block(0,14.6,6,4,3.4,14),0x5b5140);
-      t.print('handR',tube([0,19,-7],[0,19,17],3.2,3.2,9),gun,.35);
-      for (const z of [-8,15]) right(pipe([0,19,z],[0,19,z+3.4],4,4,9),iron,.6);
-      right(lid([0,19,17.6],3.2,9),0x35506b,.9,.2);
-      if(ev) {
-        right(tube([-6.4,-11,14],[6.4,-11,14],12.4,12.4,14),0x3b3830,.4);
-        for (const s of both) { right(tube([s*6.4,-11,14],[s*7.6,-11,14],9.4,9.4,12),tan,.25); right(tube([s*7.6,-11,14],[s*8.4,-11,14],3,3,7),black); }
-        right(block(0,2,14,5,8,8),iron);
+      // Buffer tube & collapsible SOPMOD tactical buttstock.
+      right(tube([0,9.5,-6],[0,9.5,-26],2.1,2.1,7),gunmetal,.55);
+      right(block(0,7.2,-25,5.4,8.2,16,.8),charcoal,.24);
+      for (const s of both) right(tube([s*2.3,8.5,-19],[s*2.3,8.5,-32],1.4,1.4,6),obs,.2);
+      right(block(0,5.2,-33.6,5.6,13.5,2.2),obs,.16);
+      right(tube([0,-.5,-31.5],[0,3.8,-18],1.1,1.1,5),obs,.2);
+
+      // M4 upper & lower receiver, deflector, charging handle, trigger guard & angled pistol grip.
+      right(block(0,10.6,8,6.4,5.6,28,.8),charcoal,.34);
+      right(block(0,5.8,10,6.0,5.2,22),obs,.26);
+      right(block(-3.6,9.8,3,1.6,2.6,5.5),gunmetal,.5);
+      right(block(0,13.0,-6.5,4.8,1.4,2.4),gunmetal,.55);
+      right(block(0,1.4,4.5,2.2,1.2,6.5),obs,.25);
+      right(block(0,-2.5,-.5,4.2,13.5,5.6,.7).rotateX(.18),obs,.18);
+
+      // Free-float quad-rail handguard, Picatinny top rail teeth & side rails.
+      right(block(0,9.6,41,6.6,7.2,38,.9),charcoal,.34);
+      right(block(0,13.7,27.5,3.6,1.2,61),gunmetal,.48);
+      for (let i=0;i<8;i++) right(block(0,14.5,22+i*4.6,3.4,.9,1.8),gunmetal,.5);
+      for (const s of both) right(block(s*3.6,9.6,41,1.1,2.2,32),gunmetal,.48);
+
+      // Vertical tactical foregrip (aligned with left hand brace).
+      right(tube([0,6.2,36],[0,-5.4,36.8],1.9,2.1,7),obs,.2);
+      right(block(0,5.6,36,3.4,1.6,4.2),gunmetal,.48);
+
+      // Top-rail optic: EOTech holo + flip magnifier (base) or tactical LPVO scope + piggyback red dot (evolved).
+      if (ev) {
+        for (const z of [1,17]) right(block(0,15.6,z,4.2,3.4,3.4),gunmetal,.52);
+        right(tube([0,18.8,-9],[0,18.8,26],2.7,2.9,9),obs,.36);
+        right(tube([0,18.8,24],[0,18.8,30],2.9,3.8,9),charcoal,.42);
+        right(lid([0,18.8,30.1],3.4,9),0x2d668c,.85,.28);
+        right(block(0,22.8,10,3.8,2.6,6.4),obs,.3);
+        right(block(0,22.8,13.3,2.4,1.6,.4),ruby,.85,.38);
       } else {
-        t.print('handR',block(0,-5,14,5.4,17,8,1).rotateX(-.14),gun,.2);
-        right(block(0,-13.6,15.2,6,1.8,8.8).rotateX(-.14),0x8d7b5c);
+        right(block(0,16.4,14,5.4,5.0,11),obs,.32);
+        right(block(0,19.1,14,5.8,1.3,9.5),gunmetal,.48);
+        right(block(0,16.5,19.6,3.6,3.0,.5),ruby,.85,.35);
+        right(block(0,16.5,8.4,3.6,3.0,.5),ruby,.85,.35);
+        right(tube([0,16.5,-3],[0,16.5,5.2],2.4,2.4,8),charcoal,.42);
+        right(block(0,14.5,1,2.8,2.4,5.2),gunmetal,.5);
+      }
+
+      // Side rail attachments: PEQ-15 tactical laser box (right-top) & weapon flashlight (left).
+      right(block(-2.5,14.9,50,5.0,2.8,10.5),obs,.28);
+      right(block(-2.5,16.5,49,1.8,.8,1.8),gunmetal,.5);
+      right(lid([-3.5,14.9,55.3],.9,6),laserGreen,.9,.55);
+      right(tube([4.7,9.7,43],[4.7,9.7,57.5],1.7,2.0,7),obs,.34);
+      right(pipe([4.7,9.7,56],[4.7,9.7,58.2],2.2,2.2,7),gunmetal,.55);
+      right(lid([4.7,9.7,58.3],1.7,7),torchLens,.9,.3);
+
+      // Barrel & matte black tactical suppressor.
+      right(tube([0,9.6,59],[0,9.6,70],1.8,1.8,7),gunmetal,.55);
+      const end = ev ? 116 : 95;
+      right(tube([0,9.6,ev?65:68],[0,9.6,end],ev?4.2:3.2,ev?4.2:3.2,10),obs,.32);
+      right(pipe([0,9.6,ev?64.5:67.5],[0,9.6,ev?68:71],ev?4.7:3.7,ev?4.7:3.7,10),gunmetal,.55);
+      if (ev) for (const z of [76,94,110]) right(pipe([0,9.6,z],[0,9.6,z+2.2],4.6,4.6,10),gunmetal,.5);
+      right(lid([0,9.6,end+.1],ev?2.2:1.7,8),bore,.1);
+
+      // Magazine: curved 30-rd tactical PMAG (base) or dark twin-drum C-mag (evolved).
+      if (ev) {
+        right(tube([-6.4,-10.5,15],[6.4,-10.5,15],11.2,11.2,12),obs,.32);
+        for (const s of both) {
+          right(tube([s*6.4,-10.5,15],[s*7.5,-10.5,15],8.2,8.2,10),charcoal,.42);
+          right(tube([s*7.5,-10.5,15],[s*8.2,-10.5,15],2.6,2.6,6),gunmetal,.5);
+        }
+        right(block(0,1.2,15,5.0,8.5,7.6),gunmetal,.5);
+      } else {
+        right(block(0,-6.2,15.5,4.6,17,7.6,.6).rotateX(-.15),obs,.22);
+        right(block(0,-14.6,16.8,5.2,1.8,8.2).rotateX(-.15),gunmetal,.44);
       }
       break;
     }

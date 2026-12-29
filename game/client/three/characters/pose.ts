@@ -115,13 +115,25 @@ function arms(id:HeroId, rig:Rig, m:HeroMotion, tuck:number, fall:number, help:n
       right.set(-27-10*hit,18,33+hit*12);
       pitch=.25-.41*hit; yaw=-.28;
       break;
+    case 'torven': {
+      // Keep the dark M4 shouldered and steady while engaged; each shot kicks cleanly straight back into the shoulder.
+      const ready = smooth(m.engage);
+      const kick = m.attack < 1 ? (m.attack < .28 ? smooth(m.attack / .28) : 1 - smooth((m.attack - .28) / .72)) : 0;
+      const runBob = sway * (1.8 - ready * .9);
+      right.set(-14.5 + ready * .8, 25 + ready * 5.5 + runBob, 25 - ready * 1.5 - kick * 4.8);
+      pitch = .14 * (1 - ready) - .02 * ready - kick * .085;
+      yaw = .28 * (1 - ready) + .05 * ready;
+      roll = -.04 * ready;
+      brace = [0.5, -1, 35.5];
+      break;
+    }
     default: {
       const aim = smooth(Math.min(m.attack/.13,(1-m.attack)/.56));
       const kick = pulse(smooth(m.attack/.48))*(id==='nacreth'?1.7:1);
       right.set(-16,24+aim*11+sway*2,28-kick*6);
       pitch=.23-.26*aim-.13*kick;
       yaw=.78-.65*aim;
-      brace=id==='torven'?[4,4,29]:[7,-2,23];
+      brace=[7,-2,23];
     }
   }
   if( brace ) {

@@ -20,6 +20,8 @@ export class HeroMotion {
   stride = 0;
   run = 0;
   attack = 1;
+  /** Smoothly held at 1 while actively shooting so rapid-fire rifles stay shouldered instead of jerking back and forth. */
+  engage = 0;
   cast = 1;
   heavyCast = false;
   help = 0;
@@ -41,6 +43,7 @@ export class HeroMotion {
   swing = 1;
   private last: PlayerSnap;
   private aim = 0;
+  private sinceFire = 9;
   private sinceHit = 1;
   private speed = 0;
   private dodging = false;
@@ -57,6 +60,7 @@ export class HeroMotion {
   fire(aim:number) {
     if(this.attack>.6) this.swing *= -1;
     this.attack = 0;
+    this.sinceFire = 0;
     this.aim = aim;
   }
   spell(aim:number, heavy = false) {
@@ -68,8 +72,11 @@ export class HeroMotion {
     const last = this.last;
     this.time += dt;
     this.elapsed += dt;
+    this.sinceFire += dt;
     this.sinceHit += dt;
     this.attack = Math.min(1,this.attack+dt/duration[p.h]);
+    const wantEngage = this.sinceFire < 0.7 && !p.ls && !victory ? 1 : 0;
+    this.engage += (wantEngage - this.engage) * (1 - Math.exp(-14 * dt));
     this.cast = Math.min(1,this.cast+dt/(this.heavyCast?.6:.35));
     if(this.cast>=1) this.heavyCast = false;
     this.roll = Math.min(1,this.roll+dt/.32);

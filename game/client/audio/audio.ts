@@ -2,6 +2,7 @@
 // score.ts. A missing manifest or file means that sound is silent, never an error.
 import { onSettings, settings } from '../settings';
 import type { Snapshot } from '../../shared/protocol';
+import { buildSynthBuffers } from './attackSfx';
 import { SOUND_RULES, Throttle, Voices, musicFor, warns, type Music, type Sfx } from './cues';
 import { mood } from './danger';
 import { MusicEngine, type Scene } from './engine';
@@ -52,6 +53,7 @@ export class GameAudio {
     }
     this.out = buses(ctx);
     this.engine = new MusicEngine(ctx, this.out.music, Math.floor(Math.random() * 2 ** 31));
+    for (const [name, takes] of buildSynthBuffers(ctx)) this.sounds.set(name, takes);
     this.applyVolume();
     onSettings(() => this.applyVolume());
     setInterval(() => this.tick(), TICK_MS);

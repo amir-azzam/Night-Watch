@@ -69,6 +69,25 @@ it('keeps the evolved sword tip off the ground all the way through a dodge',()=>
   expect(m.state).toBe('idle');
 });
 
+it('keeps Torven M4 steady downrange with axial recoil during rapid fire', () => {
+  const p: PlayerSnap = { ...start, h: 'torven' };
+  const m = new HeroMotion(p), rig = makeRig();
+  const yaws: number[] = [];
+  const zPos: number[] = [];
+  for (let frame = 0; frame < 40; frame++) {
+    if (frame % 12 === 0) m.fire(0);
+    m.update(p, 1 / 60, 0, false);
+    pose(rig, 'torven', m);
+    if (frame >= 6) {
+      const euler = new T.Euler().setFromQuaternion(rig.bones.handR.quaternion, 'YXZ');
+      yaws.push(euler.y);
+      zPos.push(rig.bones.handR.position.z);
+    }
+  }
+  expect(Math.max(...yaws) - Math.min(...yaws)).toBeLessThan(0.15);
+  expect(Math.max(...zPos) - Math.min(...zPos)).toBeGreaterThan(2);
+});
+
 const everyone=heroes.flatMap(id=>[[id,'base',false],[id,'evolved',true]] as const);
 
 /** Every corner of a body and its gear once, with all the joints it hangs on. */
