@@ -13,7 +13,7 @@ const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
 const ASSETS_DIR = join(DIST, 'assets') + sep;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary',
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2',
   '.json': 'application/json', '.ico': 'image/x-icon',
   '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };

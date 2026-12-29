@@ -1,5 +1,5 @@
-// The in run overlay: timer and boss at the top, team on the left, and your own HP, abilities,
-// build and XP along the bottom.
+// The in run overlay: clock, crate quest and boss at the top, the team on the left, counters and long
+// goals on the right, and your own HP, abilities, build and XP in one strip along the bottom.
 import { abilityBar, ABILITY_KEYS } from '../../shared/data/abilityBar';
 import { BUILD_SETS, EVOLUTIONS, ITEMS, MAP_QUESTS } from '../../shared/data/design';
 import { WEAPON_ICON, cardFace } from '../../shared/data/cards';
@@ -12,130 +12,112 @@ import type { PlayerSnap, Snapshot } from '../../shared/protocol';
 import type { AimMode, HeroId, PassiveId, WeaponId } from '../../shared/types';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
-import { mapQuestStep } from '../questText';
+import { QUEST_NAME, clock, dashFills, mapQuestStep, questView } from '../questText';
 import { settings } from '../settings';
-import { AIM_ICON, AIM_LABEL } from '../ui/parts';
-import { icon } from '../ui/icons';
+import { AIM_LABEL } from '../ui/parts';
+import { icon, solidIcon } from '../ui/icons';
 import { itemIcon, setCount } from '../ui/itemIcons';
 import { gameKey } from '../inputFocus';
 import { PILL, TIP, type Arrow } from '../markers';
 
-/** Countdowns round up, so they reach 0:00 only when the time is really out. */
-export const clock = (seconds: number, round = Math.ceil) => {
-  const s = Math.max(0, round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
-
+export { clock };
 export const pingText = (ms: number) => (ms < 0 ? 'no ping' : `${ms} ms`);
 
-const QUEST_NAME = { domination: 'Domination', flag: 'Capture the flag', defend: 'Defend the generator', hunt: 'Hunt the marked brute' };
+const POPUP_MS = 2200;
+const FPS_EVERY_MS = 250;
 
-/** The one line that says what the crate wants and how far along it is. */
-function questLine(q: NonNullable<Snapshot['q']>, you: number): string {
-  if (q.phase === 'marked') return `A crate lands in ${clock(q.left)}`;
-  if (q.phase === 'waiting') return `Stand on the crate to open it. It leaves in ${clock(q.left)}`;
-  const name = QUEST_NAME[q.kind];
-  const time = clock(q.left);
-  if (q.kind === 'domination') {
-    const held = q.zones.filter((z) => z[3] >= 1).length;
-    return `${name}: ${held} of ${q.zones.length} zones held, ${time} left`;
-  }
-  if (q.kind === 'flag' && q.flag) {
-    const [, , carrier, drop] = q.flag;
-    if (carrier) return `${name}: ${carrier === you ? 'take it to the square' : 'escort the carrier'}, ${time} left`;
-    return drop > 0 ? `${name}: flag dropped, pick it up in ${clock(drop)}` : `${name}: pick up the flag, ${time} left`;
-  }
-  if (q.gen) return `${name}: ${Math.ceil((q.gen[2] / q.gen[3]) * 100)}% left, hold for ${time}`;
-  if (q.hunt) return `${name}: ${Math.ceil((q.hunt[2] / q.hunt[3]) * 100)}% health, ${time} left`;
-  return `${name}: ${time} left`;
-}
-
-function task(title: string, line: string, frac: number | null, done = false) {
-  const progress = frac === null ? null : bar('task');
-  progress?.set(frac!);
-  return el('div', { class: done ? 'task done' : 'task' },
-    el('b', { text: title }), el('p', { text: line }), progress?.box ?? null);
-}
-
-/** The long goals of a run: the weapon's evolution, the map's quest and the item chest. */
-function renderTasks(s: Snapshot, hero: HeroId) {
-  const evo = s.me?.evo;
-  const mq = s.mq && s.mq.phase !== 'failed' ? s.mq : null;
-  const chest = s.chest;
-  const key = [
-    hero, evo?.n, evo?.state, mq?.phase, mq?.kind, mq?.count, mq && Math.round((mq.points[0]?.[3] ?? 0) * 100),
-    chest && Math.ceil(chest.left),
-  ].join('|');
-  renderWhenChanged(tasks, key, () => {
-    const out: HTMLElement[] = [];
-    if (evo) {
-      const data = EVOLUTIONS[hero];
-      out.push(evo.state === 'evolved' ? task(data.name, 'Your class weapon has evolved', null, true)
-        : evo.state === 'ready' ? task(data.name, 'Ready. It comes with your next level up.', 1, true)
-        : task(`Evolve: ${data.name}`, `${evoTaskText(hero, evo.need)} ${Math.floor(Math.min(evo.n, evo.need))} of ${evo.need}`, evo.n / evo.need));
-    }
-    if (mq) {
-      const data = MAP_QUESTS[s.map];
-      out.push(mq.phase === 'done' ? task(data.name, data.reward.text, null, true)
-        : task(data.name, `${mapQuestTargets(s.map, s.bossAt).goal} ${mapQuestStep(mq)}.`, mq.kind === 'hold' || mq.kind === 'escort' ? mq.points[0]?.[3] ?? 0 : mq.count / mq.need));
-    }
-    if (chest) out.push(task('Item chest', `Stand on it to open it. It leaves in ${clock(chest.left)}`, null));
-    return out;
-  });
-}
-
-/** The items carried and how far each started set is. */
-function renderItems(mine: NonNullable<Snapshot['me']>) {
-  renderWhenChanged(items, JSON.stringify([mine.items, mine.slots, mine.sets]), () => {
-    if (!mine.items.length) return [];
-    return [
-      el('span', { class: 'slot', title: mine.items.map((id) => `${ITEMS[id].name}: ${ITEMS[id].effect}`).join('\n') },
-        ...mine.items.map((id) => itemIcon(id, 20)),
-        el('b', { text: `${mine.items.length} of ${mine.slots} items` })),
-      ...mine.sets.filter((set) => set.have > 0).map((set) =>
-        el('span', { class: set.have >= set.need ? 'slot set on' : 'slot set', title: `Set bonus: ${set.bonus}` },
-          el('b', { text: `${set.name}: ${setCount(set)}` }))),
-    ];
-  });
-}
+const unit = (v: number) => Math.max(0, Math.min(1, v));
+/** Writes only on a change, so a snapshot that says nothing new touches no layout. */
+const write = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text; };
+const scale = (node: HTMLElement, frac: number) => { node.style.transform = `scaleX(${unit(frac)})`; };
 
 const bar = (cls: string) => {
   const fill = el('i');
   const box = el('div', { class: `bar ${cls}` }, fill);
-  return { box, set: (frac: number) => { fill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`; } };
+  return { box, set: (frac: number) => { fill.style.width = `${unit(frac) * 100}%`; } };
 };
 
+/** A row of road-paint dashes. `fixed` keeps each one 16px wide. */
+function dashes() {
+  const box = el('div', { class: 'dashes' });
+  const set = (fills: number[], fixed = false) => {
+    while (box.children.length < fills.length) box.append(el('b', {}, el('i')));
+    while (box.children.length > fills.length) box.lastElementChild!.remove();
+    box.classList.toggle('fixed', fixed);
+    fills.forEach((frac, i) => scale(box.children[i].firstElementChild as HTMLElement, frac));
+  };
+  return { box, set };
+}
+
+// Top centre: the clock, then one of the quiet boss line, the crate quest or the boss bar.
 const timer = el('div', { class: 'timer' });
 const objective = el('div', { class: 'objective' });
+const popTitle = el('b'), popTime = el('span', { class: 'time' }), popLine = el('p'), popBars = dashes();
+const questPop = el('div', { class: 'panel quest-pop' }, el('div', { class: 'quest-head' }, popTitle, popTime), popLine, popBars.box);
+const dockTitle = el('b'), dockStatus = el('em'), dockTime = el('span', { class: 'time' }), dockBars = dashes();
+const questDock = el('div', { class: 'panel quest-dock' }, el('div', { class: 'quest-head' }, dockTitle, dockStatus, dockTime), dockBars.box);
+const resultName = el('span'), resultReward = el('span', { class: 'reward' });
+const questDone = el('div', { class: 'panel quest-done' }, resultName, resultReward);
+const quest = el('div', { class: 'quest', hidden: true }, questPop, questDock, questDone);
 const bossBar = bar('boss');
 const bossNote = el('div', { class: 'note' });
-const bossBox = el('div', { class: 'boss-box' }, el('div', { class: 'boss-name', text: 'The Hive Mother' }), bossBar.box, bossNote);
-const team = el('div', { class: 'team' });
-const stats = el('div', { class: 'stats' });
-const loadout = el('div', { class: 'loadout' });
-const items = el('div', { class: 'loadout items' });
-const tasks = el('div', { class: 'tasks' });
-const selfHp = bar('self-hp');
-const selfText = el('span');
-selfHp.box.append(selfText);
+const bossBox = el('div', { class: 'boss-box', hidden: true }, el('div', { class: 'boss-name', text: 'The Hive Mother' }), bossBar.box, bossNote);
+
+// Top right: the counters, then the long goals.
+const kills = el('b'), gold = el('b'), revive = el('div', { class: 'revive', text: 'Second chance' });
+const fpsText = el('b'), pingValue = el('b'), aimName = el('span');
+const pingRow = el('div', {}, el('span', { text: 'Ping' }), pingValue);
+const goals = el('div', { class: 'panel goals' });
+
+// Bottom: loadout shelf, HP beside the ability tiles, XP track.
+const levelText = el('span', { class: 'level' });
+const weaponRow = el('span', { class: 'loadout' });
+const passiveRow = el('span', { class: 'loadout passives' });
+const itemRow = el('span', { class: 'items' });
+const hpNow = el('b'), hpMax = el('span'), shieldValue = el('span');
+const shieldText = el('span', { class: 'sh' });
+const hpFill = el('i', { class: 'fill' }), hpShield = el('i', { class: 'shield' });
+const hpBar = el('div', { class: 'hp' }, hpFill, hpShield, el('i', { class: 'notch' }));
 const abilities = el('div', { class: 'abilities' });
-const levelText = el('span');
-const xp = bar('xp');
+const xpFill = el('i');
+const xpTrack = el('div', { class: 'xp' }, xpFill);
+
+const team = el('div', { class: 'team' });
 const debug = el('div', { class: 'debug' });
 const notice = el('div', { class: 'notice' });
 const board = el('div', { class: 'board', hidden: true });
 const arrowLayer = el('div', { class: 'arrows' });
 let boardHeld = false;
+let questKey = '';
+let popupLeft = 0;
+let popupSeen = 0;
+let xpLevel = 0;
+let fpsAt = 0;
 
 export function mountHud() {
+  const counter = (mark: 'skull' | 'gold', label: string, value: HTMLElement) =>
+    el('div', { class: `stat ${mark}` }, solidIcon(mark === 'gold' ? 'coin' : mark, 24, label), value);
+  shieldText.append(icon('shield', 16), shieldValue);
+  const counters = el('div', { class: 'panel counters' },
+    el('div', { class: 'tally' }, counter('skull', 'Kills', kills), counter('gold', 'Gold', gold), revive),
+    el('i', { class: 'rule' }),
+    el('div', { class: 'readouts' },
+      el('div', {}, el('span', { text: 'FPS' }), fpsText),
+      pingRow,
+      el('div', {}, aimName, el('kbd', { text: 'C' }))),
+  );
   document.getElementById('hud')!.append(
-    el('div', { class: 'top' }, timer, objective, bossBox),
+    el('div', { class: 'top' }, timer, objective, quest, bossBox),
     team,
-    el('div', { class: 'side' }, stats, tasks),
+    el('div', { class: 'side' }, counters, goals),
     notice,
     debug,
-    el('div', { class: 'bottom' }, items, loadout, selfHp.box, abilities),
-    el('div', { class: 'xpline' }, levelText, xp.box),
+    el('div', { class: 'panel bottom' },
+      el('div', { class: 'shelf' }, levelText, weaponRow, passiveRow, itemRow),
+      el('div', { class: 'main' },
+        el('div', { class: 'vital' }, el('div', { class: 'nums' }, hpNow, hpMax, shieldText), hpBar),
+        abilities),
+      xpTrack),
     board,
     arrowLayer,
   );
@@ -150,6 +132,83 @@ export function mountHud() {
   window.addEventListener('keydown', hold(true));
   window.addEventListener('keyup', hold(false));
   window.addEventListener('blur', () => { boardHeld = false; board.hidden = true; });
+}
+
+/** A new quest or phase pops up, then settles into a strip. The result takes the strip's place. */
+function renderQuest(s: Snapshot, you: number) {
+  const q = s.boss ? null : s.q;
+  const result = s.boss || q ? null : s.qr ?? null;
+  // With the boss up, her bar is the objective, and more lines would only cover more of her.
+  objective.hidden = !!(s.boss || q || result);
+  write(objective, `The Hive Mother arrives in ${clock(s.bossAt - s.time)}`);
+  quest.hidden = !q && !result;
+
+  const key = q ? `${q.kind}:${q.phase}` : '';
+  const now = performance.now();
+  if (key !== questKey) {
+    questKey = key;
+    popupLeft = POPUP_MS;
+  } else if (s.ph !== 'levelup' && !s.pause?.paused) popupLeft -= now - popupSeen;
+  popupSeen = now;
+  questPop.classList.toggle('on', !!q && popupLeft > 0);
+  questDock.classList.toggle('on', !!q && popupLeft <= 0);
+  questDone.classList.toggle('on', !!result);
+
+  if (q) {
+    const view = questView(q, you);
+    for (const node of [popTime, dockTime]) {
+      write(node, view.time);
+      node.classList.toggle('urgent', view.urgent);
+    }
+    write(popTitle, view.title);
+    write(popLine, view.line);
+    write(dockTitle, view.title);
+    write(dockStatus, view.status);
+    popBars.set(view.bars);
+    dockBars.set(view.bars);
+  }
+  if (result) {
+    write(resultName, `${QUEST_NAME[result.k]} ${result.ok ? 'done' : 'failed'}`);
+    write(resultReward, result.r);
+    questDone.classList.toggle('failed', !result.ok);
+  }
+}
+
+interface Goal { title: string; count: string; text: string; fills: number[]; fixed?: boolean; done?: boolean }
+
+/** The long goals of a run: the weapon's evolution, the map's quest and the item chest. */
+function renderGoals(s: Snapshot, hero: HeroId) {
+  const out: Goal[] = [];
+  const evo = s.me?.evo;
+  if (evo) {
+    const { name } = EVOLUTIONS[hero];
+    out.push(evo.state === 'evolved' ? { title: name, count: '', text: 'Your class weapon has evolved', fills: [1], done: true }
+      : evo.state === 'ready' ? { title: name, count: '', text: 'Ready. It comes with your next level up.', fills: [1], done: true }
+      : {
+        title: `Evolve: ${name}`, count: `${Math.floor(Math.min(evo.n, evo.need)).toLocaleString()} of ${evo.need.toLocaleString()}`,
+        text: evoTaskText(hero, evo.need), fills: dashFills(evo.n, evo.need), fixed: evo.need > 12,
+      });
+  }
+  const mq = s.mq && s.mq.phase !== 'failed' ? s.mq : null;
+  if (mq) {
+    const data = MAP_QUESTS[s.map];
+    const share = mq.kind === 'hold' || mq.kind === 'escort';
+    out.push(mq.phase === 'done' ? { title: data.name, count: 'Done', text: data.reward.text, fills: [1], done: true }
+      : {
+        title: data.name, count: mapQuestStep(mq), text: mapQuestTargets(s.map, s.bossAt).goal,
+        fills: share ? [mq.points[0]?.[3] ?? 0] : dashFills(mq.count, mq.need), fixed: !share && mq.need > 12,
+      });
+  }
+  const chest = s.chest;
+  if (chest) out.push({ title: 'Item chest', count: clock(chest.left), text: 'Stand on it to open it', fills: [chest.hold] });
+  renderWhenChanged(goals, JSON.stringify(out), () => out.map((goal) => {
+    const progress = dashes();
+    progress.set(goal.fills, goal.fixed);
+    return el('div', { class: goal.done ? 'goal-row done' : 'goal-row' },
+      el('div', { class: 'goal-head' }, el('b', { text: goal.title }), goal.count ? el('span', { text: goal.count }) : null),
+      el('p', { text: goal.text }),
+      progress.box);
+  }));
 }
 
 const lifeText = (p: PlayerSnap) => (p.away ? 'away' : p.ls === 1 ? `down ${Math.ceil(p.lt)}` : p.ls === 2 ? `dead ${Math.ceil(p.lt)}` : '');
@@ -170,43 +229,37 @@ function mate(p: PlayerSnap) {
 }
 
 export function updateHud(s: Snapshot, you: number, aim: AimMode) {
-  timer.textContent = clock(s.time, Math.floor);
-  // With the boss up, her bar is the objective, and the line would only cover more of her.
-  objective.hidden = !!s.boss;
-  objective.textContent = s.q ? questLine(s.q, you) : `The Hive Mother arrives in ${clock(s.bossAt - s.time)}`;
+  write(timer, clock(s.time, Math.floor));
+  renderQuest(s, you);
 
   bossBox.hidden = !s.boss;
   if (s.boss) {
     bossBar.set(s.boss.hp / s.boss.mhp);
     const state = s.boss.stunned ? '. Stunned' : '';
-    bossNote.textContent = s.boss.enraged
+    write(bossNote, s.boss.enraged
       ? `Enraged. The team dies in ${clock(s.boss.enrageIn)}${state}`
-      : `Enrages in ${clock(s.boss.enrageIn)}. Destroy nests to hurt it${state}`;
+      : `Enrages in ${clock(s.boss.enrageIn)}. Destroy nests to hurt it${state}`);
   }
 
   const me = s.ps.find((p) => p.id === you);
-  const corner = [
-    `Kills ${s.team.kills}`, `Gold ${Math.floor(s.team.gold)}`, s.me?.revives ? 'Second chance ready' : '',
-    settings.showPing && me ? `Ping ${pingText(me.pg)}` : '',
-  ].filter(Boolean);
-  renderWhenChanged(stats, `${corner.join('|')}|${aim}`, () => [
-    ...corner.map((text) => el('div', { text })),
-    el('div', { class: 'aim' }, el('img', { src: `art/ui/${AIM_ICON[aim]}.png`, alt: '' }), el('span', { text: `${AIM_LABEL[aim]} (C)` })),
-  ]);
-  if (me) renderTasks(s, me.h);
+  write(kills, s.team.kills.toLocaleString());
+  write(gold, Math.floor(s.team.gold).toLocaleString());
+  // Hidden rather than removed, here and on the ping row, so the box keeps its size.
+  revive.style.visibility = (s.me?.revives ?? 0) > 0 ? 'visible' : 'hidden';
+  pingRow.style.visibility = settings.showPing && me ? 'visible' : 'hidden';
+  if (me) write(pingValue, pingText(me.pg));
+  write(aimName, AIM_LABEL[aim]);
+  if (me) renderGoals(s, me.h);
 
   const mates = s.ps.filter((p) => p.id !== you);
   renderWhenChanged(team, mates.map((p) => `${p.id}:${p.h}:${lifeText(p)}:${p.pg}:${Math.round((p.hp / p.mhp) * 50)}`).join('|'), () =>
     mates.map(mate));
 
-  levelText.textContent = `Level ${s.team.level}`;
-  xp.set(s.team.xp / s.team.next);
+  write(levelText, `Level ${s.team.level}`);
+  setXp(s.team.level, s.team.xp / s.team.next);
 
   if (me && s.me) {
-    selfHp.set(me.hp / me.mhp);
-    selfHp.box.classList.toggle('low', me.hp / me.mhp < 0.3);
-    selfText.textContent = `${Math.max(0, me.hp)} / ${me.mhp}${me.sh ? `, shield ${me.sh}` : ''}`;
-    renderItems(s.me);
+    setHealth(me);
     renderLoadout(s.me);
     renderAbilities(s.me.ab, s.me.dodge, me.h, s.me.qUses);
   }
@@ -217,6 +270,29 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
     : '';
 
   if (boardHeld) renderBoard(s, you);
+}
+
+/** Eases along within a level. A new level flashes the track and starts over without running backward. */
+function setXp(level: number, frac: number) {
+  if (level === xpLevel) return scale(xpFill, frac);
+  xpFill.style.transition = 'none';
+  scale(xpFill, frac);
+  xpTrack.classList.remove('flash');
+  void xpTrack.offsetWidth; // applies the jump, and lets the flash start again
+  xpFill.style.transition = '';
+  if (xpLevel && level > xpLevel) xpTrack.classList.add('flash');
+  xpLevel = level;
+}
+
+function setHealth(me: PlayerSnap) {
+  write(hpNow, String(Math.max(0, Math.round(me.hp))));
+  write(hpMax, `/ ${me.mhp}`);
+  shieldText.hidden = !(me.sh > 0);
+  write(shieldValue, String(me.sh));
+  scale(hpFill, me.hp / me.mhp);
+  hpShield.hidden = !(me.sh > 0);
+  scale(hpShield, me.sh / me.mhp);
+  hpBar.classList.toggle('low', me.hp / me.mhp < 0.3);
 }
 
 function renderBoard(s: Snapshot, you: number) {
@@ -246,54 +322,56 @@ function renderBoard(s: Snapshot, you: number) {
 }
 
 function renderLoadout(mine: NonNullable<Snapshot['me']>) {
-  renderWhenChanged(loadout, JSON.stringify([mine.w, mine.p]), () => {
-    const chip = (name: string, iconName: Parameters<typeof icon>[0], level: string, cls = 'slot') => {
-      const node = el('div', { class: cls, title: name }, icon(iconName, 18), el('b', { text: level }));
-      return node;
-    };
-    const weapons = mine.w.map(([id, level, evolved]) => {
-      const def = WEAPONS[id as WeaponId];
-      return chip(evolved ? (def.evolution?.name ?? def.name) : def.name, WEAPON_ICON[id as WeaponId], String(level), evolved ? 'slot evo' : 'slot');
-    });
-    const passives = mine.p.map(([id, stacks]) => {
-      const face = cardFace({ t: 'passive', id: id as PassiveId, stacks });
-      return chip(PASSIVES[id as PassiveId].name, face.icon, String(stacks), 'slot passive');
-    });
-    return [...weapons, ...passives];
-  });
+  renderWhenChanged(weaponRow, JSON.stringify(mine.w), () => mine.w.map(([id, level, evolved]) => {
+    const def = WEAPONS[id as WeaponId];
+    const name = evolved ? (def.evolution?.name ?? def.name) : def.name;
+    return el('span', { class: evolved ? 'gear evo' : 'gear', title: name },
+      icon(WEAPON_ICON[id as WeaponId], 16), el('b', { text: String(level) }));
+  }));
+  renderWhenChanged(passiveRow, JSON.stringify(mine.p), () => mine.p.map(([id, stacks]) =>
+    el('span', { class: 'gear', title: PASSIVES[id as PassiveId].name },
+      icon(cardFace({ t: 'passive', id: id as PassiveId, stacks }).icon, 16), el('b', { text: String(stacks) }))));
+  renderWhenChanged(itemRow, mine.items.join(), () => mine.items.map((id) =>
+    el('span', { title: `${ITEMS[id].name}: ${ITEMS[id].effect}` }, itemIcon(id, 16))));
 }
 
-/** Four ability slots and the dodge. A sweep shows the cooldown, a lock shows what is not yet yours. */
+/** Four ability tiles and the dodge: a sweep and seconds while cooling, a lock until it is yours. */
 function renderAbilities(cooldowns: number[], dodge: number, hero: HeroId, qUses: number) {
   const slots = abilityBar(hero);
   const all = [
-    ...slots.map((slot, i) => ({ key: ABILITY_KEYS[i] as string, name: slot.name, title: slot.effect, cooldown: slot.cooldown, unlock: slot.unlockLevel })),
-    { key: 'Space', name: 'Dodge', title: 'Dash the way you move. No damage for a moment.', cooldown: DODGE.cooldown, unlock: 1 },
+    ...slots.map((slot, i) => ({ key: ABILITY_KEYS[i] as string, name: slot.name, effect: slot.effect, cooldown: slot.cooldown, unlock: slot.unlockLevel })),
+    { key: 'Space', name: 'Dodge', effect: 'Dash the way you move. No damage for a moment.', cooldown: DODGE.cooldown, unlock: 1 },
   ];
-  renderWhenChanged(abilities, hero, () => all.map((slot) =>
-    el('div', { class: 'ability', title: slot.title },
-      el('kbd', { text: slot.key }),
-      slot.key === 'Space' ? el('img', { class: 'dodge-art', src: 'art/ui/dodge.png', alt: '' }) : null,
-      el('span', { class: 'name', text: slot.name }),
-      el('span', { class: 'state' }),
+  renderWhenChanged(abilities, hero, () => all.map((slot, i) =>
+    el('div', { title: `${slot.name}: ${slot.effect}` },
       el('i', { class: 'sweep' }),
+      el('kbd', { text: slot.key }),
+      el('span', { class: 'sec' }),
+      el('span', { class: 'lv' }, icon('lock', 14), el('span', { text: `Lv ${slot.unlock}` })),
+      i === 0 && el('span', { class: 'pips' }, el('i'), el('i')),
     )));
   all.forEach((slot, i) => {
     const node = abilities.children[i] as HTMLElement;
     const left = i < slots.length ? cooldowns[i] : dodge;
-    const locked = left < 0;
-    const ready = !locked && left === 0;
-    const cls = `ability${locked ? ' locked' : ready ? ' ready' : ''}`;
+    const state = left < 0 ? 'locked' : left > 0 ? 'cooling' : 'ready';
+    const cls = `tile ${state}${i === 3 ? ' ult' : ''}${i === slots.length ? ' dodge' : ''}`;
     if (node.className !== cls) node.className = cls;
-    node.style.setProperty('--left', left > 0 ? String(Math.min(1, left / slot.cooldown)) : '0');
-    const state = node.querySelector<HTMLElement>('.state')!;
-    // With two Q charges the box also says how many are stored.
-    const text = locked ? `Level ${slot.unlock}` : left > 0 ? `${Math.ceil(left)}s` : i === 0 && qUses > 0 ? `Ready, ${qUses}` : 'Ready';
-    renderWhenChanged(state, `${locked}:${text}`, () => [locked ? icon('lock', 14) : null, text ? el('span', { text }) : null]);
+    node.style.setProperty('--left', left > 0 ? String(unit(left / slot.cooldown)) : '0');
+    write(node.querySelector<HTMLElement>('.sec')!, left > 0 ? String(Math.ceil(left)) : '');
+    const pips = node.querySelector<HTMLElement>('.pips');
+    if (!pips) return;
+    pips.hidden = qUses < 0 || state === 'locked';
+    [...pips.children].forEach((pip, n) => pip.classList.toggle('spent', n >= qUses));
   });
 }
 
 export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number, showDebug: boolean) {
+  // A few times a second: a number that changes every frame cannot be read.
+  const now = performance.now();
+  if (now - fpsAt >= FPS_EVERY_MS) {
+    fpsAt = now;
+    write(fpsText, fps.toFixed(0));
+  }
   while (arrowLayer.children.length < arrows.length) {
     const label = el('span', { class: 'arrow-label' });
     // The size the layout reserves.
@@ -316,12 +394,12 @@ export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number
     const ty = Math.sin(a.angle) * TIP.y;
     tip.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${a.angle.toFixed(3)}rad)`;
   });
-  debug.textContent = showDebug ? `FPS ${fps.toFixed(0)}, entities ${entities}` : '';
+  debug.textContent = showDebug ? `Entities ${entities}` : '';
 }
 
 /** Where the HUD is on screen right now, so markers can stay off it. */
 export function hudBoxes() {
-  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .boss-box, .stats, .tasks > .task, .team > .mate, .bottom, .xpline)');
+  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .quest > .on, .boss-box, .counters, .goals, .team > .mate, .bottom)');
   return [...parts]
     .map((node) => node.getBoundingClientRect())
     .filter((box) => box.width > 0 && box.height > 0)
@@ -333,5 +411,7 @@ export function showHud(visible: boolean) {
   if (!visible) {
     boardHeld = false;
     board.hidden = true;
+    questKey = '';
+    xpLevel = 0;
   }
 }

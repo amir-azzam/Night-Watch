@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { spawnEnemy } from '../server/sim/enemies';
 import { ROLE } from '../server/sim/enemyPool';
-import { CRATE, DOMINATION, DROPS, markCrate, startQuest } from '../server/sim/quests';
+import { CRATE, DOMINATION, DROPS, endQuest, markCrate, startQuest } from '../server/sim/quests';
 import { startMapQuest } from '../server/sim/mapQuest';
 import { FlowField } from '../server/sim/nav';
 import { World } from '../server/sim/world';
+import { sharedFrame, snapshotFor } from '../server/snapshot';
+import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { MAPS } from '../shared/data/map';
 import { damagePlayer } from '../server/sim/players';
 import { payoutFor } from '../server/sim/payout';
 import type { HeroId, QuestKind } from '../shared/types';
-import { arena, DT, run } from './helpers';
+import { arena, DT, run, takePicks } from './helpers';
 
 const dropOf = (kind: QuestKind) => DROPS.find((d) => d.kind === kind)!;
 
@@ -71,6 +73,39 @@ describe('crates', () => {
     play(world, CRATE.warn + CRATE.wait + 0.5);
     expect(world.quest).toBeNull();
     expect(world.questStats).toMatchObject({ started: 0, succeeded: 0, failed: 0 });
+  });
+});
+
+describe('the result of a quest', () => {
+  it('is sent for a few seconds after an opened quest ends, then leaves the wire', () => {
+    for (const [success, seconds, reward] of [[true, 3, 'Team healed 25% + item'], [false, 2, '']] as const) {
+      const world = arena();
+      markCrate(world, DROPS[0]);
+      startQuest(world);
+      const encode = snapshotEncoder(), decode = snapshotDecoder();
+      const read = () => decode(encode(snapshotFor(world, 1, 1, sharedFrame(world), 0)));
+      expect(read().qr).toBeNull();
+      endQuest(world, success);
+      expect(read().qr).toEqual({ k: 'domination', ok: success, r: reward });
+      run(world, DT); // a success opens its item pick, and the clock stands still for that
+      if (success) takePicks(world);
+      run(world, seconds - 0.5);
+      expect(read().qr).not.toBeNull();
+      run(world, 0.6);
+      expect(read().qr).toBeNull();
+    }
+  });
+
+  it('is not sent for a crate nobody opened, and a new crate clears it', () => {
+    const world = arena();
+    markCrate(world, DROPS[0]);
+    endQuest(world, false);
+    expect(world.questResult).toBeNull();
+    markCrate(world, DROPS[0]);
+    startQuest(world);
+    endQuest(world, false);
+    markCrate(world, DROPS[1]);
+    expect(world.questResult).toBeNull();
   });
 });
 

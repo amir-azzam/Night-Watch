@@ -8,7 +8,7 @@ import { parseClientMsg } from '../shared/protocol';
 import type { Choice, Team } from '../shared/types';
 import { gainXp, rollChoices, type Build } from '../server/sim/levelup';
 import { damagePlayer } from '../server/sim/players';
-import { dropXp } from '../server/sim/pickups';
+import { dropXp, spawnPickup } from '../server/sim/pickups';
 import { transition } from '../server/sim/state';
 import { computeStats, cooldownFor, damageAfterArmor } from '../server/sim/stats';
 import { arena, run, takePicks } from './helpers';
@@ -50,6 +50,28 @@ describe('XP curve and level-up queue', () => {
     run(world, 3.1);
     expect(world.state.kind).toBe('running');
     expect(world.time).toBeLessThan(time + 0.2);
+  });
+
+  it('flies XP from across the map to the nearest living player, who does not move', () => {
+    const world = arena(['pella', 'sivra']);
+    const [a, b] = world.players;
+    Object.assign(a, { x: 500, y: 500 });
+    Object.assign(b, { x: 2500, y: 500 });
+    dropXp(world, a.x + 1500, a.y + 40, 5); // 1500 from a, 500 from b
+    run(world, 1 / 30);
+    expect(world.pickups[0].to).toBe(b.id);
+    run(world, 1);
+    expect(world.pickups).toHaveLength(0);
+    expect(world.xpGathered).toBe(5);
+    expect([a.x, a.y, b.x, b.y]).toEqual([500, 500, 2500, 500]);
+  });
+
+  it('still waits for a player to come near other loot', () => {
+    const world = arena();
+    const p = world.players[0];
+    spawnPickup(world, 'gold', p.x + 1500, p.y);
+    run(world, 1);
+    expect(world.pickups[0]).toMatchObject({ to: 0, x: p.x + 1500 });
   });
 
   it('ignores a pick made for an earlier round', () => {

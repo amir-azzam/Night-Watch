@@ -264,6 +264,8 @@ export function snapshotFor(
       : null,
     cd: s.kind === 'countdown' ? r2(s.timeLeft) : 0,
     q: questSnap(world),
+    // null, not absent: the wire only sends keys that changed, so a gone one would linger.
+    qr: world.questResult ? { k: world.questResult.kind, ok: world.questResult.ok, r: world.questResult.reward } : null,
     mq: mapQuestSnap(world),
     chest: chestSnap(world),
     pause: pauseSnap(world),

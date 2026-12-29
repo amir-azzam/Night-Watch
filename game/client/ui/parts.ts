@@ -50,7 +50,7 @@ export function settingsForm(aim: AimMode = settings.aim) {
 const HELP: [title: string, lines: string[]][] = [
   ['Goal', [
     'Stay alive until the Hive Mother arrives, then kill it.',
-    'Zombies drop gems. Gems fill the team experience bar.',
+    'Zombies drop gems that fly to the nearest player and fill the team experience bar.',
     'Every run pays gold, win or lose. Spend it in the Shop, in the lobby or on the main menu.',
     'Each level pauses the game. Everyone picks one of three cards, or two late in the run.',
   ]],

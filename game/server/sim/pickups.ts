@@ -75,6 +75,9 @@ function collectXp(world: World, p: Player, value: number) {
   if (has(p, 'salvage') && ++p.orbs % 8 === 0) heal(world, p, 15);
 }
 
+const nearestAlive = (players: Player[], x: number, y: number) =>
+  players.filter(isAlive).sort((a, b) => dist2(a.x, a.y, x, y) - dist2(b.x, b.y, x, y))[0] as Player | undefined;
+
 /** Sends loose pickups that match toward a player, or takes them at once. Returns how many XP orbs matched. */
 export function grabPickups(world: World, p: Player, inside: (x: number, y: number) => boolean, orbsOnly: boolean): number {
   let orbs = 0;
@@ -100,6 +103,7 @@ export function updatePickups(world: World, dt: number) {
     if (!to) {
       item.to = 0;
       if (vacuum && (isOrb(item.kind) || PICKUP_KINDS[item.kind] === 'gold')) to = vacuum;
+      else if (isOrb(item.kind)) to = nearestAlive(world.players, item.x, item.y); // XP needs no walking over
       else {
         for (const p of world.players) {
           if (isAlive(p) && dist2(p.x, p.y, item.x, item.y) <= p.stats.pickup ** 2) { to = p; break; }
@@ -109,7 +113,8 @@ export function updatePickups(world: World, dt: number) {
     }
     if (to) {
       const d = Math.hypot(to.x - item.x, to.y - item.y);
-      const step = FLY_SPEED * dt;
+      // An orb speeds up with distance, so one from across the map still arrives quickly.
+      const step = (isOrb(item.kind) ? Math.max(FLY_SPEED, d * 4) : FLY_SPEED) * dt;
       if (d <= step + 25) {
         COLLECT[PICKUP_KINDS[item.kind]](world, to, item.value);
         continue;

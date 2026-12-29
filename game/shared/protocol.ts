@@ -178,6 +178,9 @@ export interface QuestSnap {
   hunt: [x: number, y: number, hp: number, mhp: number] | null;
 }
 
+/** How the last crate quest ended, sent for a few seconds. r is the reward in words, empty on failure. */
+export interface QuestResultSnap { k: QuestKind; ok: boolean; r: string }
+
 /** The map's own quest. It runs next to the crate quest and ends when the boss arrives. */
 export interface MapQuestSnap {
   id: string; // key of MAP_QUESTS data: name, goal and reward text come from there
@@ -296,6 +299,7 @@ export interface Snapshot {
   lu: { r: number; source: PickSource; left: number; choices: CardOffer[] | null; waiting: number[] } | null;
   cd: number; // seconds left of the countdown, 0 outside it
   q: QuestSnap | null;
+  qr?: QuestResultSnap | null;
   mq: MapQuestSnap | null;
   chest: ChestSnap | null;
   pause: PauseSnap | null;

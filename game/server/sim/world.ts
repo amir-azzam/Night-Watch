@@ -18,7 +18,7 @@ import { payoutFor } from './payout';
 import { spawnBoss, updateBoss, type BossState } from './boss';
 import { updateEffects, type Projectile, type Telegraph, type Zone } from './effects';
 import { updateEnemies } from './enemies';
-import { updateQuest, updateQuestSchedule, type Quest, type QuestStats } from './quests';
+import { updateQuest, updateQuestSchedule, type Quest, type QuestResult, type QuestStats } from './quests';
 import { EnemyPool, CAPACITY } from './enemyPool';
 import { isCore, rollChoices } from './levelup';
 import { updatePickups, type Pickup } from './pickups';
@@ -79,6 +79,7 @@ export class World {
   vacuumTo = 0;
   pickQueue: PickSource[] = [];
   quest: Quest | null = null;
+  questResult: QuestResult | null = null;
   mapQuest: MapQuest | null = null;
   chest: Chest | null = null;
   chestIndex = 0;

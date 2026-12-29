@@ -31,6 +31,25 @@ const PATHS: Record<Icon, string> = {
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
 };
 
+/** Filled marks for the two counters: a coin stack and a crate-stencil skull. */
+const SOLID = {
+  coin: 'M12 3.5c-4.97 0-9 1.68-9 3.75s4.03 3.75 9 3.75s9-1.68 9-3.75s-4.03-3.75-9-3.75zM12 5.4l3.2 1.85l-3.2 1.85l-3.2-1.85zM3 8.75c0 2.07 4.03 3.75 9 3.75s9-1.68 9-3.75v3c0 2.07-4.03 3.75-9 3.75s-9-1.68-9-3.75zM3 13.25c0 2.07 4.03 3.75 9 3.75s9-1.68 9-3.75v3c0 2.07-4.03 3.75-9 3.75s-9-1.68-9-3.75z',
+  skull: 'M3 8L8 3H16L21 8V14L17 17V21H14V18H12.8V21H11.2V18H10V21H7V17L3 14ZM6 9L11 10V13H7L6 12ZM18 9L13 10V13H17L18 12ZM12 13.5L10.5 16.5H13.5Z',
+};
+
+export function solidIcon(name: keyof typeof SOLID, size: number, label: string): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({
+    viewBox: '0 0 24 24', width: String(size), height: String(size), fill: 'currentColor', role: 'img', 'aria-label': label,
+  })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', SOLID[name]);
+  path.setAttribute('fill-rule', 'evenodd');
+  svg.append(path);
+  return svg;
+}
+
 export function icon(name: Icon, size = 18): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');

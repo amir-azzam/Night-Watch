@@ -55,6 +55,13 @@ export interface Quest {
 
 export interface QuestStats { marked: number; started: number; succeeded: number; failed: number }
 
+/** How the last opened quest ended, kept until `until` so the screen can say so. */
+export interface QuestResult { kind: QuestKind; ok: boolean; reward: string; until: number }
+
+const REWARD_TEXT: Record<Drop['reward'], string> = {
+  heal: 'Team healed 25%', card: 'Access card', shield: '+300 shield', damage: '+20% damage',
+};
+
 const scaleOf = (world: World) => questScale(world.bossAt);
 
 export function teamCentre(world: World) {
@@ -105,6 +112,7 @@ export function markCrate(world: World, drop: Drop) {
     zones: [], flag: null, base: null, carrier: 0, generator: null, hunt: null, field, summons: [], spawnIn: 0,
   };
   world.questStats.marked++;
+  world.questResult = null;
 }
 
 /** Spawns a quest zombie: no XP, no drops, gone when the quest ends. */
@@ -164,9 +172,12 @@ export function endQuest(world: World, success: boolean) {
   for (const [i, id] of q.summons) if (world.enemies.alive[i] && world.enemies.id[i] === id) world.enemies.release(i);
   world.quest = null;
   if (q.phase !== 'active') return;
+  const item = CRATE_ITEM_QUESTS.includes(DROPS.indexOf(q.drop) + 1);
+  const reward = success ? `${REWARD_TEXT[q.drop.reward]}${item ? ' + item' : ''}` : '';
+  world.questResult = { kind: q.kind, ok: success, reward, until: world.time + (success ? 3 : 2) };
   if (!success) { world.questStats.failed++; return; }
   world.questStats.succeeded++;
-  if (CRATE_ITEM_QUESTS.includes(DROPS.indexOf(q.drop) + 1)) world.pickQueue.push('item');
+  if (item) world.pickQueue.push('item');
   world.fx.push({ k: 'ring', x: q.x, y: q.y, r: 260, o: world.players[0]?.id ?? 0, ct: circleType('buff') });
   if (q.drop.reward === 'card') world.pickQueue.push('card');
   for (const p of world.players) {
@@ -255,6 +266,7 @@ export function updateQuestSchedule(world: World) {
 }
 
 export function updateQuest(world: World, dt: number) {
+  if (world.questResult && world.time >= world.questResult.until) world.questResult = null;
   const q = world.quest;
   if (!q) return;
   if (world.boss) return endQuest(world, false);
