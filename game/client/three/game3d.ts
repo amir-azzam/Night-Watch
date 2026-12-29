@@ -9,6 +9,8 @@ import { easeAngle } from '../anim/direction';
 import { Controls, ShotWatch, arrows, type GameDeps, type Renderer } from '../controls';
 import { drawFx, fxLife, loader, plus, type LiveFx } from '../draw/world';
 import type { Lerped } from '../interp';
+import { TouchLayer, type Preview } from '../touch/layer';
+import { touchOn } from '../touch/mode';
 import { HAZARD, HEAL, OBJECTIVE, css, slotColor, toneFor, type Tone } from '../palette';
 import { Fixtures } from './boss';
 import { auraCircles, mapQuestCircles, pulseCircle, questCircles, reviveCircle, warningCircle, zoneCircles, type Circle, type Owner } from './circleMap';
@@ -57,6 +59,10 @@ const glow = (color: number, strength: number, white = 0) =>
 interface Mark { kind: 'splat' | 'level' | 'dodge'; x: number; y: number; r: number; a: number; color: number; age: number; life: number }
 
 const SPLAT_CAP = 256;
+
+const PREVIEW = 0xededed;
+/** On touch the camera looks this far south of the hero, past the vitals strip along the bottom. */
+const TOUCH_SOUTH = 70;
 
 /** One merged splat of radius 1, instanced, so up to a hundred and sixty are not cut into triangles again every frame. */
 function splatShape() {
@@ -149,6 +155,7 @@ export class Renderer3D implements Renderer {
   private projectiles: Projectiles;
   private objects: Objects;
   private controls: Controls;
+  private touch: TouchLayer;
   private watch: ShotWatch;
   private heroes = new Map<number, { view: HeroView; x: number; y: number; dashing: boolean; aim: number }>();
   private effects: Effects;
@@ -185,6 +192,8 @@ export class Renderer3D implements Renderer {
     this.projectiles = new Projectiles(this.stage.scene);
     this.objects = new Objects(this.stage.scene);
     this.controls = new Controls(deps);
+    this.touch = new TouchLayer({ controls: this.controls, groundWay: (hero, dx, dy) => this.groundWay(hero, dx, dy) }, parent);
+    window.visualViewport?.addEventListener('resize', () => this.stage.resize());
     this.watch = new ShotWatch(deps, (p, angle) => {
       this.heroes.get(p.id)?.view.fire(angle);
       this.muzzle(p, angle);
@@ -217,6 +226,7 @@ export class Renderer3D implements Renderer {
 
   reset() {
     this.controls.reset();
+    this.touch.reset();
     this.watch.reset();
     for (const h of this.heroes.values()) h.view.destroy();
     this.heroes.clear();
@@ -270,10 +280,12 @@ export class Renderer3D implements Renderer {
     const me = drawn.find((p) => p.id === you);
     const focus = me && me.ls !== 2 ? me : (drawn.find((p) => p.ls === 0) ?? me ?? drawn[0]);
     const boss = latest.boss ? enemies.find((e) => e.kind === BOSS_TYPE) : undefined;
-    if (focus && latest.ph !== 'won') this.stage.follow(focus.x, focus.y, dt, boss, snap.tg);
+    if (focus && latest.ph !== 'won') this.stage.follow(focus.x, focus.y, dt, boss, snap.tg, touchOn() ? TOUCH_SOUTH : 0);
     this.map.reveal(drawn.filter((p) => p.ls === 0), dt, focus);
 
     this.stage.ground(this.pointer.x, this.pointer.y, this.cursor);
+    this.touch.update(latest, me, now);
+    if (touchOn() && me) this.controls.touchCursor(now, me, this.cursor);
     this.cursorAngle = me ? Math.atan2(this.cursor.y - me.y, this.cursor.x - me.x) : 0;
     this.controls.send(elapsed, this.cursor);
 
@@ -304,6 +316,8 @@ export class Renderer3D implements Renderer {
     this.enemyHud(enemies, latest);
     this.drawPlayers(drawn, latest, now, dt);
     this.projectiles.update(projectiles, this.toneOf, this.under, dt);
+    const preview = this.touch.preview();
+    if (preview && me) this.drawPreview(preview, me);
     this.overlay.drawNumbers(dt, focus);
     this.overlay.drawTags();
     this.under.end();
@@ -322,6 +336,46 @@ export class Renderer3D implements Renderer {
     t.triangles.push(render.triangles);
     t.zombies.push(this.horde.submitted);
     if (t.frame.length > 3600) for (const list of Object.values(t)) list.shift();
+  }
+
+  /** The way on the ground under a drag on screen, through the tilted camera. */
+  private groundWay(hero: { x: number; y: number }, dx: number, dy: number) {
+    const from = this.stage.project(hero.x, hero.y, 0, { x: 0, y: 0 });
+    const to = this.stage.ground(from.x + dx * 100, from.y + dy * 100, { x: hero.x + dx, y: hero.y + dy });
+    const len = Math.hypot(to.x - hero.x, to.y - hero.y) || 1;
+    return { x: (to.x - hero.x) / len, y: (to.y - hero.y) / len };
+  }
+
+  /** Where a dragged ability will go, in plain white: its colour and its marks belong to nothing else. */
+  private drawPreview({ spec, dir, share, cancelled }: Preview, me: { x: number; y: number }) {
+    const g = this.over;
+    const fade = cancelled ? 0.3 : 1;
+    const a = this.stage.project(me.x, me.y, 0, { x: 0, y: 0 }), b = this.stage.project(me.x + 100, me.y, 0, { x: 0, y: 0 });
+    const line = 2 / (Math.abs(b.x - a.x) / 100 || 1); // two screen pixels, in sim units
+    g.lineStyle(line, PREVIEW, fade).fillStyle(PREVIEW, 0.12 * fade);
+    if (spec.kind === 'spot') {
+      const x = me.x + dir.x * spec.range * share, y = me.y + dir.y * spec.range * share;
+      g.fillCircle(x, y, spec.radius).strokeCircle(x, y, spec.radius);
+      return;
+    }
+    const at = (along: number, side: number) => ({ x: me.x + dir.x * along - dir.y * side, y: me.y + dir.y * along + dir.x * side });
+    if (spec.shape === 'cone') {
+      const facing = Math.atan2(dir.y, dir.x);
+      const points = [{ x: me.x, y: me.y }];
+      for (let i = 0; i <= 24; i++) {
+        const angle = facing - spec.angle / 2 + (spec.angle * i) / 24;
+        points.push({ x: me.x + Math.cos(angle) * spec.range, y: me.y + Math.sin(angle) * spec.range });
+      }
+      g.fillPoints(points).strokePoints(points, true);
+      return;
+    }
+    const half = spec.width / 2;
+    const lane = [at(0, -half), at(spec.length, -half), at(spec.length, half), at(0, half)];
+    g.fillPoints(lane).strokePoints(lane, true);
+    if (spec.shape === 'dash') {
+      const head = Math.min(half, 60);
+      g.strokePoints([at(spec.length - head - 20, -head), at(spec.length - 20, 0), at(spec.length - head - 20, head)]);
+    }
   }
 
   private pointers(latest: Snapshot, focus: PlayerSnap | undefined) {

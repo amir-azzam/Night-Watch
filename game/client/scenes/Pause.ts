@@ -4,6 +4,7 @@ import type { PauseSnap, Snapshot } from '../../shared/protocol';
 import { el, renderWhenChanged } from '../dom';
 import { gameKey } from '../inputFocus';
 import { css, slotColor } from '../palette';
+import { touchOn } from '../touch/mode';
 
 type Vote = (yes: boolean) => void;
 
@@ -23,6 +24,14 @@ const calls = (n: number) => `${n} pause ${n === 1 ? 'call' : 'calls'} left`;
  * A yes to an open vote and a vote to resume use none.
  */
 export function pauseCall(s: Snapshot): { label: string; spent: boolean } {
+  const call = keyedCall(s);
+  return touchOn() ? { ...call, label: keyless(call.label) } : call;
+}
+
+/** A phone has no P or N to press. */
+const keyless = (label: string) => label.replace(/ \([PN]\)/, '');
+
+function keyedCall(s: Snapshot): { label: string; spent: boolean } {
   if (s.pause?.paused) return { label: alone(s) ? 'Resume (P)' : 'Vote to resume (P)', spent: false };
   if (s.pause?.vote) return { label: 'Vote yes to the pause (P)', spent: false };
   const left = callsLeft(s);
@@ -98,8 +107,8 @@ export function updatePause(s: Snapshot, you: number, vote: Vote) {
         voted
           ? el('p', { class: 'muted', text: 'Your vote is in.' })
           : el('div', { class: 'row' },
-            el('button', { class: 'primary', text: 'Yes (P)', onclick: () => vote(true) }),
-            el('button', { text: 'No (N)', onclick: () => vote(false) })),
+            el('button', { class: 'primary', text: touchOn() ? 'Yes' : 'Yes (P)', onclick: () => vote(true) }),
+            el('button', { text: touchOn() ? 'No' : 'No (N)', onclick: () => vote(false) })),
         !pause.paused && left !== null ? el('p', { class: 'muted', text: `You have ${calls(left)} this run.` }) : null,
       )
       : null;

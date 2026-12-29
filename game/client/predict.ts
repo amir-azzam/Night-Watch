@@ -76,9 +76,11 @@ export class Predictor {
       if (d.left <= 1e-9) this.dash = null;
     } else if (!d) {
       const len = Math.hypot(s.move.x, s.move.y);
-      if (len > 0) {
-        mx = (s.move.x / len) * s.speed * s.dt;
-        my = (s.move.y / len) * s.speed * s.dt;
+      // As the server does: a dead zone, and a stick pushed part way walks part speed.
+      if (len >= 0.01) {
+        const step = s.speed * Math.min(1, len) * s.dt;
+        mx = (s.move.x / len) * step;
+        my = (s.move.y / len) * step;
       }
     }
     // The same solver as the server's: a walk is led out of inside corners, a dash is not.

@@ -2,7 +2,8 @@
 import designV4 from '../../shared/data/design-v4.json';
 import type { AimMode } from '../../shared/types';
 import { el } from '../dom';
-import { changeSettings, chooseAim, settings } from '../settings';
+import { CONTROLS, changeSettings, chooseAim, settings, type ControlsChoice } from '../settings';
+import { touchOn } from '../touch/mode';
 
 const AIM_RULES = designV4.rulesV4.aimModes;
 /** The order C steps through. */
@@ -36,13 +37,21 @@ export function settingsForm(aim: AimMode = settings.aim) {
     const select = el('select', {}, ...AIM_CYCLE.map((mode) => el('option', { value: mode, text: AIM_LABEL[mode] })));
     select.value = aim;
     select.onchange = () => chooseAim(select.value as AimMode);
-    return el('label', { class: 'field choice' }, el('span', { text: 'Aim mode, also changed with C' }), select);
+    return el('label', { class: 'field choice' }, el('span', { text: touchOn() ? 'Aim mode' : 'Aim mode, also changed with C' }), select);
+  };
+  const controlsPicker = () => {
+    const label: Record<ControlsChoice, string> = { auto: 'Automatic', touch: 'Touch', keys: 'Keyboard and mouse' };
+    const select = el('select', {}, ...CONTROLS.map((choice) => el('option', { value: choice, text: label[choice] })));
+    select.value = settings.controls;
+    select.onchange = () => changeSettings({ controls: select.value as ControlsChoice });
+    return el('label', { class: 'field choice' }, el('span', { text: 'Controls' }), select);
   };
   return el('div', { class: 'form' },
     slider('Master volume', 'master'),
     slider('Music volume', 'music'),
     slider('Sound effects volume', 'sfx'),
     aimPicker(),
+    controlsPicker(),
     toggle('Show your ping in the corner', 'showPing'),
   );
 }
@@ -85,6 +94,20 @@ const HELP: [title: string, lines: string[]][] = [
   ]],
 ];
 
+const TOUCH_HELP: string[] = [
+  'Drag on the left half to walk. Push further to walk faster.',
+  'Your weapon fires by itself. The key left of your health switches Auto attack and Full auto.',
+  'Tap an ability to use it on the nearest zombie, or drag it to aim. Bring your thumb back to cancel.',
+  'Tap the big key to dodge. You cannot be hurt during it. It recharges in 4 seconds.',
+  'Abilities unlock at levels 1, 2, 4 and 6.',
+  'Full manual, in the settings: drag on the right half to aim your weapon.',
+  'Stand on a crate or a chest to open it.',
+  'The buttons at the top right show your team and build, and open settings and the pause vote.',
+  ...AIM_CYCLE.map((m) => `${AIM_LABEL[m]}. ${aimRule(m).text}`),
+];
+
 export const howToPlay = () =>
   el('div', { class: 'help' }, ...HELP.map(([title, lines]) =>
-    el('section', {}, el('h2', { text: title }), el('ul', {}, ...lines.map((text) => el('li', { text }))))));
+    el('section', {}, el('h2', { text: title }),
+      el('ul', {}, ...(touchOn() && title === 'Controls' ? TOUCH_HELP : lines)
+        .map((text) => el('li', { text: touchOn() ? text.replace('shown on the right', 'shown top left') : text }))))));

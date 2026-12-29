@@ -1,14 +1,17 @@
 // Player settings, kept in localStorage.
 import { AIM_MODES, type AimMode } from '../shared/types';
+export const CONTROLS = ['auto', 'touch', 'keys'] as const;
+export type ControlsChoice = (typeof CONTROLS)[number];
 export interface Settings {
   master: number; // 0..1
   music: number;
   sfx: number;
   aim: AimMode; // the last one chosen, here or with C
   showPing: boolean;
+  controls: ControlsChoice; // 'auto' follows the device
 }
 
-export const DEFAULTS: Settings = { master: 0.8, music: 0.6, sfx: 0.8, aim: 'cursor', showPing: false };
+export const DEFAULTS: Settings = { master: 0.8, music: 0.6, sfx: 0.8, aim: 'cursor', showPing: false, controls: 'auto' };
 const KEY = 'nw.settings';
 
 /** Takes whatever was stored and keeps only well formed values. */
@@ -25,7 +28,8 @@ export function parseSettings(raw: string | null): Settings {
   const flag = (k: 'showPing') => (typeof saved[k] === 'boolean' ? saved[k] : DEFAULTS[k]);
   // Older saves only knew whether auto-aim was on.
   const aim = AIM_MODES.find((mode) => mode === saved.aim) ?? (saved.autoAim === false ? 'manual' : DEFAULTS.aim);
-  return { master: level('master'), music: level('music'), sfx: level('sfx'), aim, showPing: flag('showPing') };
+  const controls = CONTROLS.find((choice) => choice === saved.controls) ?? DEFAULTS.controls;
+  return { master: level('master'), music: level('music'), sfx: level('sfx'), aim, showPing: flag('showPing'), controls };
 }
 
 const read = () => (typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY));

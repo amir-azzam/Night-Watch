@@ -15,7 +15,9 @@ import { showJoin, showMenu, type MenuActions } from './scenes/Menu';
 import { showShop } from './scenes/Shop';
 import { keepSeat, lockedHeroes, onProfile, profile, profileId, savedSeat, setProfile } from './profile';
 import { hidePause, pauseCall, updatePause } from './scenes/Pause';
-import { settingsForm } from './ui/parts';
+import { enterImmersive, onTouchMode, setRunActive, socketClosed, touchOn } from './touch/mode';
+import { chooseAim } from './settings';
+import { howToPlay, settingsForm } from './ui/parts';
 
 const query = new URLSearchParams(location.search);
 const showDebug = query.get('debug') === '1';
@@ -31,7 +33,7 @@ let lobbyMsg: Extract<ServerMsg, { t: 'lobby' }> | null = null;
 let shopping = false; // the shop is open over the lobby, so lobby news must not redraw over it
 const pid = profileId();
 
-const net = new Net(receive, () => {
+const net = new Net(receive, () => socketClosed(() => {
   const node = document.getElementById('end')!;
   node.hidden = false;
   node.dataset.key = '';
@@ -40,7 +42,7 @@ const net = new Net(receive, () => {
     el('p', { class: 'muted', text: 'Reload to take your seat back.' }),
     el('button', { class: 'primary', text: 'Reload', onclick: () => location.reload() }),
   );
-});
+}));
 
 /** Keeps the room in the address bar, so a reload or a copied link comes back to it. */
 function enter(code: string, chosen: string) {
@@ -55,8 +57,8 @@ function enter(code: string, chosen: string) {
 }
 
 const menu: MenuActions = {
-  play: (chosen) => enter(newRoomCode(), chosen),
-  join: enter,
+  play: (chosen) => { enterImmersive(); enter(newRoomCode(), chosen); },
+  join: (code, chosen) => { enterImmersive(); enter(code, chosen); },
   shop: () => openShop(() => showMenu(menu)),
 };
 
@@ -72,7 +74,9 @@ function openShop(back: () => void) {
 function leaveRoom() {
   net.send({ t: 'leave' });
   keepSeat(null);
-  location.assign(showDebug ? `${location.pathname}?debug=1` : location.pathname);
+  const kept = new URLSearchParams();
+  for (const key of ['debug', 'touch']) if (query.get(key) === '1') kept.set(key, '1');
+  location.assign(kept.size ? `${location.pathname}?${kept}` : location.pathname);
 }
 
 const callVote = (v: boolean) => net.send({ t: 'vote', v });
@@ -92,12 +96,30 @@ function toggleSettings(open?: boolean) {
   node.hidden = !show;
   setSettingsOpen(!!show);
   if (show) drawPauseButton();
-  node.replaceChildren(...(show
-    ? [el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), settingsForm(inRun ? scene.aimMode : undefined),
-        el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) }),
-        inRun ? pauseButton : null,
-        inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null)]
-    : []));
+  node.replaceChildren(...(show ? [settingsSheet()] : []));
+}
+
+function settingsSheet() {
+  const form = () => settingsForm(inRun ? scene.aimMode : undefined);
+  const close = el('button', { class: 'primary', text: 'Close', onclick: () => toggleSettings(false) });
+  const leave = inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null;
+  if (!touchOn()) {
+    return el('div', { class: 'sheet narrow' }, el('h1', { text: 'Settings' }), form(), close, inRun ? pauseButton : null, leave);
+  }
+  // On a phone the settings sit on the left and the things to do on the right.
+  if (inRun) close.textContent = 'Back to the run';
+  const sheet: HTMLElement = el('div', { class: 'sheet narrow settings-sheet' },
+    el('div', {}, el('h1', { text: 'Settings' }), form(),
+      inRun ? el('p', { class: 'muted', text: 'The run keeps going while this is open. Call a pause vote to stop it.' }) : null),
+    el('div', { class: 'settings-actions' }, close, inRun ? pauseButton : null,
+      el('button', {
+        text: 'How to play',
+        onclick: () => sheet.replaceWith(el('div', { class: 'sheet narrow' }, el('h1', { text: 'How to play' }), howToPlay(),
+          el('button', { class: 'primary', text: 'Back', onclick: () => toggleSettings(true) }))),
+      }),
+      leave),
+  );
+  return sheet;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -109,6 +131,7 @@ document.addEventListener('click', (e) => {
 
 function leaveRun() {
   inRun = false;
+  setRunActive(false);
   previous = null;
   payout = null;
   interp.clear();
@@ -130,9 +153,9 @@ function drawLobby() {
     onUnlock: (hero) => net.send({ t: 'unlock', pid, hero }),
     onMap: (id) => net.send({ t: 'map', id }),
     onHero: (id) => net.send({ t: 'hero', id }),
-    onReady: (v) => net.send({ t: 'ready', v }),
+    onReady: (v) => { if (v) enterImmersive(); net.send({ t: 'ready', v }); },
     onLength: (id) => net.send({ t: 'length', id }),
-    onStart: () => net.send({ t: 'start' }),
+    onStart: () => { enterImmersive(); net.send({ t: 'start' }); },
     onLeave: leaveRoom,
     onSettings: () => toggleSettings(true),
     onShop: () => {
@@ -145,6 +168,10 @@ function drawLobby() {
   });
 }
 onProfile(drawLobby);
+onTouchMode(() => {
+  drawLobby();
+  if (!document.getElementById('settings')!.hidden) toggleSettings(true);
+});
 
 function receive(msg: ServerMsg) {
   switch (msg.t) {
@@ -180,6 +207,7 @@ function receive(msg: ServerMsg) {
       net.send({ t: 'ack', st: msg.st });
       if (!inRun) {
         inRun = true;
+        setRunActive(true);
         shopping = false;
         hideLobby();
         toggleSettings(false);
@@ -201,7 +229,11 @@ function receive(msg: ServerMsg) {
   }
 }
 
-mountHud();
+mountHud({
+  menu: () => toggleSettings(true),
+  // Manual aim stays a choice in the settings: the key on the strip swaps the two a thumb can play.
+  aim: () => chooseAim(scene.aimMode === 'cursor' ? 'auto' : 'cursor'),
+});
 audio.load();
 const deps: GameDeps = {
   net,

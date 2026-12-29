@@ -104,10 +104,10 @@ export class Stage {
   }
 
   /** Eases toward a point in sim units. A jump of a screen or more is taken at once. */
-  follow(x: number, y: number, dt: number, boss?: {x:number;y:number}, warnings: TelegraphSnap[] = []) {
+  follow(x: number, y: number, dt: number, boss?: {x:number;y:number}, warnings: TelegraphSnap[] = [], south = 0) {
     const shot = boss && Math.hypot(x-boss.x,y-boss.y)<1630
       ? frameFight({x,y},boss,warnings,this.camera.aspect,PITCH,Math.tan(FOV*Math.PI/360),this.distance)
-      : {x,y,distance:this.distance};
+      : {x,y:y+south,distance:this.distance};
     const tx = shot.x*S, tz = shot.y*S;
     const speed = shot.distance > this.boom ? 11 : 2.7;
     this.boom += (shot.distance-this.boom)*(!this.placed?1:1-Math.exp(-speed*dt));

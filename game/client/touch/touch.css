@@ -1,0 +1,340 @@
+/*
+ * The phone layout. Every rule hangs off html.touch, which touch/mode.ts sets, so with touch off
+ * the desktop page is drawn exactly as style.css has it.
+ */
+.touch-only { display: none; }
+
+html.touch {
+  --sl: max(12px, env(safe-area-inset-left));
+  --sr: max(12px, env(safe-area-inset-right));
+  --st: max(12px, env(safe-area-inset-top));
+  --sb: max(12px, env(safe-area-inset-bottom));
+}
+html.touch, html.touch body {
+  overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+/* At 16px iOS does not zoom the page when a field takes the focus. */
+html.touch input, html.touch select { -webkit-user-select: text; user-select: text; font-size: 16px; }
+html.touch #game, html.touch #touch { touch-action: none; }
+html.touch button, html.touch .screen, html.touch .overlay, html.touch #pause { touch-action: manipulation; }
+
+/* ---------------------------------------------------------------- the stick and the keys */
+
+#touch { position: fixed; inset: 0; z-index: 1; overflow: hidden; padding: var(--st) var(--sr) var(--sb) var(--sl); font-variant-numeric: tabular-nums; }
+#touch.out .tkey, #touch.out .tstick { visibility: hidden; }
+#touch :is(.tstick, .tkey, .aim-ring, .aim-tether, .aim-knob, .aim-name) { position: absolute; pointer-events: none; }
+.tstick { left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(17, 18, 20, .28); border: 1px solid rgba(237, 237, 237, .2); }
+.tstick.held { background: rgba(17, 18, 20, .42); border-color: rgba(237, 237, 237, .3); }
+.tstick i { position: absolute; left: 39px; top: 39px; width: 40px; height: 40px; border-radius: 50%; background: #232428; border: 1.5px solid rgba(237, 237, 237, .6); }
+.tkey { display: grid; place-items: center; overflow: hidden; background: var(--hud); box-shadow: inset 0 0 0 1px rgba(237, 237, 237, .16); }
+.tkey.dodge { background: rgba(35, 36, 40, .94); box-shadow: inset 0 0 0 1px rgba(237, 237, 237, .28); }
+.tkey.k3.ready { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tkey .sweep { position: absolute; inset: 0; background: conic-gradient(rgba(8, 9, 10, .72) calc(var(--left, 0) * 360deg), transparent 0); }
+.tkey kbd { position: absolute; left: 7px; top: 3px; min-width: 0; padding: 0; background: none; border: 0; font: 500 11px/14px var(--mono); }
+.tkey .mark { position: relative; display: flex; }
+.tkey .sec { position: absolute; font: 500 20px/24px var(--mono); }
+.tkey.dodge .sec { font-size: 24px; }
+.tkey .lv { position: absolute; display: none; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; line-height: 14px; color: var(--muted); }
+.tkey .pips { bottom: 6px; }
+.tkey .pips i { width: 10px; height: 3px; }
+.tkey.cooling .mark, .tkey.locked .mark { visibility: hidden; }
+.tkey.locked { background: rgba(17, 18, 20, .6); }
+.tkey.locked .lv { display: flex; }
+.tkey:is(.pressed, .aiming) { background: var(--text); color: var(--bg); }
+.tkey:is(.pressed, .aiming) kbd { color: var(--bg); }
+.tkey:is(.pressed, .aiming) .sweep { display: none; }
+.tkey.cancel .mark { visibility: hidden; }
+.tkey.cancel::after { content: "\00d7"; position: absolute; font-size: 36px; line-height: 1; }
+.aim-ring { left: 0; top: 0; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; border: 1px solid rgba(237, 237, 237, .3); }
+.aim-tether { left: 0; top: 0; height: 2px; margin-top: -1px; transform-origin: 0 50%; background: var(--text); }
+.aim-knob { left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #232428; border: 1.5px solid var(--text); }
+.aim-name { left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: var(--hud); font-size: 13px; line-height: 18px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- the HUD */
+
+html.touch #hud { z-index: 2; }
+
+html.touch .top { top: 8px; width: 240px; gap: 2px; }
+html.touch .timer { font-size: 20px; line-height: 24px; }
+html.touch .objective { font-size: 11px; line-height: 14px; }
+html.touch .quest-pop { height: 56px; padding: 6px 10px; }
+html.touch .quest-pop .quest-head { height: 20px; }
+html.touch .quest-pop .quest-head :is(b, .time) { font-size: 15px; line-height: 20px; }
+html.touch .quest-pop p { font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+html.touch .quest :is(.dashes, .dashes i) { height: 3px; }
+html.touch .quest-pop .dashes { margin-top: 3px; }
+html.touch .quest-dock { height: 34px; padding: 4px 10px; }
+html.touch .quest-dock .quest-head b { font-size: 12px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; }
+html.touch .quest-dock .quest-head em { display: none; }
+html.touch .quest-dock .quest-head .time { font-size: 12px; }
+html.touch .quest-done { height: 34px; padding: 0 10px; font-size: 12px; }
+html.touch .boss-name { font-size: 11px; line-height: 14px; }
+html.touch .boss-box .note { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The team as three portraits, with health along the bottom edge. */
+html.touch .team { top: var(--st); left: var(--sl); width: 128px; height: 44px; flex-direction: row; gap: 4px; }
+html.touch .mate { position: relative; width: 40px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 4px; }
+html.touch .mate img { align-self: flex-start; }
+html.touch .mate > div { position: absolute; inset: 0; }
+html.touch .mate .row { display: none; }
+html.touch .mate .state { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font: 600 10px/14px var(--mono); background: var(--hud); }
+html.touch .mate .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border: 0; border-radius: 0; }
+html.touch .mate.down { outline: 1.5px solid var(--hazard); }
+
+html.touch #hud .side { position: static; }
+html.touch #hud .goals:not(:empty) { display: block; }
+html.touch #hud .goals { position: absolute; left: var(--sl); top: calc(var(--st) + 50px); width: 128px; height: 30px; overflow: hidden; pointer-events: auto; border-radius: 8px; }
+html.touch .goals .goal-row { padding: 4px 8px; }
+html.touch .goals .goal-row:not(.lead) { display: none; }
+html.touch .goals .goal-head { flex-wrap: nowrap; column-gap: 4px; white-space: nowrap; }
+html.touch .goals .goal-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 16px; }
+html.touch .goals .goal-head span { flex: none; font-size: 10px; line-height: 16px; }
+html.touch .goals p { display: none; }
+html.touch .goals :is(.dashes, .dashes i) { height: 2px; }
+html.touch .goals .dashes { margin-top: 3px; gap: 2px; }
+html.touch .goals .dashes.fixed b { flex: 1 1 0; }
+
+/* Kills over gold, FPS, then the board and the settings. */
+html.touch #hud .counters { position: absolute; top: var(--st); right: var(--sr); width: auto; height: 48px; padding: 0 0 0 10px; align-items: center; justify-content: flex-end; }
+html.touch .tally { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 78px; }
+html.touch .stat { flex-direction: row; gap: 6px; }
+html.touch .stat svg { width: 16px; height: 16px; }
+html.touch .stat b { font-size: 13px; line-height: 18px; }
+html.touch :is(.revive, .counters .rule) { display: none; }
+html.touch .readouts { width: 34px; gap: 0; justify-content: center; }
+html.touch .readouts > div:not(:first-child) { display: none; }
+html.touch .readouts > div { height: auto; flex-direction: column-reverse; align-items: flex-end; }
+html.touch .readouts span { font-size: 10px; line-height: 14px; }
+html.touch #hud .hud-btn { display: grid; place-items: center; width: 44px; height: 48px; min-height: 0; padding: 0; pointer-events: auto; background: transparent; border: 0; border-left: 1px solid var(--hud-line); border-radius: 0; }
+html.touch .readouts { margin-right: 6px; }
+
+/* The vitals: aim, health, shield, level and experience. */
+html.touch .bottom { width: 308px; height: 44px; bottom: var(--sb); padding: 0; border-radius: 12px; }
+html.touch .aim-cell { display: block; position: absolute; left: 0; top: 0; width: 52px; height: 44px; min-height: 0; padding: 0 4px; pointer-events: auto; background: transparent; border: 0; border-right: 1px solid var(--hud-line); border-radius: 12px 0 0 12px; font-size: 11px; line-height: 13px; color: var(--second); white-space: normal; }
+html.touch .shelf { position: absolute; right: 8px; top: 4px; height: 16px; line-height: 16px; font-size: 11px; color: var(--second); }
+html.touch .shelf > :not(.level) { display: none; }
+html.touch .main { position: absolute; left: 60px; right: 8px; top: 4px; height: auto; margin: 0; display: block; }
+html.touch .abilities { display: none; }
+html.touch .vital { width: 100%; margin: 0; }
+html.touch .nums { height: 16px; gap: 4px; padding-right: 50px; }
+html.touch .nums b { font-size: 15px; line-height: 16px; }
+html.touch .nums > span { font-size: 12px; }
+html.touch .nums > .sh { margin-left: 2px; gap: 2px; }
+html.touch .nums > .sh svg { width: 12px; height: 12px; }
+html.touch .nums > .second { display: flex; color: var(--heal); }
+html.touch .nums > .second[hidden] { display: none; }
+html.touch .hp { height: 10px; margin-top: 4px; border-radius: 2px; }
+html.touch .hp .shield { height: 3px; }
+html.touch .xp { position: absolute; left: 60px; right: 8px; bottom: 4px; height: 3px; margin: 0; }
+html.touch .xp i { height: 3px; }
+
+html.touch .notice { width: max-content; max-width: calc(100vw - 32px); white-space: normal; font-size: 16px; line-height: 22px; }
+
+/* The board is a sheet that scrolls, over a shade that closes it. */
+html.touch .board-shade { display: block; inset: 0; z-index: 2; pointer-events: auto; background: rgba(11, 12, 14, .7); }
+html.touch .board { z-index: 3; top: var(--st); left: 50%; transform: translateX(-50%); min-width: 0; width: min(560px, calc(100vw - var(--sl) - var(--sr))); max-width: none; max-height: calc(100% - var(--st) - var(--sb)); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; padding: 12px 16px 16px; text-shadow: none; }
+html.touch .board-close { position: sticky; top: 0; float: right; min-height: 44px; z-index: 1; }
+html.touch .board h2 { margin-top: 12px; }
+html.touch .board .table td, html.touch .board .table th { padding: 4px 8px; }
+html.touch .board .goal-row { padding: 6px 0; }
+
+html.touch .rotate:not([hidden]) { display: none; }
+
+@media (orientation: landscape) and (max-width: 699px) {
+  html.touch .top { width: 200px; }
+  html.touch .readouts { display: none; }
+}
+
+@media (orientation: portrait) {
+  /* Under the counters on the right, clear of the team on the left. */
+  html.touch .top { top: calc(var(--st) + 54px); left: auto; right: var(--sr); transform: none; width: 210px; }
+  html.touch .bottom { width: calc(100vw - 24px); }
+  html.touch .rotate:not([hidden]) { display: flex; align-items: center; gap: 8px; top: calc(var(--st) + 140px); left: 12px; right: 12px; padding: 6px 8px 6px 12px; pointer-events: auto; background: var(--hud); border-radius: 12px; font-size: 12px; line-height: 16px; text-shadow: none; }
+  html.touch .rotate button { flex: none; min-height: 44px; }
+}
+@media (orientation: portrait) and (max-width: 381px) {
+  html.touch .readouts { display: none; }
+}
+
+/* ---------------------------------------------------------------- level up */
+
+html.touch #levelup {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: 36px auto; grid-auto-rows: auto;
+  align-content: start; align-items: center; justify-content: stretch; gap: 8px 12px; overflow: auto;
+  padding: var(--st) var(--sr) var(--sb) var(--sl);
+}
+html.touch #levelup h1 { grid-area: 1 / 1; font-size: 20px; line-height: 36px; white-space: nowrap; }
+html.touch #levelup .pickers { grid-area: 1 / 2; margin: 0; gap: 4px; overflow: hidden; white-space: nowrap; }
+html.touch #levelup .picker { padding: 2px 8px; font-size: 11px; line-height: 16px; }
+html.touch #levelup .picker .dot { margin-right: 4px; }
+html.touch #levelup .pick-foot { display: contents; }
+html.touch #levelup .status { grid-area: 1 / 3; font-size: 12px; white-space: nowrap; }
+html.touch #levelup .reroll { grid-area: 1 / 4; min-height: 36px; padding: 0 12px; }
+html.touch #levelup :is(.choices, .choices ~ .muted, h1 ~ .muted:not(.status)) { grid-column: 1 / -1; grid-row: 2; }
+html.touch .choices { display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 8px; min-width: 0; }
+html.touch .card-slot { flex: 0 1 220px; min-width: 0; margin-left: 0; }
+html.touch .card { width: 100%; height: min(300px, calc(100dvh - var(--st) - var(--sb) - 48px)); padding: 30px 14px 24px; gap: 4px; overflow: hidden; }
+html.touch .card-top { height: 44px; flex: none; }
+html.touch .card-top kbd { display: none; }
+html.touch .card-icon { width: 44px; height: 44px; }
+html.touch .card-icon :is(img, svg) { width: 30px; height: 30px; }
+html.touch .card-name { font-size: 17px; line-height: 20px; margin-top: 2px; }
+html.touch .card-meta { font-size: 11px; line-height: 14px; gap: 4px; }
+html.touch .card-meta img { width: 14px; height: 14px; }
+html.touch .card-level { font-size: 11px; line-height: 14px; }
+html.touch .card-effect { font-size: 14px; line-height: 18px; margin-top: 4px; }
+html.touch .card-note { font-size: 10px; line-height: 13px; }
+html.touch #countdown b { font-size: 96px; line-height: 96px; }
+
+@media (max-height: 337px) {
+  html.touch :is(.card-level, .card-note) { display: none; }
+  html.touch .card { padding-top: 24px; }
+}
+@media (orientation: portrait) {
+  html.touch #levelup { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 36px auto auto; }
+  html.touch #levelup .status { grid-area: 1 / 2; justify-self: end; }
+  html.touch #levelup .reroll { grid-area: 1 / 3; }
+  html.touch #levelup .pickers { grid-area: 2 / 1 / 3 / -1; flex-wrap: wrap; }
+  html.touch #levelup :is(.choices, h1 ~ .muted:not(.status)) { grid-row: 3; }
+  html.touch .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.touch .card { height: min(300px, calc((100dvh - var(--st) - var(--sb) - 104px) / 2)); }
+}
+
+/* ---------------------------------------------------------------- pause and settings */
+
+html.touch #pause:not(.paused) { top: 100px; width: max-content; max-width: calc(100vw - 24px); }
+html.touch .vote-box { min-width: min(300px, calc(100vw - 32px)); }
+html.touch #pause button { min-height: 48px; min-width: 96px; }
+html.touch #pause.paused h1 { font-size: 36px; line-height: 44px; }
+html.touch #pause-note { white-space: normal; width: max-content; max-width: calc(100vw - 24px); }
+
+html.touch #settings { justify-content: safe center; overflow: auto; padding: 8px var(--sr) 8px var(--sl); }
+html.touch #settings .sheet { flex: none; padding: 16px; gap: 8px; }
+html.touch #settings button { min-height: 44px; }
+html.touch .settings-sheet { width: min(540px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 16px; }
+html.touch .settings-sheet h1 { font-size: 20px; line-height: 28px; margin-bottom: 4px; }
+html.touch .settings-sheet p { font-size: 11px; line-height: 14px; margin-top: 4px; }
+html.touch .settings-actions { display: flex; flex-direction: column; gap: 8px; }
+html.touch .settings-actions > :last-child:not(:first-child) { margin-top: auto; }
+html.touch .settings-actions button { padding: 4px 10px; line-height: 18px; }
+html.touch .form { gap: 2px; }
+html.touch .field { grid-template-columns: 112px minmax(0, 1fr) 28px; gap: 8px; min-height: 40px; font-size: 13px; }
+html.touch .field.choice { grid-template-columns: 112px minmax(0, 1fr); }
+html.touch .field.toggle { grid-template-columns: 1fr 24px; }
+html.touch .field select { height: 36px; min-width: 0; }
+html.touch .field input[type="range"] { width: 100%; min-width: 0; height: 32px; }
+html.touch .field.toggle input { width: 24px; height: 24px; }
+
+@media (orientation: portrait) {
+  html.touch .settings-sheet { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------- menu, join, shop, end */
+
+html.touch .screen.menu { display: block; overflow: auto; padding: var(--st) var(--sr) var(--sb) var(--sl); background: var(--bg); }
+html.touch .crew { display: none; }
+html.touch .menu-column { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; max-width: 640px; margin: 0 auto; padding: 0; }
+html.touch .menu-column > :is(h1, p) { grid-column: 1 / -1; }
+html.touch .menu-column > input { height: 44px; min-width: 0; }
+html.touch .menu nav { display: contents; }
+html.touch .menu nav button { min-height: 44px; text-align: center; }
+html.touch .menu nav button.shop-link { justify-content: center; gap: 8px; }
+html.touch .title { font-size: 36px; line-height: 44px; }
+
+html.touch .screen.panel { padding: 12px var(--sr) 12px var(--sl); }
+html.touch .screen.panel .sheet { padding: 16px; gap: 12px; }
+html.touch .screen.panel button { min-height: 44px; flex: none; }
+html.touch input:not([type]) { height: 44px; }
+
+html.touch .screen.shop { display: block; padding: 8px var(--sr) var(--sb) var(--sl); }
+html.touch .shop .sheet { margin: 0 auto; }
+html.touch .shop button { min-height: 44px; }
+html.touch .upgrades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 639px) {
+  html.touch .upgrades { grid-template-columns: minmax(0, 1fr); }
+  html.touch .unlocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+html.touch #end { justify-content: safe center; overflow: auto; gap: 6px; padding: 8px var(--sr) 0 var(--sl); }
+html.touch #end > * { flex: none; }
+html.touch #end h1 { font-size: 24px; line-height: 28px; }
+html.touch #end .results { gap: 12px; flex-wrap: nowrap; }
+html.touch #end .payout { min-width: 0; padding: 8px 12px; gap: 4px; }
+html.touch #end .payout dl > div { font-size: 12px; line-height: 16px; }
+html.touch #end .payout .muted { display: none; }
+html.touch #end .table td, html.touch #end .table th { padding: 4px 8px; }
+html.touch #end > button { position: sticky; bottom: var(--sb); min-height: 48px; width: min(320px, 100%); margin-bottom: var(--sb); }
+@media (orientation: portrait) {
+  html.touch #end .results { flex-wrap: wrap; }
+}
+
+/* ---------------------------------------------------------------- lobby */
+
+html.touch .screen.lobby { display: block; padding: 8px var(--sr) var(--sb) var(--sl); }
+html.touch .lobby .sheet { width: 100%; max-width: 960px; margin: 0 auto; gap: 8px; }
+html.touch .lobby .sheet > header h1 { display: none; }
+html.touch .lobby .sheet > header { flex: none; gap: 8px; }
+html.touch .lobby .sheet > header .row { gap: 8px; }
+html.touch .lobby .sheet > header button { min-height: 44px; padding: 0 12px; }
+html.touch .lobby .code span { width: 28px; height: 36px; }
+html.touch .lobby .column { gap: 8px; }
+html.touch .lobby .column h2 { display: none; }
+html.touch .heroes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+html.touch .hero { min-height: 0; height: 72px; padding: 3px 2px; }
+html.touch .hero .face { height: 48px; object-fit: contain; }
+html.touch .hero b { font-size: 12px; line-height: 16px; }
+html.touch .hero small { display: none; }
+html.touch .hero .who { top: 4px; right: 4px; }
+html.touch .maps { gap: 6px; }
+html.touch .map { position: relative; height: 48px; min-height: 0; padding: 0; overflow: hidden; }
+html.touch .map img, html.touch .map img.flat { width: 100%; height: 100%; aspect-ratio: auto; }
+html.touch .map span { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 3px; background: rgba(17, 18, 20, .82); font-size: 10px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.touch .lobby .segmented { padding: 2px; }
+html.touch .segmented button { min-height: 44px; padding: 0 8px; }
+html.touch .players { flex: none; }
+html.touch .players > div { padding: 0 10px; font-size: 12px; line-height: 18px; }
+html.touch .launch { gap: 2px; background: var(--bg); }
+html.touch .launch button { min-height: 48px; }
+html.touch .launch span { font-size: 11px; line-height: 14px; text-align: center; }
+
+/* The hero's sheet: a strip with the four abilities, and everything behind Details. */
+html.touch .detail { position: relative; display: block; height: auto; padding: 8px 12px; }
+html.touch .detail .figure { display: none; }
+html.touch .details-toggle { position: absolute; top: 8px; right: 8px; min-height: 44px; z-index: 1; }
+html.touch .about { gap: 6px; }
+html.touch .about header { justify-content: flex-start; gap: 8px; padding-right: 84px; flex-wrap: wrap; }
+html.touch .about header h1 { font-size: 17px; line-height: 22px; }
+html.touch .about .class-line { display: none; }
+html.touch .summary { font-size: 12px; line-height: 16px; color: var(--second); padding-right: 84px; }
+html.touch .lock { flex-direction: row; align-items: center; justify-content: space-between; font-size: 12px; line-height: 16px; }
+html.touch .lock button { min-height: 44px; flex: none; }
+html.touch .detail:not(.open) :is(.facts, .tabs, .skills p, .skills small) { display: none; }
+html.touch .detail:not(.open) .tagline { font-size: 12px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-right: 84px; }
+html.touch .detail:not(.open) .skills { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; overflow: visible; }
+html.touch .detail:not(.open) .skills li { display: flex; gap: 4px; align-items: center; }
+html.touch .detail:not(.open) .skills b { font-size: 12px; line-height: 16px; }
+html.touch .detail.open { position: fixed; z-index: 3; inset: 8px var(--sr) var(--sb) var(--sl); overflow: auto; }
+html.touch .detail.open .skills { overflow: visible; }
+html.touch .detail.open .about { min-height: auto; }
+html.touch .detail.open .story { overflow: visible; }
+
+@media (orientation: landscape) {
+  html.touch .screen.lobby { overflow: hidden; }
+  html.touch .lobby .sheet { height: 100%; }
+  html.touch .lobby-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: auto minmax(0, 1fr); gap: 8px 16px; align-items: stretch; }
+  html.touch .lobby-body > .column:first-child { grid-area: 1 / 1; }
+  html.touch .lobby-body > .detail:not(.open) { grid-area: 2 / 1; min-height: 0; overflow: auto; }
+  html.touch .lobby-body > .column:last-child { grid-area: 1 / 2 / 3 / 3; min-height: 0; overflow: auto; gap: 6px; }
+  html.touch .lobby-body > .column:last-child > * { flex: none; }
+  html.touch .launch { position: sticky; bottom: 0; margin-top: auto; padding-top: 2px; }
+}
+@media (orientation: landscape) and (max-width: 799px) {
+  html.touch .lobby-body { grid-template-columns: minmax(0, 1fr) 272px; gap: 8px 12px; }
+}
+@media (orientation: portrait) {
+  html.touch .lobby .sheet { padding-bottom: 80px; }
+  html.touch .lobby-body { grid-template-columns: minmax(0, 1fr); }
+  html.touch .launch { position: fixed; z-index: 2; left: var(--sl); right: var(--sr); bottom: 0; padding: 6px 0 var(--sb); }
+  html.touch .detail.open { grid-template-columns: minmax(0, 1fr); }
+}

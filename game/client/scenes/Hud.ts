@@ -18,6 +18,7 @@ import { AIM_LABEL } from '../ui/parts';
 import { icon, solidIcon } from '../ui/icons';
 import { itemIcon, setCount } from '../ui/itemIcons';
 import { gameKey } from '../inputFocus';
+import { onTouchMode, touchOn } from '../touch/mode';
 import { PILL, TIP, type Arrow } from '../markers';
 
 export { clock };
@@ -87,6 +88,13 @@ const debug = el('div', { class: 'debug' });
 const notice = el('div', { class: 'notice' });
 const board = el('div', { class: 'board', hidden: true });
 const arrowLayer = el('div', { class: 'arrows' });
+// Touch only: CSS hides these everywhere else.
+const aimCell = el('button', { class: 'aim-cell touch-only' });
+const secondMark = el('span', { class: 'second touch-only', title: 'Second chance' }, icon('heart', 14));
+const shade = el('div', { class: 'board-shade touch-only', hidden: true });
+let boardOpen = false; // tapped open on touch, where there is no Tab to hold
+let lastSeen: { s: Snapshot; you: number } | null = null;
+let goalList: Goal[] = [];
 let boardHeld = false;
 let questKey = '';
 let popupLeft = 0;
@@ -94,7 +102,38 @@ let popupSeen = 0;
 let xpLevel = 0;
 let fpsAt = 0;
 
-export function mountHud() {
+function showBoard(open: boolean) {
+  boardOpen = open;
+  board.hidden = shade.hidden = !open;
+  board.scrollTop = 0;
+  if (open && lastSeen) renderBoard(lastSeen.s, lastSeen.you);
+}
+
+/** Held upright a phone sees little of the street. It says so, and lets you play on. */
+function rotateBanner() {
+  const KEY = 'nw.portraitOk';
+  const box = el('div', { class: 'rotate touch-only', role: 'status', hidden: sessionStorage.getItem(KEY) === '1' },
+    el('span', { text: 'Turn your phone sideways to see more of the street' }));
+  box.append(el('button', {
+    text: 'Play in portrait',
+    onclick: () => {
+      sessionStorage.setItem(KEY, '1');
+      box.hidden = true;
+    },
+  }));
+  return box;
+}
+
+export function mountHud(on: { menu: () => void; aim: () => void }) {
+  const key = (label: string, mark: 'team' | 'pause', onclick: () => void) => {
+    const button = el('button', { class: 'hud-btn touch-only', title: label, onclick }, icon(mark, 22));
+    button.setAttribute('aria-label', label);
+    return button;
+  };
+  aimCell.onclick = on.aim;
+  shade.onclick = () => showBoard(false);
+  goals.onclick = () => { if (touchOn()) showBoard(true); };
+  onTouchMode(() => { showBoard(false); delete board.dataset.key; });
   const counter = (mark: 'skull' | 'gold', label: string, value: HTMLElement) =>
     el('div', { class: `stat ${mark}` }, solidIcon(mark === 'gold' ? 'coin' : mark, 24, label), value);
   shieldText.append(icon('shield', 16), shieldValue);
@@ -105,6 +144,8 @@ export function mountHud() {
       el('div', {}, el('span', { text: 'FPS' }), fpsText),
       pingRow,
       el('div', {}, aimName, el('kbd', { text: 'C' }))),
+    key('Team and build', 'team', () => showBoard(!boardOpen)),
+    key('Settings and pause', 'pause', on.menu),
   );
   document.getElementById('hud')!.append(
     el('div', { class: 'top' }, timer, objective, quest, bossBox),
@@ -115,11 +156,14 @@ export function mountHud() {
     el('div', { class: 'panel bottom' },
       el('div', { class: 'shelf' }, levelText, weaponRow, passiveRow, itemRow),
       el('div', { class: 'main' },
-        el('div', { class: 'vital' }, el('div', { class: 'nums' }, hpNow, hpMax, shieldText), hpBar),
+        el('div', { class: 'vital' }, el('div', { class: 'nums' }, hpNow, hpMax, shieldText, secondMark), hpBar),
         abilities),
-      xpTrack),
+      xpTrack,
+      aimCell),
+    shade,
     board,
     arrowLayer,
+    rotateBanner(),
   );
   const hold = (down: boolean) => (e: KeyboardEvent) => {
     if (e.code !== 'Tab' || document.getElementById('hud')!.hidden) return;
@@ -201,14 +245,19 @@ function renderGoals(s: Snapshot, hero: HeroId) {
   }
   const chest = s.chest;
   if (chest) out.push({ title: 'Item chest', count: clock(chest.left), text: 'Stand on it to open it', fills: [chest.hold] });
-  renderWhenChanged(goals, JSON.stringify(out), () => out.map((goal) => {
-    const progress = dashes();
-    progress.set(goal.fills, goal.fixed);
-    return el('div', { class: goal.done ? 'goal-row done' : 'goal-row' },
-      el('div', { class: 'goal-head' }, el('b', { text: goal.title }), goal.count ? el('span', { text: goal.count }) : null),
-      el('p', { text: goal.text }),
-      progress.box);
-  }));
+  goalList = out;
+  // A phone has room for one: the first still being worked on.
+  const lead = out.find((goal) => !goal.done) ?? out[0];
+  renderWhenChanged(goals, JSON.stringify(out), () => out.map((goal) => goalRow(goal, goal === lead)));
+}
+
+function goalRow(goal: Goal, lead: boolean) {
+  const progress = dashes();
+  progress.set(goal.fills, goal.fixed);
+  return el('div', { class: `goal-row${goal.done ? ' done' : ''}${lead ? ' lead' : ''}` },
+    el('div', { class: 'goal-head' }, el('b', { text: goal.title }), goal.count ? el('span', { text: goal.count }) : null),
+    el('p', { text: goal.text }),
+    progress.box);
 }
 
 const lifeText = (p: PlayerSnap) => (p.away ? 'away' : p.ls === 1 ? `down ${Math.ceil(p.lt)}` : p.ls === 2 ? `dead ${Math.ceil(p.lt)}` : '');
@@ -222,13 +271,17 @@ function mate(p: PlayerSnap) {
     portrait,
     el('div', {},
       el('div', { class: 'row spread' }, el('span', { class: 'name', text: p.n }), el('span', { class: 'ping', text: pingText(p.pg) })),
-      lifeText(p) ? el('div', { class: 'state', text: lifeText(p) }) : null,
+      // A 40px portrait has room for the seconds only.
+      lifeText(p) ? el('div', { class: 'state', text: touchOn() && !p.away ? String(Math.ceil(p.lt)) : lifeText(p) }) : null,
       hp.box,
     ),
   );
 }
 
 export function updateHud(s: Snapshot, you: number, aim: AimMode) {
+  lastSeen = { s, you };
+  write(aimCell, AIM_LABEL[aim]);
+  secondMark.hidden = !((s.me?.revives ?? 0) > 0);
   write(timer, clock(s.time, Math.floor));
   renderQuest(s, you);
 
@@ -252,7 +305,7 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
   if (me) renderGoals(s, me.h);
 
   const mates = s.ps.filter((p) => p.id !== you);
-  renderWhenChanged(team, mates.map((p) => `${p.id}:${p.h}:${lifeText(p)}:${p.pg}:${Math.round((p.hp / p.mhp) * 50)}`).join('|'), () =>
+  renderWhenChanged(team, `${touchOn()}|` + mates.map((p) => `${p.id}:${p.h}:${lifeText(p)}:${p.pg}:${Math.round((p.hp / p.mhp) * 50)}`).join('|'), () =>
     mates.map(mate));
 
   write(levelText, `Level ${s.team.level}`);
@@ -269,7 +322,7 @@ export function updateHud(s: Snapshot, you: number, aim: AimMode) {
     : me.ls === 1 ? `You are down. A teammate can revive you (${Math.ceil(me.lt)})`
     : '';
 
-  if (boardHeld) renderBoard(s, you);
+  if (boardHeld || boardOpen) renderBoard(s, you);
 }
 
 /** Eases along within a level. A new level flashes the track and starts over without running backward. */
@@ -298,7 +351,11 @@ function setHealth(me: PlayerSnap) {
 function renderBoard(s: Snapshot, you: number) {
   const owned = s.me?.items ?? [];
   const sets = s.me?.sets ?? [];
-  renderWhenChanged(board, `${s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|')}|${owned.join()}|${sets.map((set) => `${set.have}/${set.need}`).join()}`, () => [
+  // On touch the strip has no room for the build or the goals, so the board carries them.
+  const touch = touchOn();
+  const extra = touch ? `|${JSON.stringify([s.me?.w, s.me?.p, goalList])}` : '';
+  renderWhenChanged(board, `${s.ps.map((p) => `${p.id}:${p.hp}:${p.pg}:${lifeText(p)}`).join('|')}|${owned.join()}|${sets.map((set) => `${set.have}/${set.need}`).join()}${extra}`, () => [
+    touch ? el('button', { class: 'board-close', text: 'Close', onclick: () => showBoard(false) }) : null,
     el('h2', { text: 'Team' }),
     el('table', { class: 'table' },
       el('thead', {}, el('tr', {}, ...['Player', 'Hero', 'HP', 'Ping'].map((text) => el('th', { text })))),
@@ -318,7 +375,26 @@ function renderBoard(s: Snapshot, you: number) {
         el('span', { text: set.bonus }),
         el('small', { text: (BUILD_SETS.find((row) => row.id === set.id)?.items ?? []).map((id) => ITEMS[id].name).join(', ') }))))
       : null,
+    ...(touch ? buildRows(s) : []),
   ]);
+}
+
+/** The weapons, passives and long goals, spelled out for the touch board. */
+function buildRows(s: Snapshot) {
+  const rows = (title: string, list: HTMLElement[]) => (list.length
+    ? [el('h2', { text: title }), el('ul', { class: 'board-items' }, ...list)]
+    : []);
+  return [
+    ...rows('Your weapons', (s.me?.w ?? []).map(([id, level, evolved]) => {
+      const def = WEAPONS[id as WeaponId];
+      return el('li', {}, icon(WEAPON_ICON[id as WeaponId], 20), el('b', { text: evolved ? (def.evolution?.name ?? def.name) : def.name }),
+        el('span', { text: `Level ${level}` }));
+    })),
+    ...rows('Your passives', (s.me?.p ?? []).map(([id, stacks]) =>
+      el('li', {}, icon(cardFace({ t: 'passive', id: id as PassiveId, stacks }).icon, 20), el('b', { text: PASSIVES[id as PassiveId].name }),
+        el('span', { text: `Rank ${stacks}` })))),
+    ...(goalList.length ? [el('h2', { text: 'Long goals' }), ...goalList.map((goal) => goalRow(goal, false))] : []),
+  ];
 }
 
 function renderLoadout(mine: NonNullable<Snapshot['me']>) {
@@ -399,7 +475,7 @@ export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number
 
 /** Where the HUD is on screen right now, so markers can stay off it. */
 export function hudBoxes() {
-  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .quest > .on, .boss-box, .counters, .goals, .team > .mate, .bottom)');
+  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .quest > .on, .boss-box, .counters, .goals, .team > .mate, .bottom, .rotate), #touch :is(.tkey, .tstick)');
   return [...parts]
     .map((node) => node.getBoundingClientRect())
     .filter((box) => box.width > 0 && box.height > 0)
@@ -410,7 +486,8 @@ export function showHud(visible: boolean) {
   document.getElementById('hud')!.hidden = !visible;
   if (!visible) {
     boardHeld = false;
-    board.hidden = true;
+    showBoard(false);
+    lastSeen = null;
     questKey = '';
     xpLevel = 0;
   }

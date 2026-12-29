@@ -12,6 +12,7 @@ import { css, slotColor } from '../palette';
 import type { LockedHero } from '../profile';
 import { icon } from '../ui/icons';
 import { codeTiles } from '../ui/parts';
+import { touchOn } from '../touch/mode';
 
 const root = () => document.getElementById('lobby')!;
 
@@ -41,6 +42,8 @@ export interface LobbyView {
 let viewing: HeroId | null = null;
 let tab: 'abilities' | 'build' | 'story' = 'abilities';
 let shown: LobbyView | null = null;
+/** On touch the hero's sheet is a strip until Details opens it. */
+let detailOpen = false;
 
 export function showLobby(v: LobbyView) {
   shown = v;
@@ -51,7 +54,7 @@ export function showLobby(v: LobbyView) {
   node.hidden = false;
   node.className = 'screen lobby';
   const focus = viewing ?? me?.hero ?? HERO_IDS[0];
-  const key = `lobby:${v.you}:${v.host}:${v.length}:${v.seconds}:${v.map}:${focus}:${tab}:${JSON.stringify(v.players)}:${JSON.stringify(v.locked)}`;
+  const key = `lobby:${touchOn()}:${detailOpen}:${v.you}:${v.host}:${v.length}:${v.seconds}:${v.map}:${focus}:${tab}:${JSON.stringify(v.players)}:${JSON.stringify(v.locked)}`;
   renderWhenChanged(node, key, () => [
     el('div', { class: 'sheet wide' },
       el('header', { class: 'row spread' },
@@ -137,10 +140,12 @@ function mapTile(id: MapId, v: LobbyView, isHost: boolean) {
 }
 
 function copyButton(room: string) {
-  const button = el('button', { text: 'Copy invite link' });
+  const button = el('button', { text: touchOn() ? 'Invite' : 'Copy invite link' });
   button.onclick = () => {
     const link = `${location.origin}${location.pathname}?room=${room}`;
     const failed = () => { button.textContent = link; };
+    // A phone has a share sheet. Closing it is not a failure.
+    if (touchOn() && navigator.share) return void navigator.share({ url: link }).catch(() => {});
     navigator.clipboard?.writeText(link).then(() => { button.textContent = 'Link copied'; }, failed) ?? failed();
   };
   return button;
@@ -188,13 +193,17 @@ function heroDetail(id: HeroId, v: LobbyView) {
   const fact = (label: string, value: string) => el('div', {}, el('dt', { text: label }), el('dd', { text: value }));
   const tabButton = (name: typeof tab, label: string) =>
     el('button', { class: tab === name ? 'on' : '', onclick: () => { tab = name; redraw(); }, text: label });
-  return el('section', { class: 'detail' },
+  const touch = touchOn();
+  const strip = touch && !detailOpen;
+  return el('section', { class: detailOpen && touch ? 'detail open' : 'detail' },
+    touch ? el('button', { class: 'details-toggle', text: detailOpen ? 'Close' : 'Details', onclick: () => { detailOpen = !detailOpen; redraw(); } }) : null,
     el('div', { class: 'figure' }, el('img', { src: `art/full/${id}.png`, alt: info.name })),
     el('div', { class: 'about' },
       el('header', {},
         el('h1', { text: info.name }),
         el('span', { class: 'class-line' }, classIcon(info.classId), el('b', { text: info.className })),
       ),
+      touch ? el('p', { class: 'summary', text: `${info.className}, ${info.range}, ${h.stats.maxHp} HP` }) : null,
       el('p', { class: 'tagline', text: info.tagline }),
       el('dl', { class: 'facts' },
         fact('Weapon', info.weaponType),
@@ -208,7 +217,7 @@ function heroDetail(id: HeroId, v: LobbyView) {
           el('button', { text: `Unlock for ${lock.gold} gold`, disabled: !lock.canBuy, onclick: () => v.onUnlock(id) }))
         : null,
       el('div', { class: 'segmented tabs' }, tabButton('abilities', 'Abilities'), tabButton('build', 'Build'), tabButton('story', 'Story')),
-      tab === 'story' ? story(info) : tab === 'build' ? build(info, v) : skills(info),
+      strip || tab === 'abilities' ? skills(info) : tab === 'story' ? story(info) : build(info, v),
     ),
   );
 }
@@ -242,6 +251,7 @@ const build = (info: HeroSelectInfo, v: LobbyView) =>
 
 export function hideLobby() {
   root().hidden = true;
+  detailOpen = false;
   viewing = null;
   shown = null;
 }

@@ -1,7 +1,8 @@
 // Line icons on a 24 unit grid, one stroke width, coloured by the text around them.
 import type { IconId } from '../../shared/data/cards';
+import type { Shape } from '../../shared/data/heroes';
 
-export type Icon = IconId | 'lock';
+export type Icon = IconId | 'lock' | 'team' | 'pause';
 
 const PATHS: Record<Icon, string> = {
   blades: 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',
@@ -29,6 +30,8 @@ const PATHS: Record<Icon, string> = {
   coin: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v10M9.5 9.5h4a1.8 1.8 0 010 3.5h-3a1.8 1.8 0 000 3.5h4',
   ping: 'M4 18v-3M9 18v-7M14 18V8M19 18V4',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
+  team: 'M9 5a3.500 3.500 0 100 7 3.500 3.500 0 000-7zM3 20c0-4 2.500-6 6-6s6 2 6 6M16 5.500a3 3 0 010 6M18 14.500c2 1 3 2.700 3 5.500',
+  pause: 'M9 5v14M15 5v14',
 };
 
 /** Filled marks for the two counters: a coin stack and a crate-stencil skull. */
@@ -60,5 +63,37 @@ export function icon(name: Icon, size = 18): SVGSVGElement {
   const path = document.createElementNS(ns, 'path');
   path.setAttribute('d', PATHS[name]);
   svg.append(path);
+  return svg;
+}
+
+/**
+ * One mark for each ability shape, for the touch keys. The dot is the hero, so the mark says how
+ * the ability is aimed.
+ */
+const SHAPE_PATHS: Record<Shape | 'dodge', [line: string, dot: string]> = {
+  self: ['M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z', 'M12 11.500h.01'],
+  ally: ['M16 4v8M12 8h8M10.500 13.500l2-2', 'M7 17h.01'],
+  circle: ['M12 3a9 9 0 100 18 9 9 0 000-18z', 'M12 12h.01'],
+  zone: ['M12 5a7 7 0 100 14 7 7 0 000-14zM12 2v6M12 16v6M2 12h6M16 12h6', 'M12 12h.01'],
+  line: ['M9 16V3M15 16V3M9 3h6', 'M12 20h.01'],
+  cone: ['M12 19L4 7M12 19l8-12M4 7c4-4 12-4 16 0', 'M12 20h.01'],
+  dash: ['M12 15V3M7 8l5-5 5 5', 'M12 20h.01'],
+  dodge: ['M5 6l6 6-6 6M13 6l6 6-6 6', ''],
+};
+
+export function shapeIcon(shape: Shape | 'dodge', size = 28): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({
+    viewBox: '0 0 24 24', width: String(size), height: String(size), fill: 'none', stroke: 'currentColor',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+  })) svg.setAttribute(k, v);
+  SHAPE_PATHS[shape].forEach((d, i) => {
+    if (!d) return;
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke-width', i ? '4' : '1.5');
+    svg.append(path);
+  });
   return svg;
 }
