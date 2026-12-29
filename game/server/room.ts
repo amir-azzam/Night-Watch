@@ -1,7 +1,7 @@
 // One room: its members, its lobby and its world. Talks to members through a send callback,
 // so it runs the same with sockets or in a test.
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, type RunLength } from '../shared/data/rules';
+import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, SNAP_HZ, type RunLength } from '../shared/data/rules';
 import type { ClientMsg, LobbyPlayer, PayoutParts, ServerMsg } from '../shared/protocol';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, type MapId } from '../shared/data/map';
@@ -25,8 +25,11 @@ export interface Member {
   ping: PingTracker;
   pid: string; // profile id, '' for none
   seat: string; // this member's reconnect token. Two tabs can share a pid, never a seat
-  away: number; // seconds left to rejoin, 0 while connected
-  payout: ServerMsg | null; // the last run's, sent again on a rejoin
+  away: number;
+  payout: ServerMsg | null;
+  inFlight: number[];
+  hasAck: boolean;
+  lastSnapAt: number;
 }
 
 /** How long a seat is held for a player who dropped mid run. */
@@ -61,7 +64,7 @@ export class Room {
     if (this.members.size >= MAX_PLAYERS) return 'That room is full';
     const member: Member = {
       id: this.nextId++, name, hero: 'pella', ready: false, send, busy, encode: snapshotEncoder(), ping: new PingTracker(),
-      pid, seat: randomUUID(), away: 0, payout: null,
+      pid, seat: randomUUID(), away: 0, payout: null, inFlight: [], hasAck: false, lastSnapAt: 0,
     };
     // Give each newcomer a hero nobody has picked yet.
     const taken = new Set([...this.members.values()].map((m) => m.hero));
@@ -91,7 +94,7 @@ export class Room {
 
   private rejoin(member: Member, send: Send, busy: () => boolean): Member {
     const paused = [...this.members.values()].every((m) => m.away > 0);
-    Object.assign(member, { send, busy, away: 0, encode: snapshotEncoder(), ping: new PingTracker() });
+    Object.assign(member, { send, busy, away: 0, encode: snapshotEncoder(), ping: new PingTracker(), inFlight: [], hasAck: false, lastSnapAt: 0 });
     const player = this.world?.players.find((p) => p.id === member.id);
     if (player) {
       player.away = false;
@@ -181,6 +184,10 @@ export class Room {
       case 'pong':
         member.ping.reply(msg.n, performance.now());
         break;
+      case 'ack':
+        member.hasAck = true;
+        while (member.inFlight.length && member.inFlight[0] <= msg.st) member.inFlight.shift();
+        break;
       case 'start':
         this.start(id);
         break;
@@ -228,6 +235,8 @@ export class Room {
       this.world.addPlayer(m.id, m.name, m.hero, this.profiles.ranks(m.pid));
       m.encode = snapshotEncoder();
       m.payout = null;
+      m.inFlight = [];
+      m.lastSnapAt = 0;
     }
     this.world.start();
     this.sendLobby();
@@ -252,12 +261,20 @@ export class Room {
     for (const m of this.members.values()) this.sendTo(m, { t: 'ping', n: m.ping.send(now) });
   }
 
-  sendSnapshots(serverMs: number) {
+  sendSnapshots(serverMs: number, now = performance.now()) {
     const world = this.world;
     if (!world) return;
     const shared = sharedFrame(world, new Map([...this.members.values()].map((m) => [m.id, m.ping.ms])));
+    const snapMs = 1000 / SNAP_HZ;
     for (const m of this.members.values()) {
-      if (!m.busy()) m.send(m.encode(snapshotFor(world, m.id, this.host, shared, serverMs, this.map)));
+      const rtt = m.ping.ms > 0 ? m.ping.ms : 100;
+      const window = Math.min(8, Math.max(4, Math.ceil((rtt + 150) / snapMs)));
+      const backedUp = m.hasAck && m.inFlight.length >= window && now - m.lastSnapAt < 1500;
+      if (m.busy() || backedUp) continue;
+      m.send(m.encode(snapshotFor(world, m.id, this.host, shared, serverMs, this.map)));
+      m.lastSnapAt = now;
+      m.inFlight.push(serverMs);
+      if (!m.hasAck && m.inFlight.length > 16) m.inFlight.shift();
     }
     world.fx = [];
   }

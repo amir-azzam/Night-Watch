@@ -177,6 +177,7 @@ function receive(msg: ServerMsg) {
       drawLobby();
       break;
     case 's': {
+      net.send({ t: 'ack', st: msg.st });
       if (!inRun) {
         inRun = true;
         shopping = false;

@@ -10,13 +10,16 @@ import { ProfileStore } from './profiles';
 import { Room, type Member } from './room';
 
 const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
+const ASSETS_DIR = join(DIST, 'assets') + sep;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary',
+  '.json': 'application/json', '.ico': 'image/x-icon',
   '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };
 const PROFILES = fileURLToPath(new URL('../data/profiles.json', import.meta.url));
-const MAX_ROOMS = 50;
+const DEFAULT_MAX_ROOMS = 6;
+const DEFAULT_MAX_SOCKETS = 64;
 
 /** The path of a request, or null if a stranger sent something unparseable. */
 export function requestPath(url: string | undefined): string | null {
@@ -37,9 +40,25 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
   if (!existsSync(file)) return void res.writeHead(503).end('Client not built. Run npm run build.');
   res.writeHead(200, {
     'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-    'cache-control': file.endsWith('.html') ? 'no-cache' : 'public, max-age=3600',
+    'cache-control': file.endsWith('.html')
+      ? 'no-cache'
+      : file.startsWith(ASSETS_DIR)
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=3600',
   });
   createReadStream(file).pipe(res);
+}
+
+function sameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const host = req.headers.host?.toLowerCase();
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
 }
 
 export interface TickStats { ticks: number; totalMs: number; maxMs: number }
@@ -50,6 +69,8 @@ export interface AppOptions {
   runSeconds?: number;
   /** Where the shop's profiles are saved. null keeps them in memory. */
   profilesPath?: string | null;
+  maxRooms?: number;
+  maxSockets?: number;
 }
 
 /** The meta shop: answers with the profile as it is after the request. */
@@ -64,9 +85,21 @@ function shop(profiles: ProfileStore, msg: ProfileMsg): ServerMsg {
 export async function startApp(opts: AppOptions) {
   // 0 leaves the length to the host of each room.
   const fixedSeconds = opts.runSeconds ?? (Number(process.env.RUN_SECONDS) || 0);
+  const envMaxRooms = Number(process.env.MAX_ROOMS);
+  const maxRooms = opts.maxRooms ?? (Number.isInteger(envMaxRooms) && envMaxRooms > 0 ? envMaxRooms : DEFAULT_MAX_ROOMS);
+  const maxSockets = opts.maxSockets ?? DEFAULT_MAX_SOCKETS;
   const rooms = new Map<string, Room>();
   const profiles = new ProfileStore(opts.profilesPath === undefined ? PROFILES : opts.profilesPath);
   const stats: TickStats = { ticks: 0, totalMs: 0, maxMs: 0 };
+
+  const serveHealth = (req: IncomingMessage, res: ServerResponse): boolean => {
+    if (requestPath(req.url) !== '/healthz') return false;
+    let players = 0;
+    for (const room of rooms.values()) players += room.members.size;
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
+    return true;
+  };
 
   const http = createServer();
   if (opts.dev) {
@@ -76,9 +109,9 @@ export async function startApp(opts: AppOptions) {
       server: { middlewareMode: true, ws: { server: http }, allowedHosts: true },
       appType: 'spa',
     });
-    http.on('request', vite.middlewares);
+    http.on('request', (req, res) => { if (!serveHealth(req, res)) vite.middlewares(req, res); });
   } else {
-    http.on('request', serveStatic);
+    http.on('request', (req, res) => { if (!serveHealth(req, res)) serveStatic(req, res); });
   }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: { threshold: 128, zlibDeflateOptions: { level: 1 } } });
@@ -88,6 +121,15 @@ export async function startApp(opts: AppOptions) {
       if (!opts.dev) socket.destroy();
       return;
     }
+    if (!sameOrigin(req)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (wss.clients.size >= maxSockets) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if ('setNoDelay' in socket && typeof socket.setNoDelay === 'function') socket.setNoDelay(true);
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
@@ -98,7 +140,7 @@ export async function startApp(opts: AppOptions) {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
     };
     // A slow link drops frames instead of building an ever longer queue.
-    const busy = () => ws.bufferedAmount > 64 * 1024;
+    const busy = () => ws.bufferedAmount > 16 * 1024;
     ws.on('message', (raw) => {
       const msg = parseClientMsg(String(raw));
       if (!msg) return;
@@ -118,7 +160,7 @@ export async function startApp(opts: AppOptions) {
       if (member) return;
       let found = rooms.get(msg.room);
       if (!found) {
-        if (rooms.size >= MAX_ROOMS) return send(JSON.stringify({ t: 'err', msg: 'The server is full' }));
+        if (rooms.size >= maxRooms) return send(JSON.stringify({ t: 'err', msg: 'The server is full' }));
         found = new Room(msg.room, fixedSeconds, profiles);
         rooms.set(msg.room, found);
       }

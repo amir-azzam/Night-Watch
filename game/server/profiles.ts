@@ -113,7 +113,8 @@ export class ProfileStore {
    */
   pay(pid: string, gold: number): { gold: number; starter: number } {
     const p = this.read(pid);
-    const first = !p.starter && gold > 0;
+    if (gold <= 0) return { gold: p.gold, starter: 0 };
+    const first = !p.starter;
     const starter = first ? Math.max(0, STARTER_GOLD - p.gold - gold) : 0;
     const next = { ...p, gold: p.gold + gold + starter, starter: p.starter || first };
     this.write(pid, next);

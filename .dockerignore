@@ -1,0 +1,11 @@
+*
+!game/
+!game/**
+!characters/
+characters/*
+!characters/heroes.json
+game/node_modules
+game/dist
+game/data
+game/test
+game/scripts

@@ -10,20 +10,37 @@ describe('http server', () => {
   beforeAll(async () => { app = await startApp({ port: 0, profilesPath: null }); });
   afterAll(() => app.close());
 
-  const status = (path: string) =>
-    new Promise<number>((resolve, reject) => {
+  const get = (path: string) =>
+    new Promise<{ status: number; body: string; headers: Record<string, string | string[] | undefined> }>((resolve, reject) => {
       request({ port: app.port, path }, (res) => {
-        res.resume();
-        resolve(res.statusCode!);
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode!, body, headers: res.headers }));
       }).on('error', reject).end();
     });
 
   it('survives unparseable paths', async () => {
-    expect(await status('/%')).toBe(400);
-    await status('//');
-    await status('/%00');
-    await status('/..%2f..%2fpackage.json');
-    expect([200, 503]).toContain(await status('/'));
+    expect((await get('/%')).status).toBe(400);
+    await get('//');
+    await get('/%00');
+    await get('/..%2f..%2fpackage.json');
+    expect([200, 503]).toContain((await get('/')).status);
+  });
+
+  it('reports room and player counts on /healthz', async () => {
+    const idle = await get('/healthz');
+    expect(idle.status).toBe(200);
+    expect(idle.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(idle.body)).toEqual({ ok: true, rooms: 0, players: 0 });
+
+    const client = await tab(app.port);
+    client.send({ t: 'join', room: 'HLTH', name: 'a' });
+    await client.next('joined');
+    const busy = await get('/healthz');
+    expect(JSON.parse(busy.body)).toEqual({ ok: true, rooms: 1, players: 1 });
+    client.close();
+    await until(() => app.rooms.size === 0);
   });
 });
 
@@ -95,5 +112,41 @@ describe('over a WebSocket', () => {
     expect(room.world).toBe(world);
     expect(world.players[0]).toBe(player);
     again.close();
+  });
+
+  it('enforces same-origin on WebSocket upgrades and caps rooms & sockets', async () => {
+    const guarded = await startApp({ port: 0, profilesPath: null, maxRooms: 1, maxSockets: 2 });
+    try {
+      await expect(new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://localhost:${guarded.port}/ws`, { headers: { origin: 'https://evil.example' } });
+        ws.on('open', () => { ws.close(); resolve(); });
+        ws.on('unexpected-response', (_req, res) => reject(new Error(`status:${res.statusCode}`)));
+        ws.on('error', reject);
+      })).rejects.toThrow('status:403');
+
+      const okOrigin = new WebSocket(`ws://localhost:${guarded.port}/ws`, { headers: { origin: `http://localhost:${guarded.port}` } });
+      await new Promise<void>((resolve, reject) => okOrigin.on('open', resolve).on('error', reject));
+
+      const second = await tab(guarded.port);
+      second.send({ t: 'join', room: 'ROOM', name: 'a' });
+      await second.next('joined');
+
+      await expect(new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://localhost:${guarded.port}/ws`);
+        ws.on('open', () => { ws.close(); resolve(); });
+        ws.on('unexpected-response', (_req, res) => reject(new Error(`status:${res.statusCode}`)));
+        ws.on('error', reject);
+      })).rejects.toThrow('status:503');
+
+      await new Promise<void>((resolve) => { okOrigin.once('close', () => resolve()); okOrigin.close(); });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const third = await tab(guarded.port);
+      third.send({ t: 'join', room: 'FULL', name: 'b' });
+      expect(await third.next('err')).toMatchObject({ msg: 'The server is full' });
+      second.close();
+      third.close();
+    } finally {
+      guarded.close();
+    }
   });
 });

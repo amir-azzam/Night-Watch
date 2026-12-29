@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { MAPS, OPEN_MAP } from '../shared/data/map';
 import { DODGE } from '../shared/data/rules';
 import { DODGE_BIT, slotBit } from '../shared/data/abilityBar';
-import { EF, ENEMY_STRIDE, type Snapshot } from '../shared/protocol';
+import { EF, ENEMY_STRIDE, parseClientMsg, type Snapshot } from '../shared/protocol';
 import { snapshotDecoder, snapshotEncoder } from '../shared/wire';
 import { dirOf, easeAngle, facesLeft } from '../client/anim/direction';
 import { Interpolator, MAX_DELAY_MS, MIN_DELAY_MS } from '../client/interp';
 import { Predictor } from '../client/predict';
+import { Room } from '../server/room';
 import { sharedFrame, snapshotFor } from '../server/snapshot';
 import { spawnBoss } from '../server/sim/boss';
 import { spawnEnemy } from '../server/sim/enemies';
@@ -329,5 +330,35 @@ describe('claw warnings on the wire', () => {
     expect(cones).toHaveLength(2);
     expect(frames).toBeGreaterThan(cones.length * 5);
     expect(Math.abs(Math.cos(cones[1].a - cones[0].a) + 1)).toBeLessThan(0.01);
+  });
+});
+
+describe('snapshot ack backpressure', () => {
+  it('parses valid ack messages and rejects invalid ones', () => {
+    expect(parseClientMsg(JSON.stringify({ t: 'ack', st: 12345 }))).toEqual({ t: 'ack', st: 12345 });
+    expect(parseClientMsg(JSON.stringify({ t: 'ack', st: -1 }))).toEqual({ t: 'ack', st: 0 });
+    expect(parseClientMsg(JSON.stringify({ t: 'ack', st: 'nope' }))).toBeNull();
+  });
+
+  it('caps unacked snapshots even when socket busy() is false, and resumes on ack', () => {
+    const room = new Room('TEST');
+    let binaryA = 0, binaryB = 0;
+    const mA = room.join('A', (d) => { if (d instanceof Uint8Array) binaryA++; }, () => false);
+    const mB = room.join('B', (d) => { if (d instanceof Uint8Array) binaryB++; }, () => false);
+    if (typeof mA === 'string' || typeof mB === 'string') throw new Error('join failed');
+    room.handle(mB.id, { t: 'ready', v: true });
+    room.handle(mA.id, { t: 'start' });
+
+    room.sendSnapshots(50, 50);
+    room.handle(mA.id, { t: 'ack', st: 50 });
+
+    for (let i = 2; i <= 20; i++) room.sendSnapshots(i * 50, i * 50);
+    expect(binaryA).toBeLessThanOrEqual(7);
+    expect(binaryB).toBe(20);
+
+    const beforeResume = binaryA;
+    room.handle(mA.id, { t: 'ack', st: 1000 });
+    room.sendSnapshots(1050, 1050);
+    expect(binaryA).toBe(beforeResume + 1);
   });
 });

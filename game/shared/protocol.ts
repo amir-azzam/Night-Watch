@@ -43,7 +43,8 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'length'; id: RunLength } // host only
   | { t: 'map'; id: MapId } // host only
-  | { t: 'pong'; n: number } // answer to ping
+  | { t: 'pong'; n: number }
+  | { t: 'ack'; st: number }
   | InputMsg
   // A yes or no on pausing, or on resuming while paused. A yes with no vote open calls one.
   | { t: 'vote'; v: boolean }
@@ -381,6 +382,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'pong': {
       const n = num(m.n, 0, 1e12);
       return n === null ? null : { t: 'pong', n };
+    }
+    case 'ack': {
+      const st = num(m.st, 0, 1e15);
+      return st === null ? null : { t: 'ack', st };
     }
     case 'choose': {
       const r = num(m.r, 0, 1e9);

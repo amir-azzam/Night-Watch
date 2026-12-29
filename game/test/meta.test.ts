@@ -73,6 +73,13 @@ describe('shop', () => {
     expect(new ProfileStore(path).view(PID)).toEqual(first.view(PID));
   });
 
+  it('skips writing to disk on zero-gold payouts', () => {
+    const path = join(dir, 'data', 'zero.json');
+    const store = new ProfileStore(path);
+    expect(store.pay(PID, 0)).toEqual({ gold: 0, starter: 0 });
+    expect(existsSync(path)).toBe(false);
+  });
+
   it('sets an unreadable file aside instead of writing over it', () => {
     const path = join(dir, 'profiles.json');
     writeFileSync(path, '{ not json');
