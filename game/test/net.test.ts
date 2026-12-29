@@ -361,4 +361,27 @@ describe('snapshot ack backpressure', () => {
     room.sendSnapshots(1050, 1050);
     expect(binaryA).toBe(beforeResume + 1);
   });
+
+  it('tightens in-flight snapshots and slows pacing when a client ping spikes above 300ms', () => {
+    const room = new Room('TEST');
+    let sent = 0;
+    const m = room.join('A', (d) => { if (d instanceof Uint8Array) sent++; }, () => false);
+    if (typeof m === 'string') throw new Error('join failed');
+    room.handle(m.id, { t: 'start' });
+    const seq = m.ping.send(0);
+    m.ping.reply(seq, 450);
+
+    room.sendSnapshots(50, 50);
+    room.handle(m.id, { t: 'ack', st: 50 });
+    // Even with instant acks, high-ping clients pace at ~10Hz instead of flooding a congested link.
+    room.sendSnapshots(100, 100);
+    expect(sent).toBe(1);
+    room.sendSnapshots(150, 150);
+    expect(sent).toBe(2);
+    // And unacked window shrinks to 2 so proxy/Wi-Fi queues drain instead of ballooning to 1000ms.
+    room.sendSnapshots(250, 250);
+    room.sendSnapshots(350, 350);
+    room.sendSnapshots(450, 450);
+    expect(sent).toBe(3);
+  });
 });

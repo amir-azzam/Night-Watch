@@ -114,7 +114,12 @@ export async function startApp(opts: AppOptions) {
     http.on('request', (req, res) => { if (!serveHealth(req, res)) serveStatic(req, res); });
   }
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: { threshold: 128, zlibDeflateOptions: { level: 1 } } });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    // Skip zlib on tiny control frames and avoid cross-frame context locks behind reverse proxies.
+    perMessageDeflate: { threshold: 512, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 1 } },
+  });
   // Vite's HMR socket shares the port, so only /ws is ours.
   http.on('upgrade', (req, socket, head) => {
     if (requestPath(req.url) !== '/ws') {

@@ -54,6 +54,8 @@ export class Controls {
   private predictedFrom: Snapshot | null = null; // the last snapshot the prediction took in
   private sentAt = new Map<number, number>(); // input number to when it was sent
   private sentMove = '';
+  private sentCursor = { x: NaN, y: NaN };
+  private sentAim: AimMode | null = null;
   private facing = { x: 1, y: 0 };
   private wantsDodge = false;
   private cursor: Point = { x: 0, y: 0 };
@@ -102,6 +104,8 @@ export class Controls {
     this.predictedFrom = null;
     this.sentAt.clear();
     this.sentMove = '';
+    this.sentCursor = { x: NaN, y: NaN };
+    this.sentAim = null;
     this.wantsDodge = false;
     this.aim = settings.aim;
     this.casts = 0;
@@ -169,19 +173,26 @@ export class Controls {
     this.cursor = { x: cursor.x, y: cursor.y };
     this.sendIn -= deltaMs;
     const move = this.move();
-    // A change of direction or a key press does not wait for the next slot.
-    if (this.sendIn > 0 && !this.casts && `${move.x},${move.y}` === this.sentMove) return;
-    this.transmit(move);
+    const moveChanged = `${move.x},${move.y}` !== this.sentMove;
+    const aimChanged = this.aim !== this.sentAim;
+    const cursorMoved = Math.abs(cursor.x - this.sentCursor.x) > 6 || Math.abs(cursor.y - this.sentCursor.y) > 6;
+    // A change of direction, aim mode, or key press does not wait for the next slot.
+    if (this.sendIn > 0 && !this.casts && !moveChanged && !aimChanged) return;
+    this.transmit(move, cursorMoved || moveChanged || aimChanged || !!this.casts);
   }
 
-  private transmit(move: Point) {
+  private transmit(move: Point, active = true) {
+    const ax = Math.round(this.cursor.x), ay = Math.round(this.cursor.y);
     this.sentMove = `${move.x},${move.y}`;
-    this.sendIn = 1000 / 30;
+    this.sentCursor = { x: ax, y: ay };
+    this.sentAim = this.aim;
+    // Pace steady-state updates to avoid flooding Wi-Fi/router upload queues.
+    this.sendIn = active ? 1000 / 20 : 1000 / 10;
     this.sentAt.set(++this.seq, performance.now());
     this.sentAt.delete(this.seq - 120);
     this.deps.net.send({
       t: 'in', s: this.seq, mx: move.x, my: move.y,
-      ax: Math.round(this.cursor.x), ay: Math.round(this.cursor.y), am: this.aim, k: this.casts,
+      ax, ay, am: this.aim, k: this.casts,
       u: false, // nothing is held to use anything
     });
     this.casts = 0;

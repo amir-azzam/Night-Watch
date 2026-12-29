@@ -107,10 +107,12 @@ document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('button:not(.card)')) audio.play('ui_click');
 });
 
+let lastAckAt = -Infinity;
 function leaveRun() {
   inRun = false;
   previous = null;
   payout = null;
+  lastAckAt = -Infinity;
   interp.clear();
   scene.reset();
   showHud(false);
@@ -177,7 +179,11 @@ function receive(msg: ServerMsg) {
       drawLobby();
       break;
     case 's': {
-      net.send({ t: 'ack', st: msg.st });
+      const now = performance.now();
+      if (now - lastAckAt >= 95) {
+        lastAckAt = now;
+        net.send({ t: 'ack', st: msg.st });
+      }
       if (!inRun) {
         inRun = true;
         shopping = false;

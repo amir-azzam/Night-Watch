@@ -1,7 +1,7 @@
 // One room: its members, its lobby and its world. Talks to members through a send callback,
 // so it runs the same with sockets or in a test.
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, SNAP_HZ, type RunLength } from '../shared/data/rules';
+import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, type RunLength } from '../shared/data/rules';
 import type { ClientMsg, LobbyPlayer, PayoutParts, ServerMsg } from '../shared/protocol';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, type MapId } from '../shared/data/map';
@@ -72,6 +72,7 @@ export class Room {
     this.members.set(member.id, member);
     this.host ||= member.id;
     this.sendJoined(member);
+    this.sendTo(member, { t: 'ping', n: member.ping.send(performance.now()) });
     this.sendLobby();
     return member;
   }
@@ -103,6 +104,7 @@ export class Room {
     // Nobody was watching, so the run waited. Count back in.
     if (paused) this.world?.countIn();
     this.sendJoined(member);
+    this.sendTo(member, { t: 'ping', n: member.ping.send(performance.now()) });
     this.sendLobby();
     if (member.payout && this.paid.has(member.pid)) member.send(JSON.stringify(member.payout));
     return member;
@@ -265,16 +267,17 @@ export class Room {
     const world = this.world;
     if (!world) return;
     const shared = sharedFrame(world, new Map([...this.members.values()].map((m) => [m.id, m.ping.ms])));
-    const snapMs = 1000 / SNAP_HZ;
     for (const m of this.members.values()) {
       const rtt = m.ping.ms > 0 ? m.ping.ms : 100;
-      const window = Math.min(8, Math.max(4, Math.ceil((rtt + 150) / snapMs)));
+      // Keep the in-flight window tight and shrink it under congestion so Wi-Fi/proxy queues drain instead of ballooning.
+      const window = rtt > 220 ? 2 : 3;
+      const slowPace = rtt > 300 && m.lastSnapAt > 0 && now - m.lastSnapAt < 90;
       const backedUp = m.hasAck && m.inFlight.length >= window && now - m.lastSnapAt < 1500;
-      if (m.busy() || backedUp) continue;
+      if (m.busy() || slowPace || backedUp) continue;
       m.send(m.encode(snapshotFor(world, m.id, this.host, shared, serverMs, this.map)));
       m.lastSnapAt = now;
       m.inFlight.push(serverMs);
-      if (!m.hasAck && m.inFlight.length > 16) m.inFlight.shift();
+      if (!m.hasAck && m.inFlight.length > 8) m.inFlight.shift();
     }
     world.fx = [];
   }
