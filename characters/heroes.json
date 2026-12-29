@@ -495,7 +495,7 @@
   },
   {
     "id": "kestil",
-    "name": "Kestil",
+    "name": "Zesty",
     "class": "Assassin",
     "weaponType": "Sword",
     "range": "melee",
@@ -503,7 +503,7 @@
     "role": "Sword assassin",
     "difficulty": "hard",
     "concept": "A bicycle courier who cuts safe routes through the dead with a one-edged sword.",
-    "look": "Kestil is a slim, long-legged woman in her twenties with pale freckled skin and short copper hair showing under a hood. The hood belongs to a cropped courier jacket in solid signal red (#E23B3B), zipped to the chin, and red appears nowhere else. She wears black running tights with hard gray knee guards, worn gray running shoes and fingerless black gloves. A flat black messenger bag is strapped tight across her back. In her right hand she carries a sword as long as her leg: a straight, one-edged blade ground from a truck leaf spring, dark steel along the spine and bright silver along the cutting edge, with a grip of black tape and no guard. She holds it low and behind her as she runs. From above she reads as a small red hood with one long, thin, bright blade trailing at an angle.",
+    "look": "Zesty is a slim, long-legged woman in her twenties with pale freckled skin and short copper hair showing under a hood. The hood belongs to a cropped courier jacket in solid signal red (#E23B3B), zipped to the chin, and red appears nowhere else. She wears black running tights with hard gray knee guards, worn gray running shoes and fingerless black gloves. A flat black messenger bag is strapped tight across her back. In her right hand she carries a sword as long as her leg: a straight, one-edged blade ground from a truck leaf spring, dark steel along the spine and bright silver along the cutting edge, with a grip of black tape and no guard. She holds it low and behind her as she runs. From above she reads as a small red hood with one long, thin, bright blade trailing at an angle.",
     "personality": "Keep up. I only carry one bag.",
     "unlock": "Free",
     "synergy": "Dash through a pack first. Allies on your trail move 25% faster.",
@@ -615,7 +615,7 @@
         "effect": "Cut everything within 290 units 5 times in 1.5 seconds while untouchable."
       }
     ],
-    "backstory": "Kestil carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.\n\nHer sword is a leaf spring from a dead bus. Dorrum cut it free and Ombru tempered it in the last heat of the furnace. She goes for the tendons first, because the gel needs something to pull on.\n\nBefore each run she scouts the streets alone and chalks the corners for the buses, red for blocked and white for open. Twice now she has found chalk marks that are not hers. Someone else is running the city at night, and they are faster."
+    "backstory": "Zesty carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.\n\nHer sword is a leaf spring from a dead bus. Dorrum cut it free and Ombru tempered it in the last heat of the furnace. She goes for the tendons first, because the gel needs something to pull on.\n\nBefore each run she scouts the streets alone and chalks the corners for the buses, red for blocked and white for open. Twice now she has found chalk marks that are not hers. Someone else is running the city at night, and they are faster."
   },
   {
     "id": "dorrum",
@@ -739,7 +739,7 @@
         "effect": "Slam ahead, stunning enemies for 2 seconds and pushing them 150 units away."
       }
     ],
-    "backstory": "Dorrum took down buildings for forty years and never hurt a passer-by. He was foreman on the rail tunnel under Varrow when the roof came in. The inquiry had just cleared him when there was nobody left to hold an inquiry. The tunnel crushed 61 people, and one of them was his son Ivo. The doctors had nothing else to offer, so Ivo signed for Mend. He walked again for nine days.\n\nDorrum's hammer is a length of that tunnel's rail welded to a pipe. He drops stairwells and walls to steer the dead, and he can tell you to the brick which way a house will fall.\n\nSivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Kestil \"the kid\" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing."
+    "backstory": "Dorrum took down buildings for forty years and never hurt a passer-by. He was foreman on the rail tunnel under Varrow when the roof came in. The inquiry had just cleared him when there was nobody left to hold an inquiry. The tunnel crushed 61 people, and one of them was his son Ivo. The doctors had nothing else to offer, so Ivo signed for Mend. He walked again for nine days.\n\nDorrum's hammer is a length of that tunnel's rail welded to a pipe. He drops stairwells and walls to steer the dead, and he can tell you to the brick which way a house will fall.\n\nSivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Zesty \"the kid\" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing."
   },
   {
     "id": "veskir",
@@ -863,7 +863,7 @@
         "effect": "Aim for 1 second, then pierce every enemy in a 1,400-unit line."
       }
     ],
-    "backstory": "Veskir was the ranger for the pine woods above the Hask farm. Two years before the outbreak she reported deer that had been dead for days and were still standing at the tree line. She sent photographs, soil samples and a map. Ondrel Medical bought the land the next month and thanked her for the tip. She has read that letter aloud to the crew exactly once.\n\nShe shoots a bow because sound brings the dead, and because an arrow can be pulled out and used again. She picks the toughest body in a crowd, marks it, and leaves the rest of the crew to break it.\n\nThe Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Kestil to read tracks."
+    "backstory": "Veskir was the ranger for the pine woods above the Hask farm. Two years before the outbreak she reported deer that had been dead for days and were still standing at the tree line. She sent photographs, soil samples and a map. Ondrel Medical bought the land the next month and thanked her for the tip. She has read that letter aloud to the crew exactly once.\n\nShe shoots a bow because sound brings the dead, and because an arrow can be pulled out and used again. She picks the toughest body in a crowd, marks it, and leaves the rest of the crew to break it.\n\nThe Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Zesty to read tracks."
   },
   {
     "id": "nacreth",
@@ -1264,6 +1264,6 @@
         "effect": "Allies take 25% less damage. Carbine hits apply Pinning fire's slow."
       }
     ],
-    "backstory": "Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Kestil ran the last group in with the dead one street behind her.\n\nFive of his section died in those 41 minutes, and two went missing. The Cordon charged him for the delay and never found the time to arrest him.\n\nThe gray wolf patch was the section's own, and he is the one left to wear it. He took his rifle and his radio to Line Nine, where he plans every run and talks the crew through it. He still leaves the old channel open. Twice, at night, someone on it has answered with the section's wolf call. He has told only Sivra."
+    "backstory": "Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Zesty ran the last group in with the dead one street behind her.\n\nFive of his section died in those 41 minutes, and two went missing. The Cordon charged him for the delay and never found the time to arrest him.\n\nThe gray wolf patch was the section's own, and he is the one left to wear it. He took his rifle and his radio to Line Nine, where he plans every run and talks the crew through it. He still leaves the old channel open. Twice, at night, someone on it has answered with the section's wolf call. He has told only Sivra."
   }
 ]

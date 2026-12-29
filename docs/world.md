@@ -45,7 +45,7 @@ She can't be finished for good. When the crew breaks her body, she needs days to
 
 ### Torven
 
-Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Kestil ran the last group in with the dead one street behind her.
+Torven served twelve years in a special forces bioterror response unit. On day 12 his section of eight reached Gate Six with one order, to close it at 18:00. At 18:00 there were still 900 people on the road. Torven kept the gate open for 41 minutes. Brontel stood in the gap beside him with a police shield, and Zesty ran the last group in with the dead one street behind her.
 
 Five of his section died in those 41 minutes, and two went missing. The Cordon charged him for the delay and never found the time to arrest him.
 
@@ -83,9 +83,9 @@ He took the burner ring off a ladle heater and hung it on his belt. Before he bu
 
 He saves the magnesium scraps for Pella and has asked her twice to stop testing them near the fuel. After most runs he and Dorrum share one flask and very few words.
 
-### Kestil
+### Zesty
 
-Kestil carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.
+Zesty carried blood, keys and contracts across Varrow by bicycle, and she knew every alley wide enough for handlebars. The bike lasted until day 10. She has run the same routes on foot since then. She led nine groups of forty people from the hospital stop to Gate Six, and she was still on the road with the last one when Torven held the gate for her. He has never mentioned it. She mentions it every week.
 
 Her sword is a leaf spring from a dead bus. Dorrum cut it free and Ombru tempered it in the last heat of the furnace. She goes for the tendons first, because the gel needs something to pull on.
 
@@ -97,7 +97,7 @@ Dorrum took down buildings for forty years and never hurt a passer-by. He was fo
 
 Dorrum's hammer is a length of that tunnel's rail welded to a pipe. He drops stairwells and walls to steer the dead, and he can tell you to the brick which way a house will fall.
 
-Sivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Kestil "the kid" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing.
+Sivra told him the truth about ward 3 when Ondrel would not, and he will walk through any door she points at. He calls Zesty "the kid" and checks her blade for cracks every night. He believes that part of Ivo is in the Hive Mother. The crew lets him have the last swing.
 
 ### Veskir
 
@@ -105,7 +105,7 @@ Veskir was the ranger for the pine woods above the Hask farm. Two years before t
 
 She shoots a bow because sound brings the dead, and because an arrow can be pulled out and used again. She picks the toughest body in a crowd, marks it, and leaves the rest of the crew to break it.
 
-The Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Kestil to read tracks.
+The Ondrel driver who collected her soil samples was Nacreth. Neither knew the other's name until they met on the lead bus, and it took them a month to share a watch. Now they hunt together. Nacreth stops a crowd in a line, and Veskir puts one arrow through it. She is also teaching Zesty to read tracks.
 
 ### Nacreth
 
