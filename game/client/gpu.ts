@@ -1,7 +1,7 @@
 export type GpuKind = 'integrated' | 'software' | 'discrete' | 'unknown';
 
 const SOFTWARE = /swiftshader|llvmpipe|microsoft basic/i;
-const DISCRETE = /\b(rtx|gtx)\b|\brx ?(\d{4}|vega (56|64))|\barc\b.*\b[ab]\d{3}m?\b/i;
+const DISCRETE = /\b(rtx|gtx)\b|\brx ?(\d{3,4}|vega (56|64))|\barc\b.*\b[ab]\d{3}m?\b/i;
 const INTEGRATED = /intel|uhd|iris|radeon.*graphics|vega|860m|780m/i;
 
 export function classifyGpu(name: string): GpuKind {
@@ -16,12 +16,15 @@ export function gpuName(raw: string) {
   return adapter.replace(/ \(0x[0-9a-f]+\)| Direct3D.*$/gi, '');
 }
 
-const HIGH_PERFORMANCE = 'Open Windows Settings, System, Display, Graphics, pick your browser, choose High performance, then restart the browser.';
+const WINDOWS = /windows|^win(32|64)$/i;
+const WINDOWS_STEPS = 'Open Windows Settings, System, Display, Graphics, pick your browser, choose High performance, then restart the browser.';
+const OTHER_STEPS = 'Switch your browser to the dedicated graphics card in your system or browser graphics settings, then restart the browser.';
 
-export function gpuWarning(raw: string) {
+export function gpuWarning(raw: string, platform = globalThis.navigator?.userAgent ?? '') {
+  const steps = WINDOWS.test(platform) ? WINDOWS_STEPS : OTHER_STEPS;
   switch (classifyGpu(raw)) {
-    case 'integrated': return `Integrated graphics in use. If this PC has a second graphics card: ${HIGH_PERFORMANCE}`;
-    case 'software': return `No graphics card in use. Turn on hardware acceleration in your browser settings. ${HIGH_PERFORMANCE}`;
+    case 'integrated': return `Integrated graphics in use. If this PC has a second graphics card: ${steps}`;
+    case 'software': return `No graphics card in use. Turn on hardware acceleration in your browser settings. ${steps}`;
     default: return '';
   }
 }

@@ -24,6 +24,12 @@ describe('classifyGpu', () => {
     'NVIDIA GeForce GTX 860M',
     'AMD Radeon RX 6600',
     'AMD Radeon RX Vega 64',
+    'AMD Radeon (TM) RX 580 Graphics',
+    'ANGLE (AMD, AMD Radeon (TM) RX 580 Graphics (0x000067DF) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'AMD Radeon RX 470',
+    'AMD Radeon RX 480',
+    'AMD Radeon RX 570',
+    'AMD Radeon RX 590',
     'Intel(R) Arc(TM) A770 Graphics',
   ])('calls %s discrete', (name) => expect(classifyGpu(name)).toBe('discrete'));
 
@@ -39,13 +45,45 @@ describe('gpuName', () => {
 });
 
 describe('gpuWarning', () => {
-  it('points integrated and software GPUs at High performance', () => {
-    expect(gpuWarning('Intel(R) UHD Graphics')).toContain('High performance');
-    expect(gpuWarning('Google SwiftShader')).toContain('High performance');
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+  const linux = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36';
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
+  const names = ['Intel(R) UHD Graphics', 'AMD Radeon(TM) Graphics', 'AMD Radeon 860M', 'AMD Radeon 780M', 'Google SwiftShader'];
+
+  it.each(names)('gives %s the Windows steps on Windows', (name) => {
+    for (const platform of [windows, 'Win32']) {
+      expect(gpuWarning(name, platform)).toContain('Open Windows Settings');
+      expect(gpuWarning(name, platform)).toContain('High performance');
+    }
   });
+
+  it.each([['Linux', linux], ['macOS', mac], ['Darwin', 'darwin'], ['an unknown platform', '']])(
+    'keeps the advice OS neutral on %s',
+    (_, platform) => {
+      for (const name of names) {
+        expect(gpuWarning(name, platform)).toContain('dedicated graphics card in your system or browser graphics settings');
+        expect(gpuWarning(name, platform)).not.toContain('Windows');
+      }
+    },
+  );
+
+  it('reads the browser user agent when no platform is given', () => {
+    vi.stubGlobal('navigator', { userAgent: windows });
+    expect(gpuWarning('Intel(R) UHD Graphics')).toContain('Open Windows Settings');
+    vi.stubGlobal('navigator', { userAgent: linux });
+    expect(gpuWarning('Intel(R) UHD Graphics')).not.toContain('Windows');
+    vi.stubGlobal('navigator', undefined);
+    expect(gpuWarning('Intel(R) UHD Graphics')).not.toContain('Windows');
+    vi.unstubAllGlobals();
+  });
+
   it('stays quiet otherwise', () => {
-    expect(gpuWarning('NVIDIA GeForce RTX 4060')).toBe('');
-    expect(gpuWarning('Apple M2')).toBe('');
+    for (const platform of [windows, linux, mac]) {
+      expect(gpuWarning('NVIDIA GeForce RTX 4060', platform)).toBe('');
+      expect(gpuWarning('AMD Radeon (TM) RX 580 Graphics', platform)).toBe('');
+      expect(gpuWarning('AMD Radeon RX 470', platform)).toBe('');
+      expect(gpuWarning('Apple M2', platform)).toBe('');
+    }
   });
 });
 
