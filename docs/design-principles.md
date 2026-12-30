@@ -16,5 +16,5 @@ Durable rules used to make decisions in this project. Every rule stays short. De
 8. **Run human led retros and regular gardening.** Retro is a human process done together after each milestone. Prune dead code, stale docs, duplicates, and unenforced rules regularly so context stays lean.
 9. **Cap independent code reviews.** Run 1 review round for normal changes, or 2 rounds maximum for high risk changes. Never loop endlessly.
 10. **Stay cross platform from day one.** New native PC code must target Windows and Linux from one shared codebase so both developers can build and verify on their own machines.
-11. **Work cleanly while the owner is away.** Most development will run asynchronously while Ahmed is asleep or at work (managed from phone). Keep progress self contained, never block on trivial choices, and bundle clear plain English summaries for review.
+11. **Work cleanly during asynchronous runs.** Contributors and agents often run work asynchronously. Keep progress self contained, never block on trivial choices, and bundle clear plain English summaries for review.
 12. **Shareable workflow.** Keep project rules, ADRs, and scripts self contained inside this repo so Amir and any future contributor can run the exact same workflow.

@@ -9,7 +9,7 @@ Goal: Ship one small, safe pull request off `dev` that solves immediate player p
 * **GPU visibility:** Show the active graphics adapter and live FPS in Settings, with a clear warning when running on integrated graphics.
 * **Card synergy clarity:** Restore dropped evolution pairing details on upgrade cards, render live computed totals on scaling cards (such as Loaded Kit), and show item icons beside item set names in Lobby Build.
 * **Startup lag and ping spike fix:** Fix the server ping tracker so a single frame 1 freeze does not poison ping for 20 to 30 seconds or trigger the 11 Hz snapshot throttle, and prebuild map assets while waiting in the lobby.
-* **Verification:** Zero TypeScript errors, all 628 existing tests green, clean production build, and live visual verification.
+* **Verification:** Zero TypeScript errors, all existing tests green, clean production build, and live visual verification.
 
 ## Track 2: Native Rust PC Client (Windows and Linux)
 
