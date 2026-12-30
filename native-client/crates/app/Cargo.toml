@@ -1,0 +1,29 @@
+[package]
+name = "night-watch-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+night-watch-sim = { path = "../sim" }
+bevy = { version = "0.20.1", default-features = false, features = [
+    "async_executor",
+    "bevy_asset",
+    "bevy_core_pipeline",
+    "bevy_light",
+    "bevy_log",
+    "bevy_pbr",
+    "bevy_render",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_window",
+    "bevy_winit",
+    "default_font",
+    "multi_threaded",
+    "png",
+    "std",
+    "wayland",
+    "x11",
+] }
+wgpu-types = { version = "30", default-features = false }
