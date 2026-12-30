@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-game:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  rust-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find changed Rust folders
+        id: rust
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          dirs=""
+          for dir in native-bench native-client; do
+            [ -f "$dir/Cargo.toml" ] || continue
+            if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE...HEAD" -- "$dir"; then
+              continue
+            fi
+            dirs="$dirs $dir"
+          done
+          echo "dirs=${dirs# }" >> "$GITHUB_OUTPUT"
+      - name: Install Rust and system libraries
+        if: steps.rust.outputs.dirs != ''
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Cache Cargo
+        if: steps.rust.outputs.dirs != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native-bench/target
+            native-client/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native-*/Cargo.lock') }}
+      - name: Test and lint
+        if: steps.rust.outputs.dirs != ''
+        env:
+          DIRS: ${{ steps.rust.outputs.dirs }}
+        run: |
+          for dir in $DIRS; do
+            (cd "$dir" && cargo test && cargo clippy --all-targets -- -D warnings)
+          done
