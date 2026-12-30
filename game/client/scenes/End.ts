@@ -10,7 +10,7 @@ export type Payout = Extract<ServerMsg, { t: 'payout' }>;
 
 const PART_LABEL: Record<keyof PayoutParts, string> = {
   base: 'Showing up', time: 'Time survived', kills: 'Kills', pickups: 'Gold picked up', crates: 'Crate quests',
-  mapQuest: 'Map quest', boss: 'Boss damage', win: 'Victory', bonus: 'Better pay',
+  mapQuest: 'Map quest', boss: 'Boss damage', win: 'Victory', difficulty: 'Difficulty bonus', bonus: 'Better pay',
 };
 
 function payoutBox(pay: Payout) {

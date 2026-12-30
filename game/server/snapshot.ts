@@ -214,6 +214,7 @@ export function snapshotFor(
     ph: s.kind,
     time: r2(world.time),
     bossAt: world.bossAt,
+    difficulty: world.difficulty,
     team: {
       xp: r(world.team.xp), level: world.team.level, gold: r(world.team.gold), kills: world.team.kills,
       next: xpToNext(world.team.level),

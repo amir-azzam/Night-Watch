@@ -40,8 +40,7 @@ export const runMinutes = (world: World) => world.time / 60;
 
 export function spawnEnemy(world: World, type: EnemyTypeId, x: number, y: number): number {
   const def = ENEMIES[type];
-  let hp = def.hp * DIFFICULTY.story.hp;
-  // The boss and her nests scale by team size only.
+  let hp = def.hp * (type === 'pod' ? 1 : DIFFICULTY[world.difficulty].hp);
   if (type === 'hive_mother' || type === 'nest') hp *= BOSS.scale[world.playerCount - 1];
   if (type === 'hive_mother' && world.bossAt >= FULL_RUN_SECONDS) hp *= BOSS.fullRunHp;
   else if (def.ai !== 'static') hp = Math.round(hp * hpGrowth(runMinutes(world)) * (type === 'hive_mother' ? BOSS.testRunHp : 1));
@@ -268,7 +267,7 @@ function burst(world: World, x: number, y: number, fuse: number) {
 
 /** A hostile spell lands: spell multiplier and minute growth apply at impact. */
 export function hurtPlayersIn(world: World, x: number, y: number, r: number, damage: number) {
-  const amount = damage * DIFFICULTY.story.spell * damageGrowth(runMinutes(world));
+  const amount = damage * DIFFICULTY[world.difficulty].spell * damageGrowth(runMinutes(world));
   for (const p of world.players) if (dist2(p.x, p.y, x, y) <= r * r) damagePlayer(world, p, amount);
 }
 
@@ -527,7 +526,7 @@ export function updateEnemies(world: World, dt: number) {
     if (def.contact > 0 && pool.contactCd[i] <= 0 && aim.p && !(pool.role[i] & ROLE.siege)
       && dist2(spot.x, spot.y, aim.p.x, aim.p.y) <= (def.radius + CONTACT_REACH) ** 2) {
       pool.contactCd[i] = CONTACT_COOLDOWN;
-      damagePlayer(world, aim.p, def.contact * DIFFICULTY.story.attack * growth, { enemy: i, contact: true });
+      damagePlayer(world, aim.p, def.contact * DIFFICULTY[world.difficulty].attack * growth, { enemy: i, contact: true });
     }
   }
 }

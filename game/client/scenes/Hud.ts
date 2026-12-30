@@ -10,6 +10,7 @@ import { DODGE } from '../../shared/data/rules';
 import { WEAPONS } from '../../shared/data/weapons';
 import type { PlayerSnap, Snapshot } from '../../shared/protocol';
 import type { AimMode, HeroId, PassiveId, WeaponId } from '../../shared/types';
+import { difficultyBadge } from '../difficultyText';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
 import { QUEST_NAME, clock, dashFills, mapQuestStep, questView } from '../questText';
@@ -52,6 +53,7 @@ function dashes() {
 // Top centre: the clock, then one of the quiet boss line, the crate quest or the boss bar.
 const timer = el('div', { class: 'timer' });
 const objective = el('div', { class: 'objective' });
+const tier = el('div', { class: 'tier', hidden: true });
 const popTitle = el('b'), popTime = el('span', { class: 'time' }), popLine = el('p'), popBars = dashes();
 const questPop = el('div', { class: 'panel quest-pop' }, el('div', { class: 'quest-head' }, popTitle, popTime), popLine, popBars.box);
 const dockTitle = el('b'), dockStatus = el('em'), dockTime = el('span', { class: 'time' }), dockBars = dashes();
@@ -107,7 +109,7 @@ export function mountHud() {
       el('div', {}, aimName, el('kbd', { text: 'C' }))),
   );
   document.getElementById('hud')!.append(
-    el('div', { class: 'top' }, timer, objective, quest, bossBox),
+    el('div', { class: 'top' }, timer, tier, objective, quest, bossBox),
     team,
     el('div', { class: 'side' }, counters, goals),
     notice,
@@ -231,6 +233,10 @@ function mate(p: PlayerSnap) {
 export function updateHud(s: Snapshot, you: number, aim: AimMode) {
   write(timer, clock(s.time, Math.floor));
   renderQuest(s, you);
+  const badge = difficultyBadge(s.difficulty);
+  tier.hidden = !badge;
+  write(tier, badge ?? '');
+  tier.classList.toggle('extreme', s.difficulty === 'extreme');
 
   bossBox.hidden = !s.boss;
   if (s.boss) {
@@ -399,7 +405,7 @@ export function updateOverlayInfo(arrows: Arrow[], fps: number, entities: number
 
 /** Where the HUD is on screen right now, so markers can stay off it. */
 export function hudBoxes() {
-  const parts = document.querySelectorAll('#hud :is(.timer, .objective, .quest > .on, .boss-box, .counters, .goals, .team > .mate, .bottom)');
+  const parts = document.querySelectorAll('#hud :is(.timer, .tier, .objective, .quest > .on, .boss-box, .counters, .goals, .team > .mate, .bottom)');
   return [...parts]
     .map((node) => node.getBoundingClientRect())
     .filter((box) => box.width > 0 && box.height > 0)

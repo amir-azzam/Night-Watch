@@ -1,6 +1,6 @@
 // What a run pays. The formula is the `shop.payout` block of docs/design-v3.md.
 import { SHOP } from '../../shared/data/design';
-import { FULL_RUN_SECONDS } from '../../shared/data/rules';
+import { DIFFICULTY, FULL_RUN_SECONDS } from '../../shared/data/rules';
 import type { PayoutParts } from '../../shared/protocol';
 import type { World } from './world';
 
@@ -30,7 +30,7 @@ export function payoutFor(world: World, goldRank = 0): { parts: PayoutParts; tot
     ['boss', length * pay.bossDamageFull * bossShare(world)],
     ['win', length * (world.state.kind === 'won' ? pay.win : 0)],
   ];
-  const parts = { bonus: 0 } as PayoutParts;
+  const parts = { difficulty: 0, bonus: 0 } as PayoutParts;
   let sum = 0;
   for (const [key, value] of raw) {
     const before = Math.floor(sum + 1e-9);
@@ -39,7 +39,9 @@ export function payoutFor(world: World, goldRank = 0): { parts: PayoutParts; tot
     parts[key] = Math.floor(sum + 1e-9) - before;
   }
   const rate = SHOP.upgrades.find((u) => u.id === 'gold_gain')!.perRank!.value - 1;
-  const total = Math.floor(sum * (1 + rate * goldRank) + 1e-9);
-  parts.bonus = total - Math.floor(sum + 1e-9);
+  const tiered = sum * DIFFICULTY[world.difficulty].gold;
+  const total = Math.floor(tiered * (1 + rate * goldRank) + 1e-9);
+  parts.difficulty = Math.floor(tiered + 1e-9) - Math.floor(sum + 1e-9);
+  parts.bonus = total - Math.floor(tiered + 1e-9);
   return { parts, total };
 }

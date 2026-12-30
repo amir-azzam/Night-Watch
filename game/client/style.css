@@ -125,6 +125,8 @@ kbd { font: 500 12px/16px var(--mono); color: var(--second); background: var(--r
 .players > div:first-child { border-top: 0; }
 .launch { display: flex; flex-direction: column; gap: 8px; }
 .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.segmented.three { grid-template-columns: repeat(3, 1fr); }
+.tier-summary { font-size: 12px; line-height: 16px; text-align: center; }
 .segmented button { border-color: transparent; background: transparent; }
 .segmented button.on { background: var(--raised); border-color: var(--accent); }
 .segmented button:disabled:not(.on) { opacity: .45; }
@@ -146,6 +148,8 @@ kbd { font: 500 12px/16px var(--mono); color: var(--second); background: var(--r
 .top { top: 12px; left: 50%; transform: translateX(-50%); width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .timer { font-size: 28px; line-height: 32px; font-weight: 600; }
 .objective { font-size: 13px; line-height: 16px; color: var(--second); }
+.tier { font-size: 12px; line-height: 16px; font-weight: 600; padding: 0 8px; border-radius: 6px; background: var(--hud); border: 1px solid var(--accent); color: var(--accent); }
+.tier.extreme { border-color: var(--hazard); color: var(--hazard); }
 .boss-box { width: 100%; text-shadow: 0 1px 4px #000; }
 .boss-name { font-size: 12px; line-height: 16px; }
 .boss-box .note { width: fit-content; margin: 2px auto 0; padding: 0 10px; background: var(--hud); border-radius: 8px; }

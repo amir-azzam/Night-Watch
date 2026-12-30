@@ -127,13 +127,14 @@ function drawLobby() {
   if (!msg || inRun || shopping) return;
   showLobby({
     room, you, host: msg.host, players: msg.players,
-    length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map,
+    length: msg.length, seconds: msg.seconds, fixed: msg.fixed, map: msg.map, difficulty: msg.difficulty,
     locked: lockedHeroes(),
     onUnlock: (hero) => net.send({ t: 'unlock', pid, hero }),
     onMap: (id) => net.send({ t: 'map', id }),
     onHero: (id) => net.send({ t: 'hero', id }),
     onReady: (v) => net.send({ t: 'ready', v }),
     onLength: (id) => net.send({ t: 'length', id }),
+    onDifficulty: (id) => net.send({ t: 'difficulty', id }),
     onStart: () => net.send({ t: 'start' }),
     onLeave: leaveRoom,
     onSettings: () => toggleSettings(true),
