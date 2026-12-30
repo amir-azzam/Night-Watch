@@ -16,6 +16,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+const BENCH_SEED: u64 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Phase {
     Menu,
@@ -97,6 +99,12 @@ impl Session {
                 self.run.set_stress(next);
             }
         }
+    }
+
+    pub fn start_bench_stage(&mut self, count: usize) {
+        self.run.start_stage(count, BENCH_SEED);
+        self.phase = Phase::Playing;
+        self.recorded = false;
     }
 
     fn reset_run(&mut self) {
@@ -301,5 +309,40 @@ pub fn simulate(
 pub fn save_on_exit(mut exits: MessageReader<AppExit>, mut session: ResMut<Session>) {
     if exits.read().next().is_some() {
         session.record_run();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use night_watch_sim::{
+        gpu::{GpuClass, quality},
+        hero::{EMBEDDED, parse_roster},
+    };
+
+    #[test]
+    fn a_bench_stage_restarts_the_run_that_is_already_playing() {
+        let roster = parse_roster(EMBEDDED).unwrap();
+        let limits = quality(GpuClass::Integrated, false).limits;
+        let mut session = Session {
+            phase: Phase::Menu,
+            run: Run::new(roster[0].clone(), limits, 1),
+            roster,
+            picked: 0,
+            records: SaveData::default(),
+            cursor: None,
+            limits,
+            save_path: PathBuf::new(),
+            keeps_records: false,
+            recorded: false,
+        };
+        for count in [400, 1000] {
+            session.start_bench_stage(count);
+            assert_eq!(session.phase, Phase::Playing);
+            assert_eq!(session.run.seconds, 0.0);
+            assert_eq!(session.run.stress(), Some(count));
+            assert_eq!(session.run.crowd.enemies.len(), count);
+            session.run.seconds = 31.0;
+        }
     }
 }

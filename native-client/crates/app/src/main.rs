@@ -58,11 +58,6 @@ fn build_app(options: Options) -> App {
         desired_maximum_frame_latency: NonZero::new(1),
         ..default()
     };
-    let backends = if cfg!(target_os = "macos") {
-        Backends::METAL
-    } else {
-        Backends::VULKAN
-    };
     let automated = options.automated();
     let mut app = App::new();
     app.add_plugins(
@@ -74,7 +69,7 @@ fn build_app(options: Options) -> App {
             })
             .set(RenderPlugin {
                 render_creation: WgpuSettings {
-                    backends: Some(backends),
+                    backends: Some(gpu::backends(Backends::from_env())),
                     power_preference: PowerPreference::HighPerformance,
                     memory_hints: MemoryHints::MemoryUsage,
                     ..default()

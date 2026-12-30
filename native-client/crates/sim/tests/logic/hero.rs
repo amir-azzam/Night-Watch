@@ -1,4 +1,6 @@
-use night_watch_sim::hero::{Attack, EMBEDDED, PLAYABLE, RosterSource, load_roster, parse_roster};
+use night_watch_sim::hero::{
+    Attack, EMBEDDED, Hero, PLAYABLE, RosterSource, WeaponLevel, load_roster, parse_roster,
+};
 use std::path::PathBuf;
 
 #[test]
@@ -34,14 +36,22 @@ fn bad_rosters_are_rejected() {
 }
 
 fn pella_with(pointer: &str, value: serde_json::Value) -> String {
+    hero_with("pella", pointer, value)
+}
+
+fn hero_with(id: &str, pointer: &str, value: serde_json::Value) -> String {
     let mut roster: serde_json::Value = serde_json::from_str(EMBEDDED).unwrap();
-    let pella = roster
+    let hero = roster
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .find(|h| h["id"] == "pella")
+        .find(|h| h["id"] == id)
         .unwrap();
-    *pella.pointer_mut(pointer).unwrap() = value;
+    let (parent, key) = pointer.rsplit_once('/').unwrap();
+    match hero.pointer_mut(parent).unwrap() {
+        serde_json::Value::Array(items) => items[key.parse::<usize>().unwrap()] = value,
+        object => object[key] = value,
+    }
     roster.to_string()
 }
 
@@ -120,4 +130,102 @@ fn weapon_text_and_shape_pick_the_attack_style() {
     assert_eq!(hero("kestil").attack, half(100.0));
     assert_eq!(hero("dorrum").knockback, 0.75);
     assert_eq!(hero("kestil").name, "Zesty");
+}
+
+fn repo_roster() -> Vec<Hero> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../characters/heroes.json");
+    parse_roster(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn arc(degrees: f32) -> Attack {
+    Attack::Arc {
+        half_angle: degrees.to_radians() / 2.0,
+    }
+}
+
+fn attack_and_knockback(json: &str, id: &str) -> (Attack, f32) {
+    let roster = parse_roster(json).unwrap();
+    let hero = roster.iter().find(|h| h.id == id).unwrap();
+    (hero.attack, hero.knockback)
+}
+
+#[test]
+fn the_repo_roster_parses_to_the_expected_numbers() {
+    let expected = [
+        ("pella", [1000.0, 0.0, 4.55], 7.0, Attack::Burst, 0.25),
+        ("dorrum", [1250.0, 15.0, 3.9], 3.0, arc(150.0), 0.75),
+        ("torven", [1100.0, 10.0, 4.42], 7.8, Attack::Bolt, 0.25),
+        ("kestil", [850.0, 0.0, 5.14], 1.9, arc(100.0), 0.25),
+    ];
+    let first_and_last_levels = [
+        [(2.5, 3, 24.0, 0.95), (1.7, 7, 32.0, 1.15)],
+        [(2.2, 1, 92.0, 2.1), (1.4, 1, 132.0, 3.0)],
+        [(0.2, 1, 7.0, 0.16), (0.12, 1, 15.0, 0.16)],
+        [(0.9, 1, 40.0, 1.3), (0.65, 2, 40.0, 1.9)],
+    ];
+    let roster = repo_roster();
+    assert_eq!(roster.len(), expected.len());
+    for ((hero, expected), levels) in roster.iter().zip(expected).zip(first_and_last_levels) {
+        let (id, stats, weapon_range, attack, knockback) = expected;
+        assert_eq!(hero.id, id);
+        assert_eq!([hero.max_hp, hero.armor, hero.move_speed], stats, "{id}");
+        assert_eq!((hero.pickup_radius, hero.hitbox), (1.0, 0.65), "{id}");
+        assert_eq!((hero.crit_chance, hero.crit_multiplier), (0.05, 2.0));
+        assert_eq!(hero.weapon_range, weapon_range, "{id}");
+        assert_eq!(hero.attack, attack, "{id}");
+        assert_eq!(hero.knockback, knockback, "{id}");
+        assert_eq!(hero.levels.len(), 5, "{id}");
+        let [first, last] = levels.map(|(cooldown, count, damage, area)| WeaponLevel {
+            cooldown,
+            count,
+            damage,
+            area,
+        });
+        assert_eq!((hero.levels[0], hero.levels[4]), (first, last), "{id}");
+    }
+}
+
+#[test]
+fn the_embedded_roster_has_not_drifted_from_the_repo_roster() {
+    assert_eq!(
+        parse_roster(EMBEDDED).unwrap(),
+        repo_roster(),
+        "copy the change in characters/heroes.json to heroes_fallback.json"
+    );
+}
+
+#[test]
+fn reworded_weapon_text_keeps_the_numbers_of_each_hero() {
+    let expected = [
+        ("pella", Attack::Burst, 0.25),
+        ("dorrum", arc(150.0), 0.75),
+        ("torven", Attack::Bolt, 0.25),
+        ("kestil", arc(100.0), 0.25),
+    ];
+    for (id, attack, knockback) in expected {
+        for text in ["A new line.", "A wide degree of enemies back away."] {
+            let json = hero_with(id, "/weapon/behavior", text.into());
+            assert_eq!(attack_and_knockback(&json, id), (attack, knockback), "{id}");
+        }
+    }
+}
+
+#[test]
+fn explicit_weapon_fields_win_over_the_text() {
+    for key in ["arc_degrees", "arcDegrees"] {
+        let json = hero_with("dorrum", &format!("/weapon/{key}"), 90.into());
+        assert_eq!(attack_and_knockback(&json, "dorrum"), (arc(90.0), 0.75));
+    }
+    for key in ["knockback", "knockback_units"] {
+        let json = hero_with("dorrum", &format!("/weapon/{key}"), 40.into());
+        assert_eq!(attack_and_knockback(&json, "dorrum"), (arc(150.0), 0.4));
+    }
+}
+
+#[test]
+fn unsafe_explicit_weapon_fields_are_rejected() {
+    for (key, value) in [("arcDegrees", 0), ("arcDegrees", 9000), ("knockback", -1)] {
+        let json = hero_with("dorrum", &format!("/weapon/{key}"), value.into());
+        assert!(parse_roster(&json).is_err(), "{key} {value}");
+    }
 }

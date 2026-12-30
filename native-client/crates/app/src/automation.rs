@@ -189,9 +189,10 @@ impl Bench {
             });
         }
         let wanted = self.run.current_count();
-        if session.run.stress() != wanted {
-            session.apply(Action::Play);
-            session.run.set_stress(wanted);
+        if let Some(count) = wanted
+            && session.run.stress() != wanted
+        {
+            session.start_bench_stage(count);
         }
         wanted.is_none()
     }

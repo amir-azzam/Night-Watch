@@ -5,14 +5,41 @@ pub const PLAYABLE: [&str; 4] = ["pella", "dorrum", "torven", "kestil"];
 pub const EMBEDDED: &str = include_str!("heroes_fallback.json");
 
 const JSON_UNITS_PER_METRE: f32 = 100.0;
-const DEFAULT_ARC_DEGREES: f32 = 180.0;
-const DEFAULT_KNOCKBACK: f32 = 0.25;
 
 const RANGE_METRES: RangeInclusive<f32> = 1.0..=30.0;
 const AREA_METRES: RangeInclusive<f32> = 0.05..=10.0;
 const COOLDOWN_SECONDS: RangeInclusive<f32> = 0.05..=30.0;
 const PROJECTILES: RangeInclusive<u32> = 1..=32;
 const KNOCKBACK_METRES: RangeInclusive<f32> = 0.0..=10.0;
+
+struct WeaponFallback {
+    id: &'static str,
+    arc_degrees: Option<f32>,
+    knockback_units: f32,
+}
+
+const WEAPON_FALLBACKS: [WeaponFallback; 4] = [
+    WeaponFallback {
+        id: "pella",
+        arc_degrees: None,
+        knockback_units: 25.0,
+    },
+    WeaponFallback {
+        id: "dorrum",
+        arc_degrees: Some(150.0),
+        knockback_units: 75.0,
+    },
+    WeaponFallback {
+        id: "torven",
+        arc_degrees: None,
+        knockback_units: 25.0,
+    },
+    WeaponFallback {
+        id: "kestil",
+        arc_degrees: Some(100.0),
+        knockback_units: 25.0,
+    },
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeaponLevel {
@@ -83,6 +110,10 @@ struct RawWeapon {
     range: f32,
     behavior: String,
     shape: String,
+    #[serde(alias = "arcDegrees")]
+    arc_degrees: Option<f32>,
+    #[serde(alias = "knockback_units", alias = "knockbackUnits")]
+    knockback: Option<f32>,
     levels: Vec<RawLevel>,
 }
 
@@ -99,12 +130,21 @@ impl TryFrom<RawHero> for Hero {
 
     fn try_from(raw: RawHero) -> Result<Self, String> {
         let RawHero { stats, weapon, .. } = raw;
+        let fallback = WEAPON_FALLBACKS.iter().find(|entry| entry.id == raw.id);
+        let knockback_units = weapon
+            .knockback
+            .or_else(|| number_after(&weapon.behavior, "enemies back "))
+            .or(fallback.map(|entry| entry.knockback_units))
+            .ok_or_else(|| format!("{}: the weapon has no knockback", raw.id))?;
         let attack = match weapon.shape.as_str() {
             "blast radius" => Attack::Burst,
             "round width" => Attack::Bolt,
             "arc reach" => Attack::Arc {
-                half_angle: number_before(&weapon.behavior, " degree")
-                    .unwrap_or(DEFAULT_ARC_DEGREES)
+                half_angle: weapon
+                    .arc_degrees
+                    .or_else(|| number_before(&weapon.behavior, " degree"))
+                    .or(fallback.and_then(|entry| entry.arc_degrees))
+                    .ok_or_else(|| format!("{}: the weapon has no arc angle", raw.id))?
                     .to_radians()
                     / 2.0,
             },
@@ -133,8 +173,7 @@ impl TryFrom<RawHero> for Hero {
             crit_chance: stats.crit_chance,
             crit_multiplier: stats.crit_multiplier,
             weapon_range: weapon.range / JSON_UNITS_PER_METRE,
-            knockback: number_after(&weapon.behavior, "enemies back ")
-                .map_or(DEFAULT_KNOCKBACK, |units| units / JSON_UNITS_PER_METRE),
+            knockback: knockback_units / JSON_UNITS_PER_METRE,
             weapon_name: weapon.name,
             attack,
             levels,

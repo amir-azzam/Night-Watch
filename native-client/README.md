@@ -61,13 +61,14 @@ A run that used the stress test does not change your records.
 
 ## Weak PCs and integrated GPUs
 
-The program always uses Vulkan on Windows and Linux. It does not use DirectX 12.
+The program uses Vulkan by default on Windows and Linux. You do not need to set a variable.
 DirectX 12 caused a lost GPU device on an integrated AMD GPU in an earlier test.
-The program ignores the `WGPU_BACKEND` variable.
+To debug a different backend, set the `WGPU_BACKEND` variable, for example to `dx12`, `gl` or `vulkan`.
+If the variable has no known backend name, the program uses the default.
 
 If the PC has two GPUs, the program asks for the fast one.
 If there is no fast GPU, the program uses the integrated GPU or a software driver.
-If there is no Vulkan driver, the program prints an error and stops.
+If there is no driver for the selected backend, the program prints an error and stops.
 
 At startup the program reads the GPU type and picks a preset:
 
@@ -103,6 +104,8 @@ The build profiles use `codegen-units = 16` and no LTO for the same reason.
 
 Hero numbers come from `characters/heroes.json`. The program looks in the folder of the program,
 then in the working folder and its parent folders.
+A weapon can have the optional fields `arcDegrees` and `knockback` (in the distance units of the file).
+Without them, the program reads the numbers in the `behavior` text, then a table for each hero in `hero.rs`.
 If the file is missing or damaged, or if a number is not safe, the program uses a copy that is inside the program.
 
 The save file is `night_watch_save.json`:
@@ -119,6 +122,7 @@ Run these commands one after the other:
 
 ```powershell
 cargo +stable-x86_64-pc-windows-msvc test -p night-watch-sim
+cargo +stable-x86_64-pc-windows-msvc test --release -p night-watch-app
 cargo +stable-x86_64-pc-windows-msvc clippy --workspace --all-targets -- -D warnings
 cargo +stable-x86_64-pc-windows-msvc fmt --check
 cargo +stable-x86_64-pc-windows-msvc build --release -p night-watch-app

@@ -212,6 +212,33 @@ fn stress_mode_holds_the_count_and_never_touches_records() {
 }
 
 #[test]
+fn every_bench_stage_starts_fresh_with_the_first_stage_enemy_mix() {
+    const SEED: u64 = 7;
+    const COUNT: usize = 400;
+    let kinds =
+        |run: &Run| -> Vec<EnemyKind> { run.crowd.enemies.iter().map(|e| e.kind).collect() };
+
+    let mut run = run("pella");
+    run.aim_mode = AimMode::Cursor;
+    run.start_stage(COUNT, SEED);
+    let first_mix = kinds(&run);
+    assert_eq!(first_mix, [EnemyKind::Shambler; COUNT]);
+
+    advance(&mut run, 95.0, Input::default());
+    assert!(run.seconds > 90.0);
+    run.set_stress(Some(COUNT));
+    assert_ne!(kinds(&run), first_mix);
+
+    run.start_stage(COUNT, SEED);
+    assert_eq!(run.seconds, 0.0);
+    assert_eq!(kinds(&run), first_mix);
+    assert_eq!(run.stress(), Some(COUNT));
+    assert_eq!(run.aim_mode, AimMode::Cursor);
+    assert_eq!(run.hero.id, "pella");
+    assert!(run.shots.is_empty() && run.effects.is_empty());
+}
+
+#[test]
 fn a_dash_covers_more_ground_than_walking() {
     let walk = Input {
         movement: Vec2::X,

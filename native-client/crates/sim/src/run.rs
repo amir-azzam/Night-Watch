@@ -597,6 +597,14 @@ impl Run {
         }
     }
 
+    pub fn start_stage(&mut self, count: usize, seed: u64) {
+        *self = Self {
+            aim_mode: self.aim_mode,
+            ..Self::new(self.hero.clone(), self.limits, seed)
+        };
+        self.set_stress(Some(count));
+    }
+
     pub fn counts_for_records(&self) -> bool {
         !self.was_stressed
     }
