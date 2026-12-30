@@ -8,14 +8,21 @@ use bevy::{
     render::view::screenshot::{Screenshot, save_to_disk},
 };
 use night_watch_sim::{
+    arsenal::Slot,
     bench::{
         BENCH_COUNTS, BenchRun, FrameStats, MEASURE_SECONDS, StageResult, WARMUP_SECONDS, table,
     },
     combat::AimMode,
+    crowd::{Enemy, EnemyKind},
+    math::Vec2 as Flat,
+    progression::Upgrade,
+    run::OfferSource,
 };
-use std::path::Path;
+use std::{fmt::Write, path::Path};
 
-const SMOKE_SECONDS: f32 = 2.0;
+const SMOKE_SECONDS: f32 = 3.0;
+const BEFORE_FIRST_EVENT: f32 = 44.96;
+const BEHIND_THE_FLATS: Flat = Flat::new(-13.8, -17.3);
 const LONGEST_COUNTED_FRAME: f32 = 0.05;
 const SMOKE_ENEMIES: usize = 400;
 
@@ -23,11 +30,14 @@ enum Step {
     Do(Action),
     Crowd(Option<usize>),
     LevelUp,
+    AccessCard,
+    SkipToEvent,
+    HideHeroNearElite,
     Die,
     Screen(&'static str, fn(&Session) -> bool),
 }
 
-const TOUR: [(f32, Step); 15] = [
+const TOUR: [(f32, Step); 26] = [
     (0.40, Step::Screen("menu", menu_is_open)),
     (0.50, Step::Do(Action::Play)),
     (0.55, Step::Crowd(Some(SMOKE_ENEMIES))),
@@ -44,8 +54,22 @@ const TOUR: [(f32, Step); 15] = [
     ),
     (1.65, Step::Do(Action::TogglePause)),
     (1.70, Step::Screen("resumed", run_is_resumed)),
-    (1.75, Step::Die),
-    (1.85, Step::Screen("over", run_is_over)),
+    (1.75, Step::SkipToEvent),
+    (1.95, Step::Screen("event", event_is_marked)),
+    (2.00, Step::HideHeroNearElite),
+    (
+        2.15,
+        Step::Screen("hidden", hero_is_hidden_and_the_slam_is_marked),
+    ),
+    (2.20, Step::AccessCard),
+    (2.35, Step::Screen("evolution", evolution_is_offered)),
+    (2.40, Step::Do(Action::ChooseCard(0))),
+    (2.45, Step::Die),
+    (2.60, Step::Screen("over", run_is_over)),
+    (2.65, Step::Do(Action::ToMenu)),
+    (2.68, Step::Do(Action::NextMap)),
+    (2.70, Step::Do(Action::Play)),
+    (2.90, Step::Screen("camp", camp_is_open)),
 ];
 
 fn menu_is_open(session: &Session) -> bool {
@@ -74,6 +98,24 @@ fn run_is_resumed(session: &Session) -> bool {
     session.phase == Phase::Playing
 }
 
+fn event_is_marked(session: &Session) -> bool {
+    session.run.event().is_some()
+}
+
+fn hero_is_hidden_and_the_slam_is_marked(session: &Session) -> bool {
+    crate::view::hero_is_hidden(&session.run) && !session.run.slams.is_empty()
+}
+
+fn evolution_is_offered(session: &Session) -> bool {
+    let offered = session.run.offer.map(|cards| cards[0]);
+    session.run.offer_source == OfferSource::Access
+        && offered == Some(Upgrade::Evolve(Slot::Signature))
+}
+
+fn camp_is_open(session: &Session) -> bool {
+    session.phase == Phase::Playing && session.run.ground.map.id == "camp"
+}
+
 fn run_is_over(session: &Session) -> bool {
     session.phase == Phase::Over && session.run.is_over()
 }
@@ -89,6 +131,7 @@ pub struct Tour {
 pub struct Bench {
     run: BenchRun,
     results: Vec<StageResult>,
+    field_builds: Vec<u32>,
 }
 
 impl Default for Bench {
@@ -96,6 +139,7 @@ impl Default for Bench {
         Self {
             run: BenchRun::new(&BENCH_COUNTS, WARMUP_SECONDS, MEASURE_SECONDS),
             results: Vec::new(),
+            field_builds: Vec::new(),
         }
     }
 }
@@ -134,7 +178,19 @@ pub fn bench(
     mut bench: Local<Bench>,
 ) {
     if bench.advance(time.delta_secs_f64(), &mut session) {
-        println!("bench: {}\n\n{}", gpu.summary, table(&bench.results));
+        let map = &session.run.ground.map;
+        let mut report = format!(
+            "bench: {}\nmap: {} | {} solid props | the hero walks the whole time\n",
+            gpu.summary,
+            map.name,
+            map.solids().count()
+        );
+        let _ = writeln!(
+            report,
+            "flowfield rebuilds per stage: {:?}\n",
+            bench.field_builds
+        );
+        println!("{report}{}", table(&bench.results));
         exit.write(AppExit::Success);
     }
 }
@@ -157,6 +213,28 @@ impl Tour {
                 Step::LevelUp => {
                     let at = session.run.player;
                     session.run.drop_orb(at, 5);
+                }
+                Step::AccessCard => {
+                    let run = &mut session.run;
+                    while !run
+                        .build
+                        .ready_evolutions(&run.hero)
+                        .contains(&Slot::Signature)
+                    {
+                        run.build.apply(Upgrade::Weapon);
+                        run.build.apply(Upgrade::Area);
+                    }
+                    let at = run.player;
+                    run.access_cards.push(at);
+                }
+                Step::SkipToEvent => session.run.seconds = BEFORE_FIRST_EVENT,
+                Step::HideHeroNearElite => {
+                    let run = &mut session.run;
+                    run.player = BEHIND_THE_FLATS;
+                    let beside = run.player + Flat::X * 1.7;
+                    run.crowd
+                        .enemies
+                        .push(Enemy::new(EnemyKind::Elite, beside, 1.0));
                 }
                 Step::Die => session.run.hp = 0.0,
                 Step::Screen(name, reached) => {
@@ -183,6 +261,7 @@ impl Bench {
         if let Some(samples) = self.run.record(frame_seconds)
             && let Some(stats) = FrameStats::from_frames(&samples.frame_ms)
         {
+            self.field_builds.push(session.run.ground.builds());
             self.results.push(StageResult {
                 enemies: samples.count,
                 stats,

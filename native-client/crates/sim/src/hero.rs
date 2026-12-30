@@ -1,7 +1,10 @@
 use serde::Deserialize;
 use std::{f32::consts::PI, ops::RangeInclusive, path::PathBuf};
 
-pub const PLAYABLE: [&str; 4] = ["pella", "dorrum", "torven", "kestil"];
+pub const PLAYABLE: [&str; 10] = [
+    "pella", "dorrum", "torven", "kestil", "sivra", "brontel", "ombru", "veskir", "nacreth",
+    "tullo",
+];
 pub const EMBEDDED: &str = include_str!("heroes_fallback.json");
 
 const JSON_UNITS_PER_METRE: f32 = 100.0;
@@ -12,34 +15,55 @@ const COOLDOWN_SECONDS: RangeInclusive<f32> = 0.05..=30.0;
 const PROJECTILES: RangeInclusive<u32> = 1..=32;
 const KNOCKBACK_METRES: RangeInclusive<f32> = 0.0..=10.0;
 
-struct WeaponFallback {
-    id: &'static str,
+struct Traits {
     arc_degrees: Option<f32>,
     knockback_units: f32,
+    pierce: u32,
+    slow: f32,
+    slow_seconds: f32,
+    damage_per_armor: f32,
+    damage_per_hp: f32,
 }
 
-const WEAPON_FALLBACKS: [WeaponFallback; 4] = [
-    WeaponFallback {
-        id: "pella",
-        arc_degrees: None,
-        knockback_units: 25.0,
-    },
-    WeaponFallback {
-        id: "dorrum",
-        arc_degrees: Some(150.0),
-        knockback_units: 75.0,
-    },
-    WeaponFallback {
-        id: "torven",
-        arc_degrees: None,
-        knockback_units: 25.0,
-    },
-    WeaponFallback {
-        id: "kestil",
-        arc_degrees: Some(100.0),
-        knockback_units: 25.0,
-    },
-];
+const PLAIN: Traits = Traits {
+    arc_degrees: None,
+    knockback_units: 25.0,
+    pierce: 1,
+    slow: 0.0,
+    slow_seconds: 0.0,
+    damage_per_armor: 0.0,
+    damage_per_hp: 0.0,
+};
+
+fn traits(id: &str) -> Traits {
+    match id {
+        "dorrum" => Traits {
+            arc_degrees: Some(150.0),
+            knockback_units: 75.0,
+            ..PLAIN
+        },
+        "kestil" => Traits {
+            arc_degrees: Some(100.0),
+            ..PLAIN
+        },
+        "brontel" => Traits {
+            arc_degrees: Some(180.0),
+            damage_per_armor: 0.6,
+            ..PLAIN
+        },
+        "ombru" => Traits {
+            damage_per_hp: 0.015,
+            ..PLAIN
+        },
+        "veskir" => Traits { pierce: 4, ..PLAIN },
+        "nacreth" => Traits {
+            slow: 0.25,
+            slow_seconds: 1.5,
+            ..PLAIN
+        },
+        _ => PLAIN,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeaponLevel {
@@ -54,6 +78,8 @@ pub enum Attack {
     Burst,
     Bolt,
     Arc { half_angle: f32 },
+    Pulse,
+    Robots,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +99,11 @@ pub struct Hero {
     pub weapon_range: f32,
     pub knockback: f32,
     pub attack: Attack,
+    pub pierce: u32,
+    pub slow: f32,
+    pub slow_seconds: f32,
+    pub damage_per_armor: f32,
+    pub damage_per_hp: f32,
     pub levels: Vec<WeaponLevel>,
 }
 
@@ -130,20 +161,21 @@ impl TryFrom<RawHero> for Hero {
 
     fn try_from(raw: RawHero) -> Result<Self, String> {
         let RawHero { stats, weapon, .. } = raw;
-        let fallback = WEAPON_FALLBACKS.iter().find(|entry| entry.id == raw.id);
+        let traits = traits(&raw.id);
         let knockback_units = weapon
             .knockback
             .or_else(|| number_after(&weapon.behavior, "enemies back "))
-            .or(fallback.map(|entry| entry.knockback_units))
-            .ok_or_else(|| format!("{}: the weapon has no knockback", raw.id))?;
+            .unwrap_or(traits.knockback_units);
         let attack = match weapon.shape.as_str() {
-            "blast radius" => Attack::Burst,
-            "round width" => Attack::Bolt,
+            "blast radius" | "splash radius" => Attack::Burst,
+            "round width" | "line width" => Attack::Bolt,
+            "pulse radius" => Attack::Pulse,
+            "bite radius" => Attack::Robots,
             "arc reach" => Attack::Arc {
                 half_angle: weapon
                     .arc_degrees
                     .or_else(|| number_before(&weapon.behavior, " degree"))
-                    .or(fallback.and_then(|entry| entry.arc_degrees))
+                    .or(traits.arc_degrees)
                     .ok_or_else(|| format!("{}: the weapon has no arc angle", raw.id))?
                     .to_radians()
                     / 2.0,
@@ -176,6 +208,11 @@ impl TryFrom<RawHero> for Hero {
             knockback: knockback_units / JSON_UNITS_PER_METRE,
             weapon_name: weapon.name,
             attack,
+            pierce: traits.pierce,
+            slow: traits.slow,
+            slow_seconds: traits.slow_seconds,
+            damage_per_armor: traits.damage_per_armor,
+            damage_per_hp: traits.damage_per_hp,
             levels,
         };
         if hero.is_safe() {
@@ -192,7 +229,7 @@ impl Hero {
         let not_negative = |value: f32| value.is_finite() && value >= 0.0;
         let aims = match self.attack {
             Attack::Arc { half_angle } => half_angle > 0.0 && half_angle <= PI,
-            Attack::Burst | Attack::Bolt => true,
+            Attack::Burst | Attack::Bolt | Attack::Pulse | Attack::Robots => true,
         };
         aims && positive(self.max_hp)
             && positive(self.move_speed)

@@ -1,5 +1,5 @@
 use night_watch_sim::crowd::{Crowd, Enemy, EnemyKind, SpatialHash, spawn_position};
-use night_watch_sim::math::Vec2;
+use night_watch_sim::{math::Vec2, nav::Ground};
 
 #[test]
 fn hash_query_matches_brute_force_without_duplicates() {
@@ -29,7 +29,7 @@ fn lone(at: Vec2) -> Crowd {
 fn an_enemy_chases_the_player_wherever_the_player_is() {
     let mut crowd = lone(Vec2::new(10.0, 0.0));
     let player = Vec2::new(10.0, 8.0);
-    crowd.step(0.05, player, 0.65, 30.0);
+    crowd.step(0.05, player, 0.65, &Ground::open(30.0));
     assert!(crowd.enemies[0].pos.y > 0.0);
 }
 
@@ -41,8 +41,9 @@ fn enemies_never_overlap_the_player_or_leave_the_arena() {
             .enemies
             .push(Enemy::new(EnemyKind::Runner, spawn_position(i), 1.0));
     }
+    let ground = Ground::open(12.0);
     for _ in 0..300 {
-        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, 12.0);
+        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, &ground);
     }
     let reach = 0.65 + EnemyKind::Runner.radius();
     assert!(crowd.enemies.iter().all(|e| e.pos.length() >= reach - 1e-4));
@@ -56,12 +57,12 @@ fn a_hit_flashes_knocks_back_and_the_dead_are_collected() {
     crowd.hit(0, 1.0, Vec2::X, 0.75);
     assert_eq!(crowd.enemies[0].hp, hp - 1.0);
     assert!(crowd.enemies[0].flash > 0.0);
-    crowd.step(0.05, Vec2::ZERO, 0.65, 30.0);
+    crowd.step(0.05, Vec2::ZERO, 0.65, &Ground::open(30.0));
     assert!(crowd.enemies[0].pos.x > 5.0);
     crowd.hit(0, hp, Vec2::X, 0.75);
     let dead = crowd.remove_dead();
     assert_eq!((dead.len(), crowd.enemies.len()), (1, 0));
-    assert_eq!(dead[0].0, EnemyKind::Shambler);
+    assert_eq!(dead[0].kind, EnemyKind::Shambler);
 }
 
 #[test]
@@ -76,8 +77,9 @@ fn a_knockback_travels_about_the_asked_distance() {
     crowd.enemies[0].hp = 1e6;
     crowd.hit(0, 1.0, Vec2::X, 2.0);
     let mut furthest = 0.0_f32;
+    let ground = Ground::open(30.0);
     for _ in 0..60 {
-        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, 30.0);
+        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, &ground);
         furthest = furthest.max(crowd.enemies[0].pos.x);
     }
     assert!((5.8..=7.0).contains(&furthest), "{furthest}");
@@ -90,8 +92,9 @@ fn crowded_enemies_push_each_other_apart() {
         let at = Vec2::new(10.0 + i as f32 * 0.001, 0.0);
         crowd.enemies.push(Enemy::new(EnemyKind::Shambler, at, 1.0));
     }
+    let ground = Ground::open(30.0);
     for _ in 0..60 {
-        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, 30.0);
+        crowd.step(1.0 / 60.0, Vec2::ZERO, 0.65, &ground);
     }
     let spread = crowd
         .enemies
@@ -115,6 +118,6 @@ fn two_enemies_on_the_same_point_stay_finite() {
     crowd
         .enemies
         .push(Enemy::new(EnemyKind::Brute, Vec2::ZERO, 1.0));
-    crowd.step(0.05, Vec2::ZERO, 0.65, 30.0);
+    crowd.step(0.05, Vec2::ZERO, 0.65, &Ground::open(30.0));
     assert!(crowd.enemies.iter().all(|e| e.pos.length().is_finite()));
 }

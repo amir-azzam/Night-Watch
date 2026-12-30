@@ -1,10 +1,15 @@
+pub mod arsenal;
 pub mod bench;
 pub mod cli;
 pub mod combat;
 pub mod crowd;
+pub mod events;
+pub mod gear;
 pub mod gpu;
 pub mod hero;
+pub mod map;
 pub mod math;
+pub mod nav;
 pub mod progression;
 pub mod rng;
 pub mod run;

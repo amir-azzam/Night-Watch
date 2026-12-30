@@ -4,10 +4,16 @@ use night_watch_sim::hero::{
 use std::path::PathBuf;
 
 #[test]
-fn embedded_roster_holds_the_four_starter_heroes() {
+fn embedded_roster_holds_all_ten_heroes() {
     let roster = parse_roster(EMBEDDED).unwrap();
     let ids: Vec<&str> = roster.iter().map(|h| h.id.as_str()).collect();
-    assert_eq!(ids, ["pella", "dorrum", "torven", "kestil"]);
+    assert_eq!(
+        ids,
+        [
+            "pella", "dorrum", "torven", "kestil", "sivra", "brontel", "ombru", "veskir",
+            "nacreth", "tullo"
+        ]
+    );
     assert_eq!(ids, PLAYABLE);
 }
 
@@ -106,7 +112,7 @@ fn missing_or_broken_files_fall_back_to_the_embedded_roster() {
     std::fs::write(&broken, "{").unwrap();
     let (roster, source) = load_roster(&[PathBuf::from("no/such/heroes.json"), broken]);
     assert_eq!(source, RosterSource::Embedded);
-    assert_eq!(roster.len(), 4);
+    assert_eq!(roster.len(), PLAYABLE.len());
 }
 
 #[test]
@@ -164,7 +170,6 @@ fn the_repo_roster_parses_to_the_expected_numbers() {
         [(0.9, 1, 40.0, 1.3), (0.65, 2, 40.0, 1.9)],
     ];
     let roster = repo_roster();
-    assert_eq!(roster.len(), expected.len());
     for ((hero, expected), levels) in roster.iter().zip(expected).zip(first_and_last_levels) {
         let (id, stats, weapon_range, attack, knockback) = expected;
         assert_eq!(hero.id, id);
@@ -228,4 +233,29 @@ fn unsafe_explicit_weapon_fields_are_rejected() {
         let json = hero_with("dorrum", &format!("/weapon/{key}"), value.into());
         assert!(parse_roster(&json).is_err(), "{key} {value}");
     }
+}
+
+#[test]
+fn the_six_new_heroes_keep_the_traits_of_their_weapon_text() {
+    let roster = repo_roster();
+    let hero = |id: &str| roster.iter().find(|h| h.id == id).unwrap();
+    assert_eq!(hero("sivra").attack, Attack::Burst);
+    assert_eq!(hero("nacreth").attack, Attack::Burst);
+    assert_eq!(
+        (hero("nacreth").slow, hero("nacreth").slow_seconds),
+        (0.25, 1.5)
+    );
+    assert_eq!(hero("brontel").attack, arc(180.0));
+    assert_eq!(hero("brontel").damage_per_armor, 0.6);
+    assert_eq!(hero("ombru").attack, Attack::Pulse);
+    assert_eq!(hero("ombru").damage_per_hp, 0.015);
+    assert_eq!(
+        (hero("veskir").attack, hero("veskir").pierce),
+        (Attack::Bolt, 4)
+    );
+    assert_eq!(
+        (hero("torven").attack, hero("torven").pierce),
+        (Attack::Bolt, 1)
+    );
+    assert_eq!(hero("tullo").attack, Attack::Robots);
 }

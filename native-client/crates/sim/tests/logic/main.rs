@@ -1,10 +1,16 @@
+mod arsenal;
 mod bench;
 mod combat;
 mod crowd;
+mod events;
+mod gear;
 mod gpu;
 mod hero;
+mod map;
 mod math;
+mod nav;
 mod progression;
 mod run;
 mod save;
 mod waves;
+mod world;

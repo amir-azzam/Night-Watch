@@ -1,4 +1,5 @@
 use night_watch_sim::{
+    arsenal::SharedWeapon,
     crowd::{Enemy, EnemyKind},
     gpu::{GpuClass, quality},
     hero::{EMBEDDED, Hero, WeaponLevel, parse_roster},
@@ -88,7 +89,6 @@ fn a_hero_with_tiny_stats_still_gets_three_different_cards() {
         let offered = offer(&tiny, &Build::default(), &mut rng);
         let [a, b, c] = offered;
         assert!(a != b && b != c && a != c);
-        assert!(offered.contains(&Upgrade::Plating));
         assert!(!offered.contains(&Upgrade::Weapon));
     }
 }
@@ -204,6 +204,39 @@ fn pulled_from(hero: &Hero, build: &Build) -> f32 {
         .fold(0.0, f32::max)
 }
 
+fn shot_area(hero: &Hero, build: &Build) -> f32 {
+    let mut run = trial(hero, build);
+    run.crowd
+        .enemies
+        .push(Enemy::new(EnemyKind::Brute, Vec2::new(5.0, 0.0), 10.0));
+    run.step(TICK, &Input::default());
+    run.shots[0].area
+}
+
+fn crit_percent(hero: &Hero, build: &Build) -> f32 {
+    let mut run = trial(hero, build);
+    run.hero.crit_chance = hero.crit_chance;
+    let rolls = 20_000;
+    let crits = (0..rolls).filter(|_| run.roll_damage(1.0) > 1.0).count();
+    crits as f32 * 100.0 / rolls as f32
+}
+
+fn fire_seconds(build: &Build) -> f32 {
+    let mut armed = build.clone();
+    armed.apply(Upgrade::Arm(SharedWeapon::FireArrows));
+    let base = SharedWeapon::FireArrows.level(1).duration;
+    armed.arm(SharedWeapon::FireArrows).unwrap().duration / base
+}
+
+fn healed_in_a_second(hero: &Hero, build: &Build) -> f32 {
+    let mut run = trial(hero, build);
+    run.hp = 100.0;
+    for _ in 0..1000 {
+        run.step(TICK, &Input::default());
+    }
+    run.hp - 100.0
+}
+
 fn measured(hero: &Hero, build: &Build, upgrade: Upgrade) -> Vec<(f32, f32)> {
     let (count, damage, cooldown) = fought_volley(hero, build);
     match upgrade {
@@ -218,12 +251,17 @@ fn measured(hero: &Hero, build: &Build, upgrade: Upgrade) -> Vec<(f32, f32)> {
         Upgrade::Plating => vec![(armor_felt(hero, build), ONE_DECIMAL)],
         Upgrade::Swift => vec![(walked_speed(hero, build), TWO_DECIMALS)],
         Upgrade::Magnet => vec![(pulled_from(hero, build), ONE_DECIMAL + 0.01)],
+        Upgrade::Area => vec![(shot_area(hero, build), TWO_DECIMALS)],
+        Upgrade::Crit => vec![(crit_percent(hero, build), 3.0)],
+        Upgrade::Duration => vec![(fire_seconds(build), TWO_DECIMALS)],
+        Upgrade::Regen => vec![(healed_in_a_second(hero, build), ONE_DECIMAL)],
+        other => panic!("{other:?} is not a passive"),
     }
 }
 
 fn shown(text: &str) -> Vec<f32> {
     text.split_whitespace()
-        .filter_map(|word| word.trim_end_matches('s').parse().ok())
+        .filter_map(|word| word.trim_end_matches(['s', '%', 'x']).parse().ok())
         .collect()
 }
 

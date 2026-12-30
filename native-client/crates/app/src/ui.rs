@@ -4,7 +4,14 @@ use crate::{
     view::hero_color,
 };
 use bevy::prelude::*;
-use night_watch_sim::{hero::Hero, progression::xp_to_next};
+use night_watch_sim::{
+    events::{EventKind, HOLD_SECONDS, HUNT_LIMIT},
+    gear::{ItemSet, SET_NEED},
+    hero::Hero,
+    map::GameMap,
+    progression::xp_to_next,
+    run::{OfferSource, Run},
+};
 
 const INK: Color = Color::srgb(0.93, 0.95, 0.98);
 const SOFT: Color = Color::srgb(0.62, 0.68, 0.78);
@@ -14,6 +21,9 @@ const LINE: Color = Color::srgb(0.22, 0.27, 0.36);
 const HEALTH: Color = Color::srgb(0.30, 0.85, 0.45);
 const XP: Color = Color::srgb(0.15, 0.95, 0.75);
 const ACCENT: Color = Color::srgb(1.0, 0.88, 0.35);
+const EVENT: Color = Color::srgb(1.0, 0.85, 0.25);
+const EVOLVE: Color = Color::srgb(1.0, 0.55, 0.9);
+const HERO_COLUMNS: usize = 5;
 const DESIGN_SIZE: Vec2 = Vec2::new(1280.0, 720.0);
 const METER_SECONDS: f32 = 0.5;
 
@@ -44,6 +54,12 @@ enum Field {
     CardTag(usize),
     CardLine(usize),
     CardChange(usize),
+    CardSets(usize),
+    BadgeIcon(usize),
+    BadgeText(usize),
+    OfferTitle,
+    Event,
+    Loadout,
     Result,
 }
 
@@ -52,7 +68,23 @@ enum Bar {
     Health,
     Xp,
     Dash,
+    Event,
 }
+
+#[derive(Component)]
+struct EventPanel;
+
+#[derive(Component)]
+struct BadgeRow(usize);
+
+#[derive(Component)]
+struct BadgeTile(usize);
+
+#[derive(Component)]
+struct SetPip(ItemSet, usize);
+
+#[derive(Component)]
+struct SetName(ItemSet);
 
 #[derive(Component)]
 struct HurtEdge;
@@ -74,6 +106,9 @@ pub fn add_systems(app: &mut App) {
             write_fields,
             fill_bars,
             tint_buttons,
+            show_event,
+            light_set_rail,
+            show_badges,
             flash_hurt_edge,
         )
             .chain()
@@ -134,9 +169,9 @@ fn card(action: Action, width: f32) -> impl Bundle {
         Press(action),
         Node {
             width: px(width),
-            padding: UiRect::all(px(18)),
+            padding: UiRect::all(px(14)),
             border: UiRect::all(px(2)),
-            ..column(10.0)
+            ..column(7.0)
         },
         BackgroundColor(RAISED),
         BorderColor::all(LINE),
@@ -174,10 +209,24 @@ fn corner(node: Node) -> impl Bundle {
     )
 }
 
+fn map_button(index: usize, map: &GameMap) -> impl Bundle {
+    (
+        Press(Action::PickMap(index)),
+        Node {
+            padding: UiRect::axes(px(20), px(7)),
+            border: UiRect::all(px(2)),
+            ..default()
+        },
+        BackgroundColor(RAISED),
+        BorderColor::all(LINE),
+        children![label(map.name.clone(), 16.0, INK)],
+    )
+}
+
 fn hero_card(index: usize, hero: &Hero) -> impl Bundle {
     let level = hero.levels[0];
     let stats = format!(
-        "HP     {:.0}\nArmor  {:.0}\nSpeed  {:.2} m/s",
+        "HP {:.0}   Armor {:.0}\nSpeed {:.2} m/s",
         hero.max_hp, hero.armor, hero.move_speed
     );
     let weapon = format!(
@@ -185,16 +234,16 @@ fn hero_card(index: usize, hero: &Hero) -> impl Bundle {
         hero.weapon_name, level.count, level.damage, level.cooldown
     );
     (
-        card(Action::PickHero(index), 268.0),
+        card(Action::PickHero(index), 236.0),
         Children::spawn((
             Spawn(label(
-                format!("{}  {}", index + 1, hero.name),
-                26.0,
+                format!("{}  {}", (index + 1) % 10, hero.name),
+                21.0,
                 hero_color(&hero.id),
             )),
-            Spawn(label(hero.tagline.clone(), 14.0, SOFT)),
-            Spawn(label(stats, 16.0, INK)),
-            Spawn(label(weapon, 14.0, ACCENT)),
+            Spawn(label(hero.tagline.clone(), 12.0, SOFT)),
+            Spawn(label(stats, 13.0, INK)),
+            Spawn(label(weapon, 12.0, ACCENT)),
         )),
     )
 }
@@ -216,21 +265,32 @@ pub fn setup(mut commands: Commands, session: Res<Session>, gpu: Res<Gpu>) {
     commands
         .spawn(overlay(Panel::Menu, Color::srgba(0.01, 0.015, 0.03, 0.82)))
         .with_children(|menu| {
-            menu.spawn(label("NIGHT WATCH", 54.0, INK));
-            menu.spawn(label("Pick a hero", 20.0, SOFT));
+            menu.spawn(label("NIGHT WATCH", 40.0, INK));
+            menu.spawn(label("Pick a hero and a map", 17.0, SOFT));
+            for (row, heroes) in session.roster.chunks(HERO_COLUMNS).enumerate() {
+                menu.spawn(Node {
+                    column_gap: px(10),
+                    ..default()
+                })
+                .with_children(|cards| {
+                    for (column, hero) in heroes.iter().enumerate() {
+                        cards.spawn(hero_card(row * HERO_COLUMNS + column, hero));
+                    }
+                });
+            }
             menu.spawn(Node {
-                column_gap: px(16),
+                column_gap: px(12),
                 ..default()
             })
             .with_children(|row| {
-                for (index, hero) in session.roster.iter().enumerate() {
-                    row.spawn(hero_card(index, hero));
+                for (index, map) in session.maps.iter().enumerate() {
+                    row.spawn(map_button(index, map));
                 }
             });
             menu.spawn(button(Action::Play, "PLAY  (Enter)"));
             menu.spawn((Field::Records, label("", 16.0, ACCENT)));
             menu.spawn(label(
-                "WASD move   Space dash   C aim mode   Esc pause   F2 stress test",
+                "WASD move   Space dash   C aim mode   Tab next map   Esc pause   F2 stress test",
                 15.0,
                 SOFT,
             ));
@@ -239,7 +299,7 @@ pub fn setup(mut commands: Commands, session: Res<Session>, gpu: Res<Gpu>) {
     commands
         .spawn(overlay(Panel::Cards, Color::srgba(0.01, 0.015, 0.03, 0.80)))
         .with_children(|cards| {
-            cards.spawn(label("LEVEL UP", 40.0, XP));
+            cards.spawn((Field::OfferTitle, label("", 40.0, XP)));
             cards.spawn(label("Press 1, 2 or 3, or click a card", 17.0, SOFT));
             cards
                 .spawn(Node {
@@ -254,6 +314,45 @@ pub fn setup(mut commands: Commands, session: Res<Session>, gpu: Res<Gpu>) {
                                 text.spawn((Field::CardTag(index), label("", 24.0, XP)));
                                 text.spawn((Field::CardLine(index), label("", 16.0, INK)));
                                 text.spawn((Field::CardChange(index), label("", 16.0, ACCENT)));
+                                text.spawn((Field::CardSets(index), label("", 14.0, HEALTH)));
+                                text.spawn((
+                                    BadgeRow(index),
+                                    Node {
+                                        column_gap: px(8),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|badge| {
+                                    badge
+                                        .spawn((
+                                            BadgeTile(index),
+                                            Node {
+                                                min_width: px(42),
+                                                height: px(30),
+                                                justify_content: JustifyContent::Center,
+                                                align_items: AlignItems::Center,
+                                                border: UiRect::all(px(2)),
+                                                ..default()
+                                            },
+                                            BackgroundColor(RAISED),
+                                            BorderColor::all(EVOLVE),
+                                        ))
+                                        .with_children(|tile| {
+                                            tile.spawn((
+                                                Field::BadgeIcon(index),
+                                                label("", 14.0, INK),
+                                            ));
+                                        });
+                                    badge.spawn((
+                                        Field::BadgeText(index),
+                                        label("", 13.0, EVOLVE),
+                                        Node {
+                                            max_width: px(240),
+                                            ..default()
+                                        },
+                                    ));
+                                });
                             });
                     }
                 });
@@ -310,11 +409,34 @@ fn spawn_hud(commands: &mut Commands, gpu: &Gpu) {
                 position_type: PositionType::Absolute,
                 width: percent(100),
                 top: px(14),
-                justify_content: JustifyContent::Center,
-                ..default()
+                align_items: AlignItems::Center,
+                ..column(6.0)
             })
             .with_children(|top| {
                 top.spawn((Field::Clock, label("", 34.0, INK)));
+                top.spawn((
+                    EventPanel,
+                    Node {
+                        padding: UiRect::axes(px(14), px(8)),
+                        align_items: AlignItems::Center,
+                        display: Display::None,
+                        ..column(6.0)
+                    },
+                    BackgroundColor(PANEL),
+                ))
+                .with_children(|event| {
+                    event.spawn((Field::Event, label("", 18.0, EVENT)));
+                    event.spawn(bar(Bar::Event, 8.0, EVENT));
+                });
+            });
+            spawn_set_rail(hud);
+            hud.spawn(corner(Node {
+                right: px(14),
+                bottom: px(14),
+                ..column(4.0)
+            }))
+            .with_children(|loadout| {
+                loadout.spawn((Field::Loadout, label("", 14.0, INK)));
             });
             hud.spawn(corner(Node {
                 right: px(14),
@@ -335,6 +457,129 @@ fn spawn_hud(commands: &mut Commands, gpu: &Gpu) {
                 machine.spawn(label(gpu.summary.clone(), 13.0, SOFT));
             });
         });
+}
+
+fn spawn_set_rail(hud: &mut ChildSpawnerCommands) {
+    hud.spawn(corner(Node {
+        left: px(14),
+        top: px(190),
+        ..column(8.0)
+    }))
+    .with_children(|rail| {
+        for set in ItemSet::ALL {
+            rail.spawn(column(3.0)).with_children(|row| {
+                row.spawn((SetName(set), label(set.name(), 12.0, SOFT)));
+                row.spawn(Node {
+                    column_gap: px(4),
+                    ..default()
+                })
+                .with_children(|pips| {
+                    for pip in 0..SET_NEED {
+                        pips.spawn((
+                            SetPip(set, pip),
+                            Node {
+                                width: px(20),
+                                height: px(8),
+                                border: UiRect::all(px(1)),
+                                ..default()
+                            },
+                            BackgroundColor(RAISED),
+                            BorderColor::all(LINE),
+                        ));
+                    }
+                });
+            });
+        }
+    });
+}
+
+fn light_set_rail(
+    session: Res<Session>,
+    mut pips: Query<(&SetPip, &mut BackgroundColor)>,
+    mut names: Query<(&SetName, &mut TextColor)>,
+) {
+    let build = &session.run.build;
+    let lit = |set| if build.has_set(set) { ACCENT } else { XP };
+    for (SetPip(set, pip), mut color) in &mut pips {
+        let wanted = if *pip < build.set_progress(*set) {
+            lit(*set)
+        } else {
+            RAISED
+        };
+        color.set_if_neq(BackgroundColor(wanted));
+    }
+    for (SetName(set), mut color) in &mut names {
+        let wanted = if build.set_progress(*set) > 0 {
+            lit(*set)
+        } else {
+            SOFT
+        };
+        color.set_if_neq(TextColor(wanted));
+    }
+}
+
+fn show_event(session: Res<Session>, panel: Single<&mut Node, With<EventPanel>>) {
+    let visible = !event_text(&session.run).is_empty();
+    let display = if visible {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    let mut node = panel.into_inner();
+    if node.display != display {
+        node.display = display;
+    }
+}
+
+fn show_badges(
+    session: Res<Session>,
+    mut rows: Query<(&BadgeRow, &mut Node)>,
+    mut tiles: Query<(&BadgeTile, &mut BackgroundColor)>,
+) {
+    let cards = session.run.cards();
+    let badge = |index: usize| cards.as_ref().and_then(|cards| cards[index].badge.as_ref());
+    for (row, mut node) in &mut rows {
+        let display = if badge(row.0).is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (tile, mut color) in &mut tiles {
+        let owned = badge(tile.0).is_some_and(|badge| badge.owned);
+        color.set_if_neq(BackgroundColor(if owned {
+            Color::srgb(0.45, 0.12, 0.36)
+        } else {
+            RAISED
+        }));
+    }
+}
+
+fn event_text(run: &Run) -> String {
+    let Some(event) = run.event() else {
+        return run.notice().unwrap_or_default().to_string();
+    };
+    let distance = event.at.distance(run.player);
+    match event.kind {
+        EventKind::Hold => format!(
+            "HOLD THE ZONE   {:.1} / {HOLD_SECONDS:.0} s   {:.0} s left   {distance:.0} m",
+            event.held, event.left
+        ),
+        EventKind::Hunt => format!(
+            "KILL THE MARKED ELITE   {:.0} s left   {distance:.0} m",
+            event.left
+        ),
+    }
+}
+
+fn event_share(run: &Run) -> f32 {
+    run.event().map_or(1.0, |event| match event.kind {
+        EventKind::Hold => event.held / HOLD_SECONDS,
+        EventKind::Hunt => event.left / HUNT_LIMIT,
+    })
 }
 
 fn fit_to_window(window: Single<&Window>, mut scale: ResMut<UiScale>) {
@@ -423,6 +668,21 @@ fn write_fields(session: Res<Session>, meter: Res<Meter>, mut fields: Query<(&Fi
             Field::CardChange(index) => {
                 offered(index).map_or(String::new(), |card| card.change.replace(" -> ", "\n-> "))
             }
+            Field::CardSets(index) => {
+                offered(index).map_or(String::new(), |card| card.sets.join("\n"))
+            }
+            Field::BadgeIcon(index) => offered(index)
+                .and_then(|card| card.badge.as_ref())
+                .map_or(String::new(), |badge| badge.icon.to_string()),
+            Field::BadgeText(index) => offered(index)
+                .and_then(|card| card.badge.as_ref())
+                .map_or(String::new(), |badge| badge.text.clone()),
+            Field::OfferTitle => match run.offer_source {
+                OfferSource::Level => "LEVEL UP".into(),
+                OfferSource::Access => "ACCESS CARD".into(),
+            },
+            Field::Event => event_text(run),
+            Field::Loadout => run.build.loadout(&run.hero).join("\n"),
             Field::Result => format!(
                 "{} survived {} with {} kills and {} gold\nBest: {} and {} kills",
                 run.hero.name,
@@ -446,6 +706,7 @@ fn fill_bars(session: Res<Session>, mut bars: Query<(&Bar, &mut Node)>) {
             Bar::Health => run.hp / run.max_hp(),
             Bar::Xp => run.xp as f32 / xp_to_next(run.level) as f32,
             Bar::Dash => run.dash_ready(),
+            Bar::Event => event_share(run),
         };
         let width = percent((share.clamp(0.0, 1.0) * 200.0).round() / 2.0);
         if node.width != width {
@@ -463,7 +724,11 @@ fn tint_buttons(
     for (press, node, place, mut border) in &mut buttons {
         let hovered = session.allows(press.0)
             && cursor.is_some_and(|cursor| node.contains_point(*place, cursor));
-        let color = if press.0 == Action::PickHero(session.picked) {
+        let picked = [
+            Action::PickHero(session.picked),
+            Action::PickMap(session.picked_map),
+        ];
+        let color = if picked.contains(&press.0) {
             ACCENT
         } else if hovered {
             INK

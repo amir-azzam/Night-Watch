@@ -1,6 +1,8 @@
 mod automation;
+mod city;
 mod game;
 mod gpu;
+mod markers;
 mod ui;
 mod view;
 
@@ -87,7 +89,14 @@ fn build_app(options: Options) -> App {
     .insert_resource(Args(options))
     .add_systems(
         Startup,
-        (gpu::detect, game::start, view::setup, ui::setup).chain(),
+        (
+            gpu::detect,
+            game::start,
+            view::setup,
+            markers::setup,
+            ui::setup,
+        )
+            .chain(),
     )
     .add_systems(
         Update,
