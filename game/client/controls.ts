@@ -163,7 +163,7 @@ export class Controls {
     if (latest !== this.predictedFrom) {
       this.predictedFrom = latest;
       const sentAt = this.sentAt.get(latest.me.ack) ?? now - Math.max(0, server.pg);
-      this.predictor.correct(now, { x: server.x, y: server.y, sentAt, dashing: server.dsh });
+      this.predictor.correct(now, { x: server.x, y: server.y, sentAt, dashing: server.dsh, ack: latest.me.ack, st: latest.st });
     }
     return this.predictor.step(server, { now, dt, move, speed: latest.me.speed, map: MAPS[latest.map], arena: latest.boss?.arena });
   }

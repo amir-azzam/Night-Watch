@@ -3,6 +3,7 @@
 import {
   BUILD_SETS, CARD_RULES, ITEMS, ITEM_DROPS, ITEM_IDS, VISUALS, type ClassId, type SetId, type SetRow,
 } from '../../shared/data/design';
+import { woundedBonus } from '../../shared/data/cards';
 import { WEAPONS } from '../../shared/data/weapons';
 import { HEROES } from '../../shared/data/heroes';
 import { DODGE, DODGE_MIN_COOLDOWN } from '../../shared/data/rules';
@@ -110,8 +111,7 @@ function cardBonus(world: World, by: Player, i: number, info: HitInfo): number {
     add(Math.min(R.rising_power.cap!, R.rising_power.perMinute! * minutes));
   }
   if (has(by, 'wounded_fury')) {
-    const tenths = Math.floor((1 - by.hp / by.stats.maxHp) / R.wounded_fury.perMissingHp! + 1e-6);
-    add(Math.min(R.wounded_fury.cap!, (R.wounded_fury.damageBonus as number) * tenths));
+    add(woundedBonus(by.hp / by.stats.maxHp));
   }
   if (has(by, 'avenger') && world.players.some((o) => o !== by && !isAlive(o))) add(R.avenger.damageBonus as number);
   if (has(by, 'lone_wolf') && !anyNear(world, by.x, by.y, R.lone_wolf.radius!, (o) => o !== by)) add(R.lone_wolf.damageBonus as number);

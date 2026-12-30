@@ -9,7 +9,7 @@ import { GROWTH, PAUSE, QUEST_CIRCLE, TEST_RUN_DAMAGE } from '../shared/data/rul
 import { CRATE } from '../server/sim/quests';
 import type { HeroId } from '../shared/types';
 
-const repo = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const repo = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
 describe('design data', () => {
   it('is the JSON blocks of docs/design-v3.md', () => {

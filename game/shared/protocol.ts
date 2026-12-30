@@ -79,6 +79,8 @@ export type CardOffer = Choice & {
   endgame: boolean;
   evolution: boolean;
   set: SetProgress | null; // item cards: the set of the player's class, with have counted after picking
+  pairing: string; // what this weapon or passive evolves with, '' for none
+  now: string; // what a scaling card is worth to this player now, '' for other cards
 };
 
 /** The lasting result of a run, paid into the profile. The parts add up to total. */

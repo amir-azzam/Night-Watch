@@ -1,5 +1,6 @@
 // Turns the world into what one player needs to draw. Pure, no sockets.
-import { cardOffer } from '../shared/data/cards';
+import { cardOffer, type LiveState } from '../shared/data/cards';
+import { classItems } from './sim/stats';
 import { WEAPONS } from '../shared/data/weapons';
 import { abilityBar } from '../shared/data/abilityBar';
 import { REVIVE_SECONDS, xpToNext } from '../shared/data/rules';
@@ -181,6 +182,15 @@ function pauseSnap(world: World): PauseSnap | null {
 /** Effects with a length are kept while any part of them could be on screen. */
 const fxReach = (f: Extract<Fx, { x: number }>) => (f.k === 'beam' ? f.len : f.k === 'cast' ? Math.max(f.r, f.len) : f.r);
 
+const liveState = (p: Player): LiveState => ({
+  items: p.items.length,
+  classItems: classItems(p.hero, p.items),
+  weapons: p.weapons.length,
+  sets: p.sets.size,
+  hpShare: p.hp / p.stats.maxHp,
+  glassCannon: has(p, 'glass_cannon'),
+});
+
 export function snapshotFor(
   world: World, viewerId: number, host: number, shared: SharedFrame, serverMs: number, map: MapId = 'city',
 ): Snapshot {
@@ -258,7 +268,7 @@ export function snapshotFor(
     lu: s.kind === 'levelup'
       ? {
           r: s.round, source: s.source, left: r2(Math.max(0, s.timeLeft)),
-          choices: me?.choices?.map((c) => cardOffer(c, c.t === 'item' ? setOfItem(me, c.id) : null, me.weapons.map((w) => w.id))) ?? null,
+          choices: me?.choices?.map((c) => cardOffer(c, c.t === 'item' ? setOfItem(me, c.id) : null, me.weapons.map((w) => w.id), liveState(me))) ?? null,
           waiting: world.players.filter((p) => p.choices).map((p) => p.id),
         }
       : null,

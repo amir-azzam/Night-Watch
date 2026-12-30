@@ -40,7 +40,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 /** Replaces the children only when `key` changes, so buttons stay clickable between snapshots. */
 export function renderWhenChanged(node: HTMLElement, key: string, build: () => (Node | null | false)[]) {
-  if (node.dataset.key === key) return;
+  if (node.dataset.key === key) return false;
   node.dataset.key = key;
   node.replaceChildren(...(build().filter(Boolean) as Node[]));
+  return true;
 }

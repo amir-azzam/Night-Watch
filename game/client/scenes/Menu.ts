@@ -1,6 +1,7 @@
 // The screens before a room: main menu, join, settings and how to play.
 import { HEROES } from '../../shared/data/heroes';
 import { el } from '../dom';
+import { watchFps } from '../gpu';
 import { parseInvite } from '../invite';
 import { onProfile, profile } from '../profile';
 import { codeTiles, howToPlay, settingsForm } from '../ui/parts';
@@ -65,6 +66,7 @@ function showPanel(actions: MenuActions, title: string, body: Node) {
     body,
     el('button', { text: 'Back', onclick: () => showMenu(actions) }),
   ));
+  watchFps(root().querySelector('.gpu-fps'));
 }
 
 /** With `room` the player came from an invite link and only has to give a name. */

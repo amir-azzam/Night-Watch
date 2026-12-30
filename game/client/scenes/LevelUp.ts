@@ -5,7 +5,7 @@ import { audio } from '../audio/audio';
 import { el, renderWhenChanged } from '../dom';
 import { gameKey } from '../inputFocus';
 import { css, slotColor } from '../palette';
-import { cardElement, cardView } from '../ui/card';
+import { cardElement, cardView, rowLayout } from '../ui/card';
 
 const root = () => document.getElementById('levelup')!;
 const countdown = () => document.getElementById('countdown')!;
@@ -20,27 +20,13 @@ window.addEventListener('keydown', (e) => {
 
 let chosen = -1;
 
-const CARD = { width: 240, height: 336, gap: 18 };
-
-/**
- * Sizes the row of cards to the window, on one line or two, whichever keeps the cards larger.
- * The footer and the titles above need about 190 px, plus the level up screen's bottom padding.
- */
+/** A card with many lines is taller than the rest, so the tallest one sizes the row. */
 function fit() {
   const row = root().querySelector<HTMLElement>('.choices');
   if (!row) return;
-  const count = row.children.length;
-  const cap = innerWidth <= 1100 || innerHeight <= 660 ? 0.8 : 1;
-  const wide = innerWidth - 40;
-  const tall = innerHeight - 190 - Math.min(120, innerHeight * 0.15);
-  const layout = (perLine: number) => {
-    const lines = Math.ceil(count / perLine);
-    const width = perLine * CARD.width + (perLine - 1) * CARD.gap + 16;
-    return { width, zoom: Math.min(cap, wide / width, tall / (lines * CARD.height + (lines - 1) * CARD.gap)) };
-  };
-  const one = layout(count);
-  const two = layout(Math.ceil(count / 2));
-  const best = two.zoom > one.zoom ? two : one;
+  row.style.zoom = '1';
+  const tallest = Math.max(...[...row.querySelectorAll<HTMLElement>('.card')].map((card) => card.offsetHeight));
+  const best = rowLayout(row.children.length, tallest, innerWidth, innerHeight);
   row.style.zoom = String(best.zoom);
   row.style.width = `${best.width}px`;
 }
@@ -90,10 +76,10 @@ export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number)
   current = choices ? { count: choices.length, pick } : null;
   const rerolls = s.me?.rerolls ?? 0;
   // A reroll keeps the round, so the cards themselves are part of what is on screen.
-  const key = `${lu.r}:${choices ? `${choices.map((c) => c.key).join()}:${rerolls}` : 'wait'}`;
+  const key = `${lu.r}:${choices ? `${choices.map((c) => `${c.key}${c.now}`).join()}:${rerolls}` : 'wait'}`;
   if (node.dataset.key !== key) dismiss(node);
   node.classList.toggle('level', lu.source !== 'card');
-  renderWhenChanged(node, key, () => [
+  const redrawn = renderWhenChanged(node, key, () => [
     el('h1', { text: TITLE[lu.source] }),
     // Above the cards, so a card's tooltip never hides who is still choosing.
     el('div', { class: 'pickers' }),
@@ -107,7 +93,7 @@ export function updateLevelUp(s: Snapshot | null, choose: (r: number, i: number)
         ? el('button', { class: 'reroll', text: `Replace these cards (${rerolls} left)`, onclick: () => reroll(lu.r) })
         : null),
   ]);
-  fit();
+  if (redrawn) fit();
   const waiting = new Set(lu.waiting);
   renderWhenChanged(node.querySelector<HTMLElement>('.pickers')!, lu.waiting.join(), () => s.ps.map((p) => {
     const dot = el('i', { class: 'dot' });

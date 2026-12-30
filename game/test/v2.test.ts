@@ -286,9 +286,10 @@ function collect(got: ServerMsg[]) {
 }
 
 describe('ping', () => {
-  it('starts at the first sample and then moves a quarter of the way to each new one', () => {
-    expect(smoothPing(null, 80)).toBe(80);
-    expect(smoothPing(80, 120)).toBe(90);
+  it('takes the middle sample, the lower one of an even count', () => {
+    expect(smoothPing([80])).toBe(80);
+    expect(smoothPing([120, 80])).toBe(80);
+    expect(smoothPing([120, 80, 100])).toBe(100);
   });
 
   it('ignores replies it did not ask for', () => {
@@ -302,7 +303,7 @@ describe('ping', () => {
     ping.reply(first, 9999);
     expect(ping.ms).toBe(40);
     ping.reply(second, 3080);
-    expect(ping.ms).toBe(50);
+    expect(ping.ms).toBe(40);
   });
 
   it('reaches the snapshot through the room', () => {

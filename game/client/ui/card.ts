@@ -20,6 +20,8 @@ export interface CardView {
   icon: { art: string } | { line: Icon } | { item: ItemId };
   note: string; // set progress, or what an evolution replaces
   noteDetail: string;
+  pairing: string;
+  now: string;
 }
 
 const TAG_LABEL: Record<CardTag, string> = { offense: 'Offense', defense: 'Defense', utility: 'Utility', build: 'Build' };
@@ -64,10 +66,32 @@ export function cardView(c: CardOffer): CardView {
     icon: iconFor(c),
     note: c.t === 'evolve' ? `Replaces ${WEAPONS[c.id].name}` : set ? `${set.name}: ${setCount(set)}` : '',
     noteDetail: set ? set.bonus : '',
+    pairing: c.pairing,
+    now: c.now,
   };
 }
 
 const KIND_LABEL: Record<CardView['kind'], string> = { card: '', endgame: 'Endgame', evolution: 'Evolution', item: 'Build item' };
+
+const CARD = { width: 240, gap: 18 };
+
+/**
+ * Sizes the row of cards to the window, on one line or two, whichever keeps the cards larger.
+ * The footer and the titles above need about 190 px, plus the level up screen's bottom padding.
+ */
+export function rowLayout(count: number, cardHeight: number, windowWidth: number, windowHeight: number) {
+  const cap = windowWidth <= 1100 || windowHeight <= 660 ? 0.8 : 1;
+  const wide = windowWidth - 40;
+  const tall = windowHeight - 190 - Math.min(120, windowHeight * 0.15);
+  const layout = (perLine: number) => {
+    const lines = Math.ceil(count / perLine);
+    const width = perLine * CARD.width + (perLine - 1) * CARD.gap + 16;
+    return { width, zoom: Math.min(cap, wide / width, tall / (lines * cardHeight + (lines - 1) * CARD.gap)) };
+  };
+  const one = layout(count);
+  const two = layout(Math.ceil(count / 2));
+  return two.zoom > one.zoom ? two : one;
+}
 
 export function cardElement(view: CardView, key: number, order: number, pick: () => void) {
   const frame = view.kind === 'endgame' || view.kind === 'evolution' ? view.kind : view.rarity === 'broken' ? 'endgame' : view.rarity;
@@ -87,6 +111,8 @@ export function cardElement(view: CardView, key: number, order: number, pick: ()
     ),
     view.level ? el('span', { class: 'card-level', text: view.level }) : null,
     el('span', { class: 'card-effect', text: view.effect }),
+    view.now ? el('span', { class: 'card-now', text: view.now }) : null,
+    view.pairing ? el('span', { class: 'card-pairing', text: view.pairing }) : null,
     view.note ? el('span', { class: 'card-note' }, el('b', { text: view.note }), view.noteDetail ? el('span', { text: view.noteDetail }) : null) : null,
   );
   button.style.setProperty('--overlay', `url(/art/ui/frame_${view.tag}.png)`);

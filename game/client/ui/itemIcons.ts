@@ -1,5 +1,6 @@
 // One icon per build item, on a 32 unit grid: flat fills with a dark edge, like the painted
 // icons of the art pack, so no two items look alike on a card, in the item line or on the board.
+import { ITEMS } from '../../shared/data/design';
 import type { ItemId } from '../../shared/types';
 
 const CREAM = '#efe6cf', STEEL = '#8f9aa1', DARK = '#4a5054', RED = '#d9543f', AMBER = '#e0a33a', GREEN = '#86b86b', BLUE = '#72b7d6', TAN = '#b88a58';
@@ -56,3 +57,5 @@ export function itemIcon(id: ItemId, size: number): SVGSVGElement {
 
 /** "2 of 3" while a set is being built. A finished one says so, however many of its items you hold. */
 export const setCount = ({ have, need }: { have: number; need: number }) => (have >= need ? 'Set complete' : `${have} of ${need}`);
+
+export const itemChips = (ids: readonly ItemId[]) => ids.map((id) => ({ id, name: ITEMS[id].name, title: ITEMS[id].effect }));

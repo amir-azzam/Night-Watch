@@ -1,3 +1,4 @@
+import { ackPacer } from '../client/net';
 import { describe, expect, it } from 'vitest';
 import { MAPS, OPEN_MAP } from '../shared/data/map';
 import { DODGE } from '../shared/data/rules';
@@ -143,7 +144,7 @@ function walk(lag: number, dodgeAt = Infinity) {
     }
     while (reports.length && reports[0].at <= now) {
       const r = reports.shift()!;
-      predictor.correct(now, { x: r.x, y: 1000, sentAt: inputs[r.ack - 1]?.at ?? now, dashing: r.dashing });
+      predictor.correct(now, { x: r.x, y: 1000, sentAt: inputs[r.ack - 1]?.at ?? now, dashing: r.dashing, ack: r.ack, st: r.at - lag });
     }
     drawn.push(predictor.step({ x: 1000, y: 1000 }, { now, dt: frame / 1000, move: { x: mx, y: 0 }, speed, map: OPEN_MAP }).x);
   }
@@ -370,6 +371,7 @@ describe('snapshot ack backpressure', () => {
     room.handle(m.id, { t: 'start' });
     const seq = m.ping.send(0);
     m.ping.reply(seq, 450);
+    m.ping.reply(m.ping.send(0), 450);
 
     room.sendSnapshots(50, 50);
     room.handle(m.id, { t: 'ack', st: 50 });
@@ -383,5 +385,62 @@ describe('snapshot ack backpressure', () => {
     room.sendSnapshots(350, 350);
     room.sendSnapshots(450, 450);
     expect(sent).toBe(3);
+  });
+});
+
+describe('snapshot flow at a normal ping', () => {
+  it('delivers every snapshot at 70 ms round trip, even when acks bunch up', () => {
+    const room = new Room('TEST');
+    let got: number[] = [];
+    let now = 0, sent = 0;
+    const m = room.join('A', (d) => { if (d instanceof Uint8Array) { sent++; got.push(now); } }, () => false);
+    if (typeof m === 'string') throw new Error('join failed');
+    room.handle(m.id, { t: 'start' });
+    m.ping.reply(m.ping.send(0), 70);
+    const shouldAck = ackPacer();
+    const acks: { at: number; st: number }[] = [];
+    const arriving: { at: number; st: number }[] = [];
+    for (now = 50; now <= 3000; now += 1) {
+      while (acks.length && acks[0].at <= now) room.handle(m.id, { t: 'ack', st: acks.shift()!.st });
+      if (now % 50 === 0) {
+        room.sendSnapshots(now, now);
+        // Every other second the link stalls for 100 ms.
+        if (got.length) arriving.push({ at: now + 35 + (now % 1000 < 100 ? 100 : 0), st: now });
+        got = [];
+      }
+      while (arriving.length && arriving[0].at <= now) {
+        const { st } = arriving.shift()!;
+        if (shouldAck(now)) acks.push({ at: now + 35, st });
+      }
+    }
+    expect(sent).toBe(60);
+  });
+
+  it.each([70, 220])('delivers every snapshot sent 33 and 67 ms apart at %i ms round trip', (rtt) => {
+    const room = new Room('TEST');
+    const arriving: { at: number; st: number }[] = [];
+    let now = 0, sent = 0, due = 50;
+    const m = room.join('A', (d) => {
+      if (!(d instanceof Uint8Array)) return;
+      sent++;
+      arriving.push({ at: now + rtt / 2, st: now });
+    }, () => false);
+    if (typeof m === 'string') throw new Error('join failed');
+    room.handle(m.id, { t: 'start' });
+    m.ping.reply(m.ping.send(0), rtt);
+    const shouldAck = ackPacer();
+    const acks: { at: number; st: number }[] = [];
+    for (let snapshots = 0; now <= 3500; now++) {
+      while (acks.length && acks[0].at <= now) room.handle(m.id, { t: 'ack', st: acks.shift()!.st });
+      if (snapshots < 60 && now === due) {
+        room.sendSnapshots(now, now);
+        due += snapshots++ % 2 ? 67 : 33;
+      }
+      while (arriving.length && arriving[0].at <= now) {
+        const { st } = arriving.shift()!;
+        if (shouldAck(now)) acks.push({ at: now + rtt / 2, st });
+      }
+    }
+    expect(sent).toBe(60);
   });
 });

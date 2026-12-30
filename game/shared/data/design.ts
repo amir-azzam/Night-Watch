@@ -47,6 +47,8 @@ export interface CardRule {
   boss?: { slow: number; seconds: number };
   questCircleCount?: number;
   perActiveSet?: { damage: number; armor: number };
+  perItem?: { damage: number; maxHp: number };
+  perClassItem?: { damage: number; armor: number };
 }
 
 export interface CardRow {

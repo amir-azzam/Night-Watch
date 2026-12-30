@@ -1,3 +1,4 @@
+import { noteFps } from '../gpu';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ENEMIES } from '../../shared/data/enemies';
@@ -258,6 +259,7 @@ export class Renderer3D implements Renderer {
     this.last = now;
     const dt = Math.min(0.05, elapsed / 1000);
     this.fps += (1000 / Math.max(1, elapsed) - this.fps) * 0.05;
+    noteFps(this.fps);
     const world = this.deps.interp.sample(now);
     if (!world) return;
     const { snap, enemies, projectiles, players } = world;

@@ -1,6 +1,17 @@
 import type { ClientMsg, ServerMsg } from '../shared/protocol';
 import { snapshotDecoder } from '../shared/wire';
 
+const ACK_EVERY_MS = 20;
+
+export function ackPacer() {
+  let last = -Infinity;
+  return (now: number) => {
+    if (now - last < ACK_EVERY_MS) return false;
+    last = now;
+    return true;
+  };
+}
+
 export class Net {
   private ws: WebSocket;
   private queue: string[] = [];

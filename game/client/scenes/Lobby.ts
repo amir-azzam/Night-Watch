@@ -1,4 +1,3 @@
-import { ITEMS } from '../../shared/data/design';
 import { evoNeedFor, evoTaskText } from '../../shared/data/goals';
 import { heroInfo } from '../../shared/data/heroInfo';
 import { HEROES } from '../../shared/data/heroes';
@@ -11,6 +10,7 @@ import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
 import type { LockedHero } from '../profile';
 import { icon } from '../ui/icons';
+import { itemChips, itemIcon } from '../ui/itemIcons';
 import { codeTiles } from '../ui/parts';
 
 const root = () => document.getElementById('lobby')!;
@@ -236,7 +236,8 @@ const build = (info: HeroSelectInfo, v: LobbyView) =>
     ...info.sets.map((set) => el('div', {},
       el('b', { text: set.name }),
       el('p', { text: set.bonus }),
-      el('small', { text: set.items.map((item) => ITEMS[item].name).join(', ') }),
+      el('div', { class: 'chips' }, ...itemChips(set.items).map((chip) =>
+        el('span', { class: 'chip', title: chip.title }, itemIcon(chip.id, 18), chip.name))),
     )),
   );
 
