@@ -1,0 +1,234 @@
+[
+  {
+    "id": "pella",
+    "name": "Pella",
+    "class": "Mage",
+    "tagline": "Mage. Blow up crowds from far away.",
+    "stats": {
+      "maxHp": 1000,
+      "armor": 0,
+      "moveSpeed": 455,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Flare volley",
+      "range": 700,
+      "behavior": "Fires flares at separate enemies. Each one bursts in an area. A second burst on the same enemy deals 30% damage.",
+      "shape": "blast radius",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 2.5,
+          "count": 3,
+          "damage": 24,
+          "area": 95
+        },
+        {
+          "level": 2,
+          "cooldown": 2.3,
+          "count": 4,
+          "damage": 26,
+          "area": 100
+        },
+        {
+          "level": 3,
+          "cooldown": 2.1,
+          "count": 5,
+          "damage": 28,
+          "area": 105
+        },
+        {
+          "level": 4,
+          "cooldown": 1.9,
+          "count": 6,
+          "damage": 30,
+          "area": 110
+        },
+        {
+          "level": 5,
+          "cooldown": 1.7,
+          "count": 7,
+          "damage": 32,
+          "area": 115
+        }
+      ]
+    }
+  },
+  {
+    "id": "dorrum",
+    "name": "Dorrum",
+    "class": "Fighter",
+    "tagline": "Hammer fighter. Knock crowds into walls.",
+    "stats": {
+      "maxHp": 1250,
+      "armor": 15,
+      "moveSpeed": 390,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Rail hammer",
+      "range": 300,
+      "behavior": "Swings in a 150 degree arc in front and knocks enemies back 75 units.",
+      "shape": "arc reach",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 2.2,
+          "count": 1,
+          "damage": 92,
+          "area": 210
+        },
+        {
+          "level": 2,
+          "cooldown": 2,
+          "count": 1,
+          "damage": 102,
+          "area": 230
+        },
+        {
+          "level": 3,
+          "cooldown": 1.8,
+          "count": 1,
+          "damage": 112,
+          "area": 250
+        },
+        {
+          "level": 4,
+          "cooldown": 1.6,
+          "count": 1,
+          "damage": 122,
+          "area": 275
+        },
+        {
+          "level": 5,
+          "cooldown": 1.4,
+          "count": 1,
+          "damage": 132,
+          "area": 300
+        }
+      ]
+    }
+  },
+  {
+    "id": "torven",
+    "name": "Torven",
+    "class": "Marksman",
+    "tagline": "Rifleman. Slow the horde and hold range.",
+    "stats": {
+      "maxHp": 1100,
+      "armor": 10,
+      "moveSpeed": 442,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Vanguard Carbine",
+      "range": 780,
+      "behavior": "Fire full auto. Each round stops at the first foe hit.",
+      "shape": "round width",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 0.2,
+          "count": 1,
+          "damage": 7,
+          "area": 16
+        },
+        {
+          "level": 2,
+          "cooldown": 0.18,
+          "count": 1,
+          "damage": 9,
+          "area": 16
+        },
+        {
+          "level": 3,
+          "cooldown": 0.16,
+          "count": 1,
+          "damage": 11,
+          "area": 16
+        },
+        {
+          "level": 4,
+          "cooldown": 0.14,
+          "count": 1,
+          "damage": 13,
+          "area": 16
+        },
+        {
+          "level": 5,
+          "cooldown": 0.12,
+          "count": 1,
+          "damage": 15,
+          "area": 16
+        }
+      ]
+    }
+  },
+  {
+    "id": "kestil",
+    "name": "Zesty",
+    "class": "Assassin",
+    "tagline": "Sword assassin. Dash in, cut, get out.",
+    "stats": {
+      "maxHp": 850,
+      "armor": 0,
+      "moveSpeed": 514,
+      "pickupRadius": 100,
+      "critChance": 0.05,
+      "critMultiplier": 2,
+      "hitboxRadius": 65
+    },
+    "weapon": {
+      "name": "Spring blade",
+      "range": 190,
+      "behavior": "Slashes in a 100 degree arc in front. Extra cuts follow 0.12 seconds apart.",
+      "shape": "arc reach",
+      "levels": [
+        {
+          "level": 1,
+          "cooldown": 0.9,
+          "count": 1,
+          "damage": 40,
+          "area": 130
+        },
+        {
+          "level": 2,
+          "cooldown": 0.8,
+          "count": 1,
+          "damage": 46,
+          "area": 145
+        },
+        {
+          "level": 3,
+          "cooldown": 0.8,
+          "count": 2,
+          "damage": 32,
+          "area": 160
+        },
+        {
+          "level": 4,
+          "cooldown": 0.7,
+          "count": 2,
+          "damage": 36,
+          "area": 175
+        },
+        {
+          "level": 5,
+          "cooldown": 0.65,
+          "count": 2,
+          "damage": 40,
+          "area": 190
+        }
+      ]
+    }
+  }
+]
