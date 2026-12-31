@@ -12,8 +12,9 @@ use bevy::{
 use night_watch_sim::{
     combat::AimMode,
     crowd::EnemyKind,
+    map::GameMap,
     math::Vec2 as Flat,
-    run::{EffectKind, Run, ShotKind},
+    run::{EffectKind, ShotKind},
     waves::MAX_ALIVE,
 };
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -482,8 +483,8 @@ fn camera_place(focus: Flat) -> Transform {
     Transform::from_translation(focus + camera_back() * CAMERA_DISTANCE).looking_at(focus, Vec3::Y)
 }
 
-pub fn hero_is_hidden(run: &Run) -> bool {
-    run.ground.map.hides(run.player, PITCH_DEGREES)
+pub fn hides_hero(map: &GameMap, at: Flat) -> bool {
+    map.hides(at, PITCH_DEGREES)
 }
 
 fn dress_map(
@@ -598,7 +599,7 @@ fn place_hero(
     mut ghosts: Query<&mut Visibility, With<HeroGhost>>,
 ) {
     let run = &session.run;
-    let hidden = hero_is_hidden(run);
+    let hidden = hides_hero(&run.ground.map, run.player);
     for mut ghost in &mut ghosts {
         show(&mut ghost, hidden);
     }

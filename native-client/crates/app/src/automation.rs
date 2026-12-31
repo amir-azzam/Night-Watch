@@ -2,27 +2,31 @@ use crate::{
     Args,
     game::{Action, Phase, Session},
     gpu::Gpu,
+    view::hides_hero,
 };
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
 use night_watch_sim::{
-    arsenal::Slot,
+    arsenal::{Slot, signature_evolution},
     bench::{
         BENCH_COUNTS, BenchRun, FrameStats, MEASURE_SECONDS, StageResult, WARMUP_SECONDS, table,
     },
     combat::AimMode,
     crowd::{Enemy, EnemyKind},
+    hero::Hero,
+    map::{GameMap, WALL_BODY},
     math::Vec2 as Flat,
-    progression::Upgrade,
+    progression::{Build, Upgrade},
     run::OfferSource,
 };
 use std::{fmt::Write, path::Path};
 
 const SMOKE_SECONDS: f32 = 3.0;
 const BEFORE_FIRST_EVENT: f32 = 44.96;
-const BEHIND_THE_FLATS: Flat = Flat::new(-13.8, -17.3);
+const BEHIND_WALL: f32 = 0.6;
+const BESIDE_HERO: Flat = Flat::new(1.7, 0.0);
 const LONGEST_COUNTED_FRAME: f32 = 0.05;
 const SMOKE_ENEMIES: usize = 400;
 
@@ -33,6 +37,7 @@ enum Step {
     AccessCard,
     SkipToEvent,
     HideHeroNearElite,
+    NextMap,
     Die,
     Screen(&'static str, fn(&Session) -> bool),
 }
@@ -67,9 +72,9 @@ const TOUR: [(f32, Step); 26] = [
     (2.45, Step::Die),
     (2.60, Step::Screen("over", run_is_over)),
     (2.65, Step::Do(Action::ToMenu)),
-    (2.68, Step::Do(Action::NextMap)),
+    (2.68, Step::NextMap),
     (2.70, Step::Do(Action::Play)),
-    (2.90, Step::Screen("camp", camp_is_open)),
+    (2.90, Step::Screen("next_map", picked_map_is_open)),
 ];
 
 fn menu_is_open(session: &Session) -> bool {
@@ -103,7 +108,16 @@ fn event_is_marked(session: &Session) -> bool {
 }
 
 fn hero_is_hidden_and_the_slam_is_marked(session: &Session) -> bool {
-    crate::view::hero_is_hidden(&session.run) && !session.run.slams.is_empty()
+    hides_hero(&session.run.ground.map, session.run.player) && !session.run.slams.is_empty()
+}
+
+fn ready_signature_evolution(build: &mut Build, hero: &Hero) {
+    for _ in 1..hero.levels.len() {
+        build.apply(Upgrade::Weapon);
+    }
+    if let Some(evolution) = signature_evolution(&hero.id) {
+        build.apply(evolution.paired);
+    }
 }
 
 fn evolution_is_offered(session: &Session) -> bool {
@@ -112,8 +126,19 @@ fn evolution_is_offered(session: &Session) -> bool {
         && offered == Some(Upgrade::Evolve(Slot::Signature))
 }
 
-fn camp_is_open(session: &Session) -> bool {
-    session.phase == Phase::Playing && session.run.ground.map.id == "camp"
+fn picked_map_is_open(session: &Session) -> bool {
+    session.phase == Phase::Playing
+        && session.run.ground.map.id == session.maps[session.picked_map].id
+}
+
+fn hidden_spot(map: &GameMap) -> Option<Flat> {
+    map.solids()
+        .map(|solid| Flat::new(solid.centre().x, solid.min.y - BEHIND_WALL))
+        .find(|&at| {
+            hides_hero(map, at)
+                && !map.blocked(at, WALL_BODY)
+                && !map.blocked(at + BESIDE_HERO, WALL_BODY)
+        })
 }
 
 fn run_is_over(session: &Session) -> bool {
@@ -216,25 +241,25 @@ impl Tour {
                 }
                 Step::AccessCard => {
                     let run = &mut session.run;
-                    while !run
-                        .build
-                        .ready_evolutions(&run.hero)
-                        .contains(&Slot::Signature)
-                    {
-                        run.build.apply(Upgrade::Weapon);
-                        run.build.apply(Upgrade::Area);
-                    }
+                    ready_signature_evolution(&mut run.build, &run.hero);
                     let at = run.player;
                     run.access_cards.push(at);
                 }
                 Step::SkipToEvent => session.run.seconds = BEFORE_FIRST_EVENT,
                 Step::HideHeroNearElite => {
                     let run = &mut session.run;
-                    run.player = BEHIND_THE_FLATS;
-                    let beside = run.player + Flat::X * 1.7;
+                    run.player = hidden_spot(&run.ground.map).unwrap_or(run.player);
+                    let beside = run.player + BESIDE_HERO;
                     run.crowd
                         .enemies
                         .push(Enemy::new(EnemyKind::Elite, beside, 1.0));
+                }
+                Step::NextMap => {
+                    let before = session.picked_map;
+                    session.apply(Action::NextMap);
+                    if session.picked_map == before {
+                        self.missed.push("next_map");
+                    }
                 }
                 Step::Die => session.run.hp = 0.0,
                 Step::Screen(name, reached) => {
@@ -274,5 +299,34 @@ impl Bench {
             session.start_bench_stage(count);
         }
         wanted.is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use night_watch_sim::{
+        hero::{EMBEDDED, parse_roster},
+        map::{EMBEDDED_MAPS, parse_maps},
+    };
+
+    #[test]
+    fn the_tour_can_hide_the_hero_on_every_map() {
+        for map in parse_maps(EMBEDDED_MAPS).unwrap() {
+            assert!(hidden_spot(&map).is_some(), "{}", map.id);
+        }
+    }
+
+    #[test]
+    fn the_tour_can_ready_the_evolution_of_every_hero() {
+        for hero in parse_roster(EMBEDDED).unwrap() {
+            let mut build = Build::default();
+            ready_signature_evolution(&mut build, &hero);
+            assert!(
+                build.ready_evolutions(&hero).contains(&Slot::Signature),
+                "{}",
+                hero.id
+            );
+        }
     }
 }
