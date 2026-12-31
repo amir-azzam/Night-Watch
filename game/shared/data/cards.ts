@@ -1,7 +1,7 @@
 // The card pool. Names, text and numbers come from the design data (design.ts). This file adds
 // an icon to each card and turns a choice into what a card shows.
 import type { Choice, HeroId, Rarity, Stats, WeaponId } from '../types';
-import { CARD_ROWS, EVOLUTIONS, ITEMS, RULES, applyOps, type CardNeeds, type CardRow, type CardTag } from './design';
+import { CARD_ROWS, CARD_RULES, EVOLUTIONS, ITEMS, RULES, applyOps, type CardNeeds, type CardRow, type CardTag } from './design';
 import { PASSIVES } from './passives';
 import type { LevelRow } from './heroes';
 import { PASSIVE_MAX, WEAPON_MAX } from './rules';
@@ -128,6 +128,7 @@ export interface CardFace {
   tag: string;
   summary: string;
   details: string[];
+  pairing: string;
 }
 
 export type CardKind = CardRow['kind'] | 'item';
@@ -166,11 +167,13 @@ export function cardFace(c: Choice): CardFace {
       const def = WEAPONS[c.id];
       const card = rowOfCard('weapon', c.id);
       const first = c.level === 1;
+      const pairing = def.paired ? `Evolves with ${PASSIVES[def.paired].name} at level 5` : '';
       return {
         key, name: def.name, icon: WEAPON_ICON[c.id], rarity: def.rarity,
         tag: first ? 'New weapon' : `Level ${c.level}`,
         summary: first ? card.effect : card.ranks![c.level - 2],
-        details: [def.desc, stats(def.levels[c.level - 1]), ...(def.paired ? [`Evolves with ${PASSIVES[def.paired].name} at level 5`] : [])],
+        details: [def.desc, stats(def.levels[c.level - 1]), ...(pairing ? [pairing] : [])],
+        pairing,
       };
     }
     case 'evolve': {
@@ -179,6 +182,7 @@ export function cardFace(c: Choice): CardFace {
         key, name: def.evolution?.name ?? def.name, icon: WEAPON_ICON[c.id], rarity: EVOLVE_RARITY,
         tag: 'Evolution', summary: evolveText(c.id),
         details: [`Replaces ${def.name}`, ...(def.evolution ? [stats(def.evolution)] : [])],
+        pairing: '',
       };
     }
     case 'passive': {
@@ -189,24 +193,72 @@ export function cardFace(c: Choice): CardFace {
         key, name: def.name, icon: PASSIVE_ICON[c.id], rarity: def.rarity,
         tag: c.stacks === 1 ? 'New passive' : `Stack ${c.stacks}`, summary: card.ranks?.[c.stacks - 1] ?? card.effect,
         details: [def.desc, ...paired.map((n) => `Needed to evolve ${n}`)],
+        pairing: paired.length ? `Needed to evolve ${paired.join(', ')}` : '',
       };
     }
     case 'item': {
       const def = ITEMS[c.id];
-      return { key, name: def.name, icon: 'coin', rarity: 'common', tag: 'Item', summary: def.effect, details: [def.effect] };
+      return { key, name: def.name, icon: 'coin', rarity: 'common', tag: 'Item', summary: def.effect, details: [def.effect], pairing: '' };
     }
     case 'boon': {
       const def = BOON_TABLE[c.id];
       return {
         key, name: def.name, icon: def.icon, rarity: def.rarity,
         tag: c.stacks > 1 ? `Stack ${c.stacks}` : def.scaling ? 'Boost' : 'Upgrade',
-        summary: typeof def.summary === 'function' ? def.summary(c.stacks) : def.summary, details: [def.details],
+        summary: typeof def.summary === 'function' ? def.summary(c.stacks) : def.summary, details: [def.details], pairing: '',
       };
     }
   }
 }
 
-/** A choice with everything its card shows. `set` is for item cards. */
+/** The parts of one run that scaling cards count. */
+export interface LiveState {
+  items: number;
+  classItems: number;
+  weapons: number;
+  sets: number;
+  hpShare: number;
+  glassCannon: boolean;
+}
+
+export function woundedBonus(hpShare: number) {
+  const { cap, damageBonus, perMissingHp } = CARD_RULES.wounded_fury;
+  // A little slack, so exactly a tenth missing counts as one.
+  return Math.min(cap!, (damageBonus as number) * Math.floor((1 - hpShare) / perMissingHp! + 1e-6));
+}
+
+export const ruleOfCard = (id: string) => CARD_ROWS.find((c) => c.id === id)!.rule!;
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+export function liveTotal(id: string, s: LiveState): string {
+  const damage = (share: number) => `Now: +${percent(share)} dmg`;
+  switch (id) {
+    case 'loaded_kit': {
+      const per = ruleOfCard(id).perItem!;
+      const added = { maxHp: per.maxHp * s.items, damage: 0 } as Stats;
+      if (s.glassCannon) BOON_TABLE.glass_cannon.apply!(added, 1);
+      return `${damage(per.damage * s.items)}, +${Math.round(added.maxHp)} HP`;
+    }
+    case 'matched_gear': {
+      const per = ruleOfCard(id).perClassItem!;
+      return `${damage(per.damage * s.classItems)}, +${per.armor * s.classItems} armor`;
+    }
+    case 'set_mastery': {
+      const per = CARD_RULES.set_mastery.perActiveSet!;
+      return `${damage(per.damage * s.sets)}, +${per.armor * s.sets} armor`;
+    }
+    case 'arsenal': return damage(CARD_RULES.arsenal.perWeapon!.damage * s.weapons);
+    case 'wounded_fury': return damage(woundedBonus(s.hpShare));
+    case 'rising_power': {
+      const { perMinute, cap } = CARD_RULES.rising_power;
+      return `${damage(0)}, then +${percent(perMinute!)} each minute up to +${percent(cap!)}`;
+    }
+    default: return '';
+  }
+}
+
+/** A choice with everything its card shows. `set` is for item cards, `live` for scaling ones. */
 /** True for a rank of Extra projectile that only adds a projectile. Ranks 2 and 4 add damage. */
 export const addsOnlyProjectiles = (stacks: number) =>
   rowOfCard('passive', 'projectiles').rankStats![stacks - 1].every((o) => o.stat === 'projectiles');
@@ -219,7 +271,7 @@ function noEffectNote(c: Choice, held: readonly WeaponId[]) {
 }
 
 /** `held` is the viewer's weapons, for notes that depend on them. */
-export function cardOffer(c: Choice, set: SetProgress | null = null, held: readonly WeaponId[] = []): CardOffer {
+export function cardOffer(c: Choice, set: SetProgress | null = null, held: readonly WeaponId[] = [], live?: LiveState): CardOffer {
   const face = cardFace(c);
   const kind = cardKind(c);
   const boon = c.t === 'boon' ? BOON_TABLE[c.id] : null;
@@ -228,6 +280,7 @@ export function cardOffer(c: Choice, set: SetProgress | null = null, held: reado
   return {
     ...c, key: face.key, kind, name: face.name, effect: face.summary + noEffectNote(c, held), rarity: face.rarity, tag: cardTag(c),
     rank, maxRank, endgame: kind === 'endgame', evolution: kind === 'evolution', set,
+    pairing: face.pairing, now: live && c.t === 'boon' ? liveTotal(c.id, live) : '',
   };
 }
 

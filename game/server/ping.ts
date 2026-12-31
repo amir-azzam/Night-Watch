@@ -1,16 +1,15 @@
-// Round trip per connection, from ping messages the client echoes back.
-const SMOOTHING = 0.25; // weight of the newest sample
+const WINDOW = 5;
 const PENDING_CAP = 8; // a silent client cannot make the list grow
+export const SLOW_PING_MS = 300;
 
-export const smoothPing = (previous: number | null, sample: number) =>
-  previous === null ? sample : previous + (sample - previous) * SMOOTHING;
+export const smoothPing = (samples: readonly number[]) => [...samples].sort((a, b) => a - b)[(samples.length - 1) >> 1];
 
 export class PingTracker {
   private sent = new Map<number, number>(); // ping number -> time sent
   private next = 0;
-  private value: number | null = null;
+  private samples: number[] = [];
+  private shown = -1;
 
-  /** The number to put in the next ping. */
   send(now: number): number {
     this.sent.set(++this.next, now);
     if (this.sent.size > PENDING_CAP) this.sent.delete(this.sent.keys().next().value!);
@@ -22,11 +21,13 @@ export class PingTracker {
     const at = this.sent.get(n);
     if (at === undefined) return;
     this.sent.delete(n);
-    this.value = smoothPing(this.value, Math.max(0, now - at));
+    this.samples.push(Math.max(0, now - at));
+    if (this.samples.length > WINDOW) this.samples.shift();
+    const median = Math.round(smoothPing(this.samples));
+    this.shown = this.samples.length === 1 && median > SLOW_PING_MS ? -1 : median;
   }
 
-  /** Whole milliseconds, or -1 before the first reply. */
   get ms() {
-    return this.value === null ? -1 : Math.round(this.value);
+    return this.shown;
   }
 }

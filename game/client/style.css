@@ -131,6 +131,8 @@ kbd { font: 500 12px/16px var(--mono); color: var(--second); background: var(--r
 .segmented button.on:disabled { opacity: 1; }
 
 .form { display: flex; flex-direction: column; gap: 12px; }
+.gpu { font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.gpu-warning { margin: 6px 0 0; color: var(--accent); }
 .field { display: grid; grid-template-columns: 160px 1fr 32px; gap: 12px; align-items: center; min-height: 32px; }
 .field .value { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .field.toggle { grid-template-columns: 1fr 20px; }
@@ -302,11 +304,11 @@ kbd { font: 500 12px/16px var(--mono); color: var(--second); background: var(--r
 .overlay { position: fixed; inset: 0; background: rgba(11, 12, 14, .82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; z-index: 5; }
 #settings { z-index: 8; }
 
-.choices { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: center; }
-.card-slot { position: relative; animation: card-in 380ms var(--ease) both; animation-delay: calc(var(--order) * 70ms); }
+.choices { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: stretch; }
+.card-slot { display: flex; position: relative; animation: card-in 380ms var(--ease) both; animation-delay: calc(var(--order) * 70ms); }
 .level .card-slot { animation-delay: calc(260ms + var(--order) * 70ms); }
 .card-slot.of-evolution { margin-left: 14px; }
-.card { position: relative; width: 240px; height: 336px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 24px 34px; text-align: center; border: 0; border-radius: 14px; background: var(--overlay, none) center / 100% 100% no-repeat, url(/art/ui/frame_common.png) center / 100% 100% no-repeat; --rarity: #b8b9aa; transition: transform 160ms var(--ease), filter 160ms var(--ease); }
+.card { position: relative; width: 240px; min-height: 336px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 24px 34px; text-align: center; border: 0; border-radius: 14px; background: var(--overlay, none) center / 100% 100% no-repeat, url(/art/ui/frame_common.png) center / 100% 100% no-repeat; --rarity: #b8b9aa; transition: transform 160ms var(--ease), filter 160ms var(--ease); }
 .card:hover:not(:disabled), .card:focus-visible { transform: translateY(-6px); filter: brightness(1.14); border: 0; background: var(--overlay, none) center / 100% 100% no-repeat, url(/art/ui/frame_common.png) center / 100% 100% no-repeat; }
 .card:active:not(:disabled) { transform: translateY(-3px) scale(.99); }
 .card.rare, .card.rare:hover:not(:disabled), .card.rare:focus-visible { --rarity: #68b6d5; background-image: var(--overlay, none), url(/art/ui/frame_rare.png); }
@@ -325,6 +327,8 @@ kbd { font: 500 12px/16px var(--mono); color: var(--second); background: var(--r
 .card-level { font-size: 12px; line-height: 16px; color: var(--muted); }
 .card-effect { font-size: 14px; line-height: 20px; margin-top: 6px; text-wrap: balance; }
 .card-note { margin-top: auto; display: flex; flex-direction: column; gap: 2px; font-size: 11px; line-height: 14px; color: var(--second); }
+.card-now { font-size: 11px; line-height: 14px; padding: 2px 8px; border-radius: 9px; background: rgba(8, 9, 10, .6); border: 1px solid var(--line); color: var(--ivory); font-variant-numeric: tabular-nums; }
+.card-pairing { font-size: 11px; line-height: 14px; color: #e7b55b; }
 .card-note b { color: #e7b55b; font-weight: 600; font-size: 12px; }
 .card-flash { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; margin: -200px 0 0 -200px; background: url(/art/fx/evolution_flash.png) 0 0 / 800% 100% no-repeat; animation: strip-once 460ms steps(8) 380ms both; pointer-events: none; }
 .card-ghost { position: fixed; z-index: 6; pointer-events: none; display: flex; justify-content: center; }
@@ -416,6 +420,8 @@ button.buy { min-width: 92px; display: flex; align-items: center; justify-conten
 .about .tabs { grid-template-columns: repeat(3, 1fr); }
 .builds h2 { color: var(--text); }
 .builds b { color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--second); font-size: 12px; line-height: 16px; }
 .builds small { color: var(--muted); font-size: 12px; }
 
 body:has(#levelup:not([hidden])) #hud .shelf { visibility: hidden; }

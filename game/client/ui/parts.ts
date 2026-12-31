@@ -2,6 +2,7 @@
 import designV4 from '../../shared/data/design-v4.json';
 import type { AimMode } from '../../shared/types';
 import { el } from '../dom';
+import { activeGpu, gpuName, gpuWarning } from '../gpu';
 import { changeSettings, chooseAim, settings } from '../settings';
 
 const AIM_RULES = designV4.rulesV4.aimModes;
@@ -38,12 +39,23 @@ export function settingsForm(aim: AimMode = settings.aim) {
     select.onchange = () => chooseAim(select.value as AimMode);
     return el('label', { class: 'field choice' }, el('span', { text: 'Aim mode, also changed with C' }), select);
   };
+  const graphics = () => {
+    const raw = activeGpu();
+    if (!raw) return null;
+    const warning = gpuWarning(raw);
+    return el('div', { class: 'gpu' },
+      el('div', { class: 'muted' },
+        el('span', { text: `Graphics: ${gpuName(raw)}` }),
+        el('span', { class: 'gpu-fps' })),
+      warning ? el('p', { class: 'gpu-warning', text: warning }) : null);
+  };
   return el('div', { class: 'form' },
     slider('Master volume', 'master'),
     slider('Music volume', 'music'),
     slider('Sound effects volume', 'sfx'),
     aimPicker(),
     toggle('Show your ping in the corner', 'showPing'),
+    graphics(),
   );
 }
 

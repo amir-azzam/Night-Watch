@@ -23,6 +23,8 @@ function crosses(map: MapDef, a: Point, b: Point) {
 const HISTORY_MS = 2000;
 /** Time the server has moved on an input by the time a snapshot reports it, about half a tick. */
 const HELD_MS = 16;
+/** The longest the server is taken to have walked on one input since it first reported it. */
+const REPEAT_MS = 250;
 
 export interface Step {
   now: number; // ms
@@ -38,6 +40,9 @@ export interface Report {
   /** When the input this position includes was sent. */
   sentAt: number;
   dashing: boolean;
+  ack: number;
+  /** Server clock of the snapshot. */
+  st: number;
 }
 
 export class Predictor {
@@ -47,12 +52,14 @@ export class Predictor {
   private ownDodgeAt = -1e9;
   private following = false;
   private map: MapDef | null = null;
+  private first: { ack: number; st: number } | null = null; // the earliest report of the latest input
 
   reset() {
     this.pos = null;
     this.history = [];
     this.dash = null;
     this.following = false;
+    this.first = null;
   }
 
   dodge(now: number, move: Point, facing: Point) {
@@ -101,6 +108,8 @@ export class Predictor {
   correct(now: number, report: Report) {
     const pos = this.pos;
     if (!pos) return;
+    if (this.first?.ack !== report.ack) this.first = { ack: report.ack, st: report.st };
+    const repeated = Math.max(0, Math.min(REPEAT_MS, report.st - this.first.st));
     // A dash from an ability is the server's to steer, and is followed as it comes.
     const mine = now - this.ownDodgeAt < DODGE.seconds * 1000 + (now - report.sentAt) + 150;
     this.following = report.dashing && !mine;
@@ -111,7 +120,7 @@ export class Predictor {
       this.dash = null;
       return;
     }
-    const then = this.at(report.sentAt + HELD_MS) ?? pos;
+    const then = this.at(report.sentAt + HELD_MS + repeated) ?? pos;
     const ex = report.x - then.x, ey = report.y - then.y;
     const off = Math.hypot(ex, ey);
     // Easing across a prop would drag the hero into it and leave them there, so it snaps.

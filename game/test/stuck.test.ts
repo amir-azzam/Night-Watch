@@ -25,7 +25,7 @@ function play(map: MapDef, start: Point, dir: [number, number]) {
   const len = Math.hypot(...dir);
   const move = { x: dir[0] / len, y: dir[1] / len };
   const toServer: { at: number; seq: number }[] = [];
-  const toClient: { at: number; x: number; y: number; ack: number }[] = [];
+  const toClient: { at: number; st: number; x: number; y: number; ack: number }[] = [];
   const sentAt = new Map<number, number>();
   let latest = seen();
   let shown = { ...start };
@@ -52,13 +52,13 @@ function play(map: MapDef, start: Point, dir: [number, number]) {
       if (nextTick >= nextSnap) {
         nextSnap += 50;
         const { x, y } = seen().ps[0];
-        toClient.push({ at: nextTick + ONE_WAY_MS, x, y, ack });
+        toClient.push({ at: nextTick + ONE_WAY_MS, st: nextTick, x, y, ack });
       }
     }
     while (toClient.length && toClient[0].at <= now) {
       const m = toClient.shift()!;
       latest = { ...latest, ps: [{ ...latest.ps[0], x: m.x, y: m.y }] };
-      predictor.correct(now, { x: m.x, y: m.y, sentAt: sentAt.get(m.ack) ?? now - ONE_WAY_MS * 2, dashing: false });
+      predictor.correct(now, { x: m.x, y: m.y, sentAt: sentAt.get(m.ack) ?? now - ONE_WAY_MS * 2, dashing: false, ack: m.ack, st: m.st });
     }
     shown = { ...predictor.step(latest.ps[0], { now, dt: frame / 1000, move, speed: latest.me!.speed, map }) };
     frames.push(shown);

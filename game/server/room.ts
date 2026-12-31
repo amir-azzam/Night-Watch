@@ -7,7 +7,7 @@ import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, type MapId } from '../shared/data/map';
 import type { HeroId } from '../shared/types';
 import { snapshotEncoder } from '../shared/wire';
-import { PingTracker } from './ping';
+import { PingTracker, SLOW_PING_MS } from './ping';
 import { ProfileStore } from './profiles';
 import { payoutFor, leftTooEarly } from './sim/payout';
 import { sharedFrame, snapshotFor } from './snapshot';
@@ -270,8 +270,8 @@ export class Room {
     for (const m of this.members.values()) {
       const rtt = m.ping.ms > 0 ? m.ping.ms : 100;
       // Keep the in-flight window tight and shrink it under congestion so Wi-Fi/proxy queues drain instead of ballooning.
-      const window = rtt > 220 ? 2 : 3;
-      const slowPace = rtt > 300 && m.lastSnapAt > 0 && now - m.lastSnapAt < 90;
+      const window = rtt > 220 ? 2 : 5;
+      const slowPace = rtt > SLOW_PING_MS && m.lastSnapAt > 0 && now - m.lastSnapAt < 90;
       const backedUp = m.hasAck && m.inFlight.length >= window && now - m.lastSnapAt < 1500;
       if (m.busy() || slowPace || backedUp) continue;
       m.send(m.encode(snapshotFor(world, m.id, this.host, shared, serverMs, this.map)));

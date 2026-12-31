@@ -1,6 +1,7 @@
 // The renderer, the tilted camera that follows your hero, and the lights. Sim x/y is world x/z.
 import * as THREE from 'three';
 import type { TelegraphSnap } from '../../shared/protocol';
+import { noteGpu } from '../gpu';
 import { frameFight } from './world/framing';
 import { LOOKS, skyLight } from './world/looks';
 import { Post } from './world/post';
@@ -41,6 +42,7 @@ export class Stage {
 
   constructor(parent: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    noteGpu(this.renderer.getContext());
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     // Several passes make one frame, so the draw count is cleared by hand once per frame.
     this.renderer.info.autoReset = false;

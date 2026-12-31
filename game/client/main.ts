@@ -5,7 +5,8 @@ import { el } from './dom';
 import { setSettingsOpen } from './inputFocus';
 import { Interpolator } from './interp';
 import { newRoomCode } from './invite';
-import { Net } from './net';
+import { watchFps } from './gpu';
+import { ackPacer, Net } from './net';
 import { hideEnd, updateEnd, type Payout } from './scenes/End';
 import type { GameDeps, Renderer } from './controls';
 import { hudBoxes, mountHud, showHud, updateHud, updateOverlayInfo } from './scenes/Hud';
@@ -98,6 +99,7 @@ function toggleSettings(open?: boolean) {
         inRun ? pauseButton : null,
         inRun ? el('button', { text: 'Leave the run', onclick: leaveRoom }) : null)]
     : []));
+  watchFps(node.querySelector('.gpu-fps'));
 }
 
 window.addEventListener('keydown', (e) => {
@@ -107,12 +109,12 @@ document.addEventListener('click', (e) => {
   if (e.target instanceof Element && e.target.closest('button:not(.card)')) audio.play('ui_click');
 });
 
-let lastAckAt = -Infinity;
+let shouldAck = ackPacer();
 function leaveRun() {
   inRun = false;
   previous = null;
   payout = null;
-  lastAckAt = -Infinity;
+  shouldAck = ackPacer();
   interp.clear();
   scene.reset();
   showHud(false);
@@ -179,11 +181,7 @@ function receive(msg: ServerMsg) {
       drawLobby();
       break;
     case 's': {
-      const now = performance.now();
-      if (now - lastAckAt >= 95) {
-        lastAckAt = now;
-        net.send({ t: 'ack', st: msg.st });
-      }
+      if (shouldAck(performance.now())) net.send({ t: 'ack', st: msg.st });
       if (!inRun) {
         inRun = true;
         shopping = false;
