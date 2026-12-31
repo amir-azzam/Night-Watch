@@ -197,3 +197,40 @@ fn every_shared_weapon_hurts_the_crowd_and_its_evolution_hurts_more() {
         assert!(evolved > base * 1.3, "{weapon:?} {base} then {evolved}");
     }
 }
+
+#[test]
+fn only_the_evolved_aura_makes_its_kills_explode() {
+    let hurt = |evolved: bool| {
+        let mut run = armed_run(SharedWeapon::DamageAura, evolved);
+        let edge = run.build.arm(SharedWeapon::DamageAura).unwrap().area;
+        run.crowd.enemies.clear();
+        for (distance, scale) in [(edge - 0.1, 0.01), (edge + 0.8, 1000.0)] {
+            let at = Vec2::new(distance, 0.0);
+            run.crowd
+                .enemies
+                .push(Enemy::new(EnemyKind::Shambler, at, scale));
+        }
+        let full = run.crowd.enemies[1].hp;
+        run.step(0.001, &Input::default());
+        assert_eq!(run.crowd.enemies.len(), 1);
+        full - run.crowd.enemies[0].hp
+    };
+    assert_eq!(hurt(false), 0.0);
+    assert!(hurt(true) >= 60.0);
+}
+
+#[test]
+fn blade_and_fire_cards_say_how_long_the_weapon_works() {
+    let pella = hero("pella");
+    let text = |weapon| card(&pella, &Build::default(), Upgrade::Arm(weapon)).change;
+    let blades = text(SharedWeapon::OrbitBlades);
+    assert!(
+        blades.contains("2 x 22 for 3.0s, then 5.0s rest"),
+        "{blades}"
+    );
+    let fires = text(SharedWeapon::FireArrows);
+    assert!(
+        fires.contains("1 x 20 a second for 2.5s, every 3.50s"),
+        "{fires}"
+    );
+}

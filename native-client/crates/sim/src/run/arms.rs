@@ -1,6 +1,6 @@
 use super::{EffectKind, Run, Shot, ShotKind};
 use crate::{
-    arsenal::{ArmLevel, SharedWeapon},
+    arsenal::{ArmLevel, FIRE_TICK, SharedWeapon},
     map::WALL_BODY,
     math::Vec2,
 };
@@ -13,7 +13,6 @@ const INNER_RING: f32 = 0.6;
 const CHAIN_RANGE: f32 = 6.0;
 const CHAIN_STUN: f32 = 0.5;
 const FIRE_RANGE: f32 = 6.5;
-const FIRE_TICK: f32 = 0.5;
 const HOOK_RANGE: f32 = 6.5;
 const HOOK_SPEED: f32 = 13.0;
 const HOOK_FAN: f32 = 0.35;
@@ -22,6 +21,8 @@ const MINE_SPREAD: f32 = 0.9;
 const MAX_MINES: usize = 32;
 const MAX_FIRES: usize = 24;
 const PUSH: f32 = 0.2;
+const WALL_BLAST_RADIUS: f32 = 1.0;
+const WALL_BLAST_DAMAGE: f32 = 60.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Trap {
@@ -102,7 +103,7 @@ impl Run {
             SharedWeapon::FireArrows => self.light_fires(arm),
             SharedWeapon::HookBlade => self.throw_hooks(arm),
             SharedWeapon::DamageAura => {
-                self.blast(self.player, arm.area, arm.damage, 0.0);
+                self.burn_around(arm);
                 true
             }
             SharedWeapon::Mines => {
@@ -123,6 +124,24 @@ impl Run {
                 }
                 true
             }
+        }
+    }
+
+    fn burn_around(&mut self, arm: ArmLevel) {
+        let hit = self.blast(self.player, arm.area, arm.damage, 0.0);
+        self.reward_big_hit(hit.len());
+        if !self.build.is_evolved(SharedWeapon::DamageAura) {
+            return;
+        }
+        let killed: Vec<Vec2> = hit
+            .into_iter()
+            .map(|index| &self.crowd.enemies[index])
+            .filter(|enemy| !enemy.alive())
+            .map(|enemy| enemy.pos)
+            .collect();
+        for at in killed {
+            self.show(EffectKind::Burst, at, Vec2::X, WALL_BLAST_RADIUS);
+            self.blast(at, WALL_BLAST_RADIUS, WALL_BLAST_DAMAGE, 0.0);
         }
     }
 
@@ -156,7 +175,7 @@ impl Run {
             }
             struck.push(target);
             if struck.len() >= arm.count as usize {
-                return true;
+                break;
             }
             let next = self
                 .seen_within(at, arm.area)
@@ -167,10 +186,12 @@ impl Run {
                     far(a).total_cmp(&far(b))
                 });
             let Some(next) = next else {
-                return true;
+                break;
             };
             (from, target) = (at, next);
         }
+        self.reward_big_hit(struck.len());
+        true
     }
 
     fn light_fires(&mut self, arm: ArmLevel) -> bool {
@@ -259,7 +280,8 @@ impl Run {
             self.crowd.near(mine.at, MINE_TRIGGER, &mut found);
             if !found.is_empty() {
                 self.show(EffectKind::Burst, mine.at, Vec2::X, mine.area);
-                self.blast(mine.at, mine.area, mine.damage, PUSH);
+                let hit = self.blast(mine.at, mine.area, mine.damage, PUSH);
+                self.reward_big_hit(hit.len());
                 return false;
             }
             mine.left > 0.0

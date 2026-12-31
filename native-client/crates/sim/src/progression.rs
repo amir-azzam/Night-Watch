@@ -1,6 +1,7 @@
 use crate::{
     arsenal::{
-        ArmLevel, Evolution, Form, MAX_SHARED, SharedWeapon, Slot, TOP_RANK, signature_evolution,
+        ArmLevel, Evolution, FIRE_TICK, Form, MAX_SHARED, SharedWeapon, Slot, TOP_RANK,
+        signature_evolution,
     },
     gear::{Item, ItemSet, MAX_ITEMS, SET_NEED},
     hero::{Attack, Hero, WeaponLevel},
@@ -282,6 +283,14 @@ impl Build {
         4.0 * self.count(Upgrade::Regen) + self.bonus(Item::TraumaKit, 3.0)
     }
 
+    pub fn healing(&self) -> f32 {
+        self.share(Item::TraumaKit, 1.2)
+    }
+
+    pub fn extra_xp(&self) -> f32 {
+        self.bonus(Item::SalvageMagnet, 0.06)
+    }
+
     pub fn burn(&self) -> f32 {
         self.bonus(Item::FuelCan, BURN_PER_SECOND)
     }
@@ -358,6 +367,25 @@ fn strikes(count: u32, damage: f32, cooldown: f32) -> String {
     format!("{count} x {} every {cooldown:.2}s", short(damage))
 }
 
+fn arm_use(weapon: SharedWeapon, arm: ArmLevel, evolved: bool) -> String {
+    let damage = short(arm.damage);
+    match weapon {
+        SharedWeapon::OrbitBlades if evolved => format!("{} x {damage}, always on", arm.count),
+        SharedWeapon::OrbitBlades => format!(
+            "{} x {damage} for {:.1}s, then {:.1}s rest",
+            arm.count, arm.duration, arm.cooldown
+        ),
+        SharedWeapon::FireArrows => format!(
+            "{} x {} a second for {:.1}s, every {:.2}s",
+            arm.count,
+            short(arm.damage / FIRE_TICK),
+            arm.duration,
+            arm.cooldown
+        ),
+        _ => strikes(arm.count, arm.damage, arm.cooldown),
+    }
+}
+
 fn numbers(hero: &Hero, build: &Build, upgrade: Upgrade) -> String {
     let weapon = build.weapon(hero);
     let percent = |share: f32| format!("+{:.0}% damage", (share - 1.0) * 100.0);
@@ -370,11 +398,8 @@ fn numbers(hero: &Hero, build: &Build, upgrade: Upgrade) -> String {
         ),
         Upgrade::Arm(shared) | Upgrade::Evolve(Slot::Shared(shared)) => {
             build.arm(shared).map_or("none".into(), |arm| {
-                format!(
-                    "{}, {:.2} m",
-                    strikes(arm.count, arm.damage, arm.cooldown),
-                    arm.area
-                )
+                let use_text = arm_use(shared, arm, build.is_evolved(shared));
+                format!("{use_text}, {:.2} m", arm.area)
             })
         }
         Upgrade::Power | Upgrade::Gear(Item::HollowPoints) => {
@@ -507,10 +532,15 @@ pub fn card(hero: &Hero, build: &Build, upgrade: Upgrade) -> Card {
         _ => Vec::new(),
     };
     let (now, next) = now_and_next(hero, build, upgrade);
+    let only_for_set = matches!(upgrade, Upgrade::Gear(_)) && now == next;
     Card {
         tag,
         line,
-        change: format!("Now: {now} -> Next: {next}"),
+        change: if only_for_set {
+            format!("Now: {now}, the limit. Only the set gets better")
+        } else {
+            format!("Now: {now} -> Next: {next}")
+        },
         badge: badge(hero, build, upgrade),
         sets,
     }
@@ -587,6 +617,14 @@ impl Pool {
     }
 }
 
+fn gear_helps(hero: &Hero, build: &Build, item: Item) -> bool {
+    let (now, next) = now_and_next(hero, build, Upgrade::Gear(item));
+    now != next
+        || ItemSet::ALL.into_iter().any(|set| {
+            set.items().contains(&item) && (1..SET_NEED).contains(&build.set_progress(set))
+        })
+}
+
 fn draw_gear(hero: &Hero, build: &Build, rng: &mut Rng) -> Option<Upgrade> {
     if build.items.len() >= MAX_ITEMS {
         return None;
@@ -596,6 +634,7 @@ fn draw_gear(hero: &Hero, build: &Build, rng: &mut Rng) -> Option<Upgrade> {
         .filter(|&item| !build.wears(item))
         .filter(|&item| item != Item::ExtraBarrel || hero.attack != Attack::Pulse)
         .filter(|&item| item != Item::LongFuse || build.has_timed_effects(hero))
+        .filter(|&item| gear_helps(hero, build, item))
         .collect();
     let index = rng.below(choices.len());
     choices.get(index).copied().map(Upgrade::Gear)

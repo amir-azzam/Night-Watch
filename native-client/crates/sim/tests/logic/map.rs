@@ -168,3 +168,23 @@ fn only_a_tall_building_on_the_camera_side_hides_the_hero() {
     let low = GameMap::with_solids(20.0, &[(tall[0].0, 0.6)]);
     assert!(!low.hides(Vec2::ZERO, 55.0));
 }
+
+#[test]
+fn maps_with_unsafe_zones_decals_or_props_are_rejected() {
+    for (pointer, bad) in [
+        ("/city/zones/0/r", 1e9),
+        ("/city/zones/0/r", 0.0),
+        ("/city/zones/0/x", 1e9),
+        ("/city/decals/0/scale", 1e9),
+        ("/city/decals/0/scale", -1.0),
+        ("/city/decals/0/rot", 1e30),
+        ("/city/decals/0/y", 1e39),
+        ("/city/props/0/scale", 0.0),
+        ("/city/props/0/x", -1e9),
+        ("/city/spawn/x", 1e30),
+    ] {
+        let mut maps: serde_json::Value = serde_json::from_str(EMBEDDED_MAPS).unwrap();
+        *maps.pointer_mut(pointer).unwrap() = bad.into();
+        assert!(parse_maps(&maps.to_string()).is_err(), "{pointer} {bad}");
+    }
+}

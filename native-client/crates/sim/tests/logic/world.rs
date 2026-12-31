@@ -1,5 +1,5 @@
 use night_watch_sim::{
-    arsenal::Slot,
+    arsenal::{SharedWeapon, Slot},
     combat::AimMode,
     crowd::{Enemy, EnemyKind},
     events::EventKind,
@@ -341,4 +341,64 @@ fn a_five_minute_city_run_never_breaks_for_any_hero() {
             threads.spawn(move || five_city_minutes(id, seed));
         }
     });
+}
+
+#[test]
+fn stress_mode_ends_when_the_hero_is_walled_in() {
+    let wall = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        let (min, max) = (Vec2::new(x0, y0), Vec2::new(x1, y1));
+        (Rect { min, max }, 3.0)
+    };
+    let box_around_the_spawn = [
+        wall(-2.0, -2.0, 2.0, -1.0),
+        wall(-2.0, 1.0, 2.0, 2.0),
+        wall(-2.0, -2.0, -1.0, 2.0),
+        wall(1.0, -2.0, 2.0, 2.0),
+    ];
+    let mut run = run_on("pella", GameMap::with_solids(20.0, &box_around_the_spawn));
+    run.set_stress(Some(400));
+    assert_eq!(run.crowd.enemies.len(), 400);
+    advance(&mut run, 0.2, Input::default());
+}
+
+#[test]
+fn a_returning_hook_does_not_fly_through_a_building() {
+    let hurt = |height: f32| {
+        let mut run = run_on("pella", walled(height));
+        run.hero.weapon_range = 0.0;
+        run.build.apply(Upgrade::Arm(SharedWeapon::HookBlade));
+        run.player = Vec2::new(0.0, 0.0);
+        run.crowd
+            .enemies
+            .push(Enemy::new(EnemyKind::Brute, Vec2::new(-2.0, 0.0), 1000.0));
+        run.step(DT, &Input::default());
+        assert_eq!(run.shots.len(), 1);
+        run.crowd.enemies[0].pos = Vec2::new(3.4, 0.0);
+        let full = run.crowd.enemies[0].hp;
+        for _ in 0..90 {
+            run.player = Vec2::new(8.0, 0.0);
+            run.crowd.enemies[0].pos = Vec2::new(3.4, 0.0);
+            run.step(DT, &Input::default());
+            run.shots.truncate(1);
+        }
+        full - run.crowd.enemies[0].hp
+    };
+    let (open, closed) = (hurt(0.6), hurt(3.0));
+    assert_eq!(closed, 0.0);
+    assert!(open > 0.0);
+}
+
+#[test]
+fn old_access_cards_come_to_the_hero_when_too_many_lie_around() {
+    let mut run = run_on("pella", GameMap::open(20.0));
+    run.hero.weapon_range = 0.0;
+    for index in 0..9 {
+        let mut elite = Enemy::new(EnemyKind::Elite, Vec2::new(15.0, index as f32), 1.0);
+        elite.hp = 0.0;
+        run.crowd.enemies.push(elite);
+    }
+    run.step(DT, &Input::default());
+    assert_eq!(run.access_cards.len(), 8);
+    assert_eq!(run.offer_source, OfferSource::Access);
+    assert!(run.offer.is_some());
 }

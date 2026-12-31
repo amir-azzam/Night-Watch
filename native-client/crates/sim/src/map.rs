@@ -1,6 +1,6 @@
 use crate::math::Vec2;
 use serde::Deserialize;
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, ops::RangeInclusive, path::PathBuf};
 
 pub const MAP_IDS: [&str; 3] = ["city", "camp", "farm"];
 pub const EMBEDDED_MAPS: &str = include_str!("maps_fallback.json");
@@ -9,6 +9,9 @@ pub const WALL_BODY: f32 = 0.3;
 const UNITS_PER_METRE: f32 = 100.0;
 const SIZE_UNITS: f32 = 4800.0;
 const EDGE_SLACK_UNITS: f32 = 200.0;
+const SCALES: RangeInclusive<f32> = 0.05..=10.0;
+const ZONE_UNITS: RangeInclusive<f32> = 20.0..=1000.0;
+const MAX_TURN: f32 = 100.0;
 const BUCKET: f32 = 1.6;
 const BUCKET_MARGIN: f32 = 1.0;
 const SETTLE_PASSES: usize = 4;
@@ -217,6 +220,23 @@ fn metres(x: f32, y: f32) -> Vec2 {
     (Vec2::new(x, y) - Vec2::new(SIZE_UNITS, SIZE_UNITS) * 0.5) * (1.0 / UNITS_PER_METRE)
 }
 
+fn point_metres(x: f32, y: f32) -> Result<Vec2, String> {
+    let allowed = -EDGE_SLACK_UNITS..=SIZE_UNITS + EDGE_SLACK_UNITS;
+    if allowed.contains(&x) && allowed.contains(&y) {
+        Ok(metres(x, y))
+    } else {
+        Err(format!("the point [{x}, {y}] is not on the map"))
+    }
+}
+
+fn within(name: &str, value: f32, safe: RangeInclusive<f32>) -> Result<f32, String> {
+    if safe.contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("the {name} {value} is not safe"))
+    }
+}
+
 fn rect_metres([x, y, w, h]: [f32; 4]) -> Result<Rect, String> {
     let allowed = -EDGE_SLACK_UNITS..=SIZE_UNITS + EDGE_SLACK_UNITS;
     if !(w > 0.0 && h > 0.0 && [x, y, x + w, y + h].iter().all(|v| allowed.contains(v))) {
@@ -232,7 +252,7 @@ fn build(id: &str, raw: RawMap) -> Result<GameMap, String> {
     let mut map = GameMap::open(SIZE_UNITS / UNITS_PER_METRE / 2.0);
     map.id = id.to_string();
     map.name = raw.name;
-    map.spawn = metres(raw.spawn.x, raw.spawn.y);
+    map.spawn = point_metres(raw.spawn.x, raw.spawn.y)?;
     for patch in raw.ground {
         map.ground.push(Patch {
             kind: file_stem(&patch.texture),
@@ -242,9 +262,9 @@ fn build(id: &str, raw: RawMap) -> Result<GameMap, String> {
     for decal in raw.decals {
         map.decals.push(Decal {
             kind: file_stem(&decal.image),
-            at: metres(decal.x, decal.y),
-            turn: decal.rot,
-            scale: decal.scale,
+            at: point_metres(decal.x, decal.y)?,
+            turn: within("turn", decal.rot, -MAX_TURN..=MAX_TURN)?,
+            scale: within("scale", decal.scale, SCALES)?,
         });
     }
     for prop in raw.props {
@@ -252,15 +272,15 @@ fn build(id: &str, raw: RawMap) -> Result<GameMap, String> {
         map.props.push(Prop {
             height: height_of(&kind),
             kind,
-            at: metres(prop.x, prop.y),
-            scale: prop.scale,
+            at: point_metres(prop.x, prop.y)?,
+            scale: within("scale", prop.scale, SCALES)?,
             solid: prop.collide.map(rect_metres).transpose()?,
         });
     }
     for zone in raw.zones {
         map.zones.push(Zone {
-            at: metres(zone.x, zone.y),
-            radius: zone.r / UNITS_PER_METRE,
+            at: point_metres(zone.x, zone.y)?,
+            radius: within("zone radius", zone.r, ZONE_UNITS)? / UNITS_PER_METRE,
         });
     }
     map.index_solids();

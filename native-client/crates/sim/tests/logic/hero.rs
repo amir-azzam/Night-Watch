@@ -73,6 +73,8 @@ fn weapon_numbers_outside_the_safe_range_are_rejected() {
         ("/weapon/levels/0/cooldown", 1e30),
         ("/weapon/levels/0/damage", 1e39),
         ("/stats/moveSpeed", 1e-44),
+        ("/stats/hitboxRadius", 1e20),
+        ("/stats/hitboxRadius", 1e-20),
         ("/stats/critMultiplier", 1e39),
     ] {
         let json = pella_with(pointer, value.into());

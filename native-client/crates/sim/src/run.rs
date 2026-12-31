@@ -41,6 +41,8 @@ const RETURN_DAMAGE: f32 = 1.5;
 const WALL_GAP: f32 = 0.02;
 const RANDOM_SPOTS: usize = 60;
 const SPIRAL_POINTS: usize = 28_000;
+const SPIRAL_TURNS: usize = 8;
+const MAX_ACCESS_CARDS: usize = 8;
 const FIRESTORM_KILLS: u32 = 3;
 const FIRESTORM_DAMAGE: f32 = 90.0;
 const FIRESTORM_RADIUS: f32 = 1.3;
@@ -164,6 +166,7 @@ pub struct Run {
     pub kills: u32,
     pub gold: u64,
     pub xp: u32,
+    xp_part: f32,
     pub level: u32,
     pub offer: Option<[Upgrade; 3]>,
     pub offer_source: OfferSource,
@@ -218,6 +221,7 @@ impl Run {
             kills: 0,
             gold: 0,
             xp: 0,
+            xp_part: 0.0,
             level: 1,
             offer: None,
             offer_source: OfferSource::Level,
@@ -447,7 +451,11 @@ impl Run {
     }
 
     fn heal(&mut self, amount: f32) {
-        self.hp = (self.hp + amount).min(self.max_hp());
+        self.restore(amount * self.build.healing());
+    }
+
+    fn restore(&mut self, hp: f32) {
+        self.hp = (self.hp + hp).min(self.max_hp());
     }
 
     fn sees(&self, from: Vec2, to: Vec2) -> bool {
@@ -468,12 +476,12 @@ impl Run {
                 let sight = self.hero.weapon_range.max(MELEE_SIGHT);
                 let weapon = self.build.weapon(&self.hero);
                 let widest = sight.max(weapon.area + EnemyKind::MAX_RADIUS);
-                let seen: Vec<usize> = (0..self.crowd.enemies.len())
-                    .filter(|&index| {
-                        let at = self.crowd.enemies[index].pos;
-                        at.distance(self.player) <= widest && self.sees(self.player, at)
-                    })
-                    .collect();
+                let mut seen = std::mem::take(&mut self.found);
+                seen.clear();
+                seen.extend((0..self.crowd.enemies.len()).filter(|&index| {
+                    let at = self.crowd.enemies[index].pos;
+                    at.distance(self.player) <= widest && self.sees(self.player, at)
+                }));
                 let threats = seen.iter().map(|&index| {
                     let enemy = &self.crowd.enemies[index];
                     Threat {
@@ -489,6 +497,7 @@ impl Run {
                     self.target = Some(self.crowd.enemies[seen[target.index]].pos);
                     self.target_in_reach = target.in_reach;
                 }
+                self.found = seen;
                 let direction = self
                     .target
                     .map_or(input.movement, |at| at - self.player)
@@ -525,8 +534,8 @@ impl Run {
             Attack::Burst => self.throw(ShotKind::Flare, weapon, input.aim_offset),
             Attack::Robots => self.throw(ShotKind::Robot, weapon, input.aim_offset),
             Attack::Pulse => {
-                let hits = self.blast(self.player, weapon.area, weapon.damage, self.hero.knockback);
-                self.reward_big_hit(hits);
+                let hit = self.blast(self.player, weapon.area, weapon.damage, self.hero.knockback);
+                self.reward_big_hit(hit.len());
                 self.show(EffectKind::Pulse, self.player, Vec2::X, weapon.area);
             }
         }
@@ -555,7 +564,7 @@ impl Run {
         }
     }
 
-    fn blast(&mut self, at: Vec2, area: f32, damage: f32, knockback: f32) -> usize {
+    fn blast(&mut self, at: Vec2, area: f32, damage: f32, knockback: f32) -> Vec<usize> {
         let mut found = Vec::new();
         self.crowd.near(at, area, &mut found);
         found.retain(|&index| self.sees(at, self.crowd.enemies[index].pos));
@@ -564,7 +573,7 @@ impl Run {
             let away = (self.crowd.enemies[index].pos - at).normalize_or_zero();
             self.strike(index, damage, away, knockback);
         }
-        found.len()
+        found
     }
 
     fn reward_big_hit(&mut self, hits: usize) {
@@ -714,11 +723,7 @@ impl Run {
         let direction = shot.velocity.normalize_or_zero();
         let mut travel = (shot.velocity.length() * dt).min(shot.range_left);
         shot.range_left -= travel;
-        let wall = self
-            .ground
-            .map
-            .shot_stop(from, from + direction * travel)
-            .filter(|_| !shot.returning);
+        let wall = self.ground.map.shot_stop(from, from + direction * travel);
         if let Some(share) = wall {
             travel = (travel * share - WALL_GAP).max(0.0);
             shot.range_left = 0.0;
@@ -749,9 +754,13 @@ impl Run {
                 }
             }
             ShotKind::Bolt | ShotKind::Hook => {
+                let before = shot.struck.len();
                 for &hit in found.iter() {
                     shot.struck.push(self.crowd.enemies[hit].id);
                     self.strike(hit, shot.damage, direction, self.hero.knockback);
+                }
+                if before < BRAWLER_HITS {
+                    self.reward_big_hit(shot.struck.len());
                 }
                 shot.pierce = shot.pierce.saturating_sub(found.len() as u32);
                 if shot.pierce == 0 {
@@ -836,7 +845,7 @@ impl Run {
         if !self.is_over() {
             let regen = self.build.regen();
             if regen > 0.0 {
-                self.heal(regen * dt);
+                self.restore(regen * dt);
             }
         }
     }
@@ -845,12 +854,14 @@ impl Run {
         if self.dash.active() || self.stress.is_some() {
             return;
         }
-        let bites = self.crowd.bite(self.player, self.hero.hitbox);
-        if bites > 0.0 {
-            self.hurt_player(bites);
+        let (damage, biters) = self.crowd.bite(self.player, self.hero.hitbox);
+        if damage > 0.0 {
+            self.hurt_player(damage);
             let thorns = self.build.thorns();
             if thorns > 0.0 {
-                self.blast(self.player, self.hero.hitbox, thorns, 0.0);
+                for index in biters {
+                    self.strike(index, thorns, Vec2::ZERO, 0.0);
+                }
             }
         }
     }
@@ -870,6 +881,10 @@ impl Run {
                 self.blasts.push(at);
             }
             if kind == EnemyKind::Elite && !enemy.hunted {
+                if self.access_cards.len() >= MAX_ACCESS_CARDS {
+                    self.access_cards.remove(0);
+                    self.access_waiting += 1;
+                }
                 self.access_cards.push(at);
             }
         }
@@ -914,7 +929,10 @@ impl Run {
             orb.pos += offset.normalize_or_zero() * travel;
             true
         });
-        self.xp = self.xp.saturating_add(gained);
+        self.xp_part += gained as f32 * self.build.extra_xp();
+        let extra = self.xp_part.floor();
+        self.xp_part -= extra;
+        self.xp = self.xp.saturating_add(gained).saturating_add(extra as u32);
         self.open_offer();
     }
 
@@ -1011,14 +1029,18 @@ impl Run {
     }
 
     fn crowd_places(&self, count: usize) -> Vec<Vec2> {
-        (0..)
+        let places: Vec<Vec2> = (0..SPIRAL_POINTS * SPIRAL_TURNS)
             .map(|index| {
                 let turn = (index / SPIRAL_POINTS) as f32;
                 self.player + spawn_position(index % SPIRAL_POINTS).rotated(turn)
             })
             .filter(|&at| self.can_stand(at))
             .take(count)
-            .collect()
+            .collect();
+        if places.is_empty() {
+            return vec![self.ground.map.spawn; count];
+        }
+        places.iter().copied().cycle().take(count).collect()
     }
 
     pub fn start_stage(&mut self, count: usize, seed: u64) {

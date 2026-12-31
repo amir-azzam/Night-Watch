@@ -329,9 +329,9 @@ impl Crowd {
             });
     }
 
-    pub fn bite(&mut self, player: Vec2, player_radius: f32) -> f32 {
-        let mut total = 0.0;
-        for enemy in &mut self.enemies {
+    pub fn bite(&mut self, player: Vec2, player_radius: f32) -> (f32, Vec<usize>) {
+        let (mut total, mut biters) = (0.0, Vec::new());
+        for (index, enemy) in self.enemies.iter_mut().enumerate() {
             let stats = enemy.kind.stats();
             let reach = player_radius + stats.radius + BITE_REACH;
             if stats.bite > 0.0
@@ -341,9 +341,10 @@ impl Crowd {
             {
                 enemy.bite_wait = stats.bite_seconds;
                 total += stats.bite;
+                biters.push(index);
             }
         }
-        total
+        (total, biters)
     }
 
     pub fn start_slams(&mut self, player: Vec2) -> Vec<Vec2> {

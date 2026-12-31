@@ -1,4 +1,5 @@
 use night_watch_sim::{
+    arsenal::SharedWeapon,
     crowd::{Enemy, EnemyKind},
     gear::{Item, ItemSet, SET_NEED},
     gpu::{GpuClass, quality},
@@ -167,4 +168,98 @@ fn a_firestorm_explodes_on_every_third_kill() {
     };
     assert_eq!(hurt(&[]), 0.0);
     assert!(hurt(&ItemSet::Firestorm.items()[1..]) > 80.0);
+}
+
+#[test]
+fn a_brawler_heals_when_an_arrow_an_aura_or_lightning_hits_four() {
+    let row = |count: usize| -> Vec<(EnemyKind, Vec2, f32)> {
+        (0..count)
+            .map(|i| {
+                let at = Vec2::new(1.1 + i as f32 * 0.2, 0.0);
+                (EnemyKind::Shambler, at, 1000.0)
+            })
+            .collect()
+    };
+    let healed = |id: &str, arm: Option<SharedWeapon>, count: usize| {
+        let mut run = fight(&ItemSet::Brawler.items()[..3], &row(count));
+        run.hero = hero(id);
+        if let Some(weapon) = arm {
+            run.hero.weapon_range = 0.0;
+            run.hero.levels[0].area = 0.05;
+            (0..5).for_each(|_| run.build.apply(Upgrade::Arm(weapon)));
+        }
+        run.hp = 500.0;
+        (0..12).for_each(|_| run.step(0.01, &Input::default()));
+        run.hp - 500.0
+    };
+    for (id, arm) in [
+        ("veskir", None),
+        ("dorrum", Some(SharedWeapon::DamageAura)),
+        ("dorrum", Some(SharedWeapon::ChainLightning)),
+    ] {
+        let (four, three) = (healed(id, arm, 4), healed(id, arm, 3));
+        assert!(four > three + 10.0, "{id} {arm:?}: {four} and {three}");
+    }
+}
+
+#[test]
+fn a_spiked_guard_hurts_the_enemy_that_bit_once_per_bite() {
+    let bites = |items: &[Item]| {
+        let far_biter = (EnemyKind::Shambler, Vec2::new(1.08, 0.0), 1000.0);
+        let mut run = fight(items, &[far_biter]);
+        run.hero.weapon_range = 0.0;
+        run.hero.levels[0].area = 0.05;
+        let full = run.crowd.enemies[0].hp;
+        run.step(0.001, &Input::default());
+        assert!(run.hp < run.max_hp());
+        let first = full - run.crowd.enemies[0].hp;
+        run.step(0.001, &Input::default());
+        (first, full - run.crowd.enemies[0].hp)
+    };
+    assert_eq!(bites(&[]), (0.0, 0.0));
+    let (first, after) = bites(&[Item::SpikedGuard]);
+    assert!((first - 60.0).abs() < 0.1, "{first}");
+    assert_eq!(first, after);
+}
+
+#[test]
+fn gear_at_its_limit_is_offered_only_when_it_helps_a_set() {
+    let veskir = hero("veskir");
+    let offered = |build: &Build| {
+        let mut rng = Rng::new(5);
+        let steel = Upgrade::Gear(Item::SteelCore);
+        (0..3000).any(|_| offer(&veskir, build, &mut rng).contains(&steel))
+    };
+    let mut build = Build::default();
+    assert!(offered(&build));
+    (0..13).for_each(|_| build.apply(Upgrade::Crit));
+    assert_eq!(build.crit_chance(&veskir), 1.0);
+    assert!(!offered(&build));
+    build.apply(Upgrade::Gear(Item::Scope));
+    assert!(offered(&build));
+    let shown = card(&veskir, &build, Upgrade::Gear(Item::SteelCore)).change;
+    assert_eq!(shown, "Now: 100% crit, the limit. Only the set gets better");
+}
+
+#[test]
+fn a_trauma_kit_heals_more_and_a_salvage_magnet_gives_more_xp() {
+    let level_up = |items: &[Item]| {
+        let mut run = fight(items, &[]);
+        run.hp = 100.0;
+        run.drop_orb(run.player, 5);
+        run.step(0.001, &Input::default());
+        run.hp - 100.0
+    };
+    assert!((level_up(&[Item::TraumaKit]) / level_up(&[]) - 1.2).abs() < 0.01);
+    let xp = |items: &[Item]| {
+        let mut run = fight(items, &[]);
+        run.level = 60;
+        for _ in 0..100 {
+            run.drop_orb(run.player, 1);
+            run.step(0.001, &Input::default());
+        }
+        run.xp
+    };
+    assert_eq!(xp(&[]), 100);
+    assert!((105..=106).contains(&xp(&[Item::SalvageMagnet])));
 }

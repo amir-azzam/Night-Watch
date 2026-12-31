@@ -2,6 +2,7 @@ use crate::progression::Upgrade;
 
 pub const TOP_RANK: u8 = 5;
 pub const MAX_SHARED: usize = 3;
+pub const FIRE_TICK: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SharedWeapon {

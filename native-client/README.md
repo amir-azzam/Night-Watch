@@ -69,7 +69,7 @@ A run that used the stress test does not change your records.
 | `--hero <NAME>` | Start a run with one of the ten heroes, for example `pella` or `zesty` |
 | `--map <NAME>` | Use the map `city`, `camp` or `farm`. The default is `city`. |
 | `--low-spec` | Use the low specification preset on any GPU |
-| `--smoke` | Show and check every screen, then exit after 3 seconds. The exit code is not 0 if a screen is missing. |
+| `--smoke` | Show every screen and check the state of the game on each one, then exit after 3 seconds. The exit code is not 0 if a check fails. It does not check the pixels. |
 | `--screenshots <FOLDER>` | Save pictures of the screens. Use it only with `--smoke`. |
 | `--bench` | Measure 400, 1000, 2000 and 4000 enemies on the map while the hero walks, print a table, then exit |
 | `--no-vsync` | Turn off vertical sync. Use it only with `--bench`. |
@@ -146,6 +146,9 @@ cargo +stable-x86_64-pc-windows-msvc build --release -p night-watch-app
 ```
 
 ## Not in this version
+
+Evolved hero weapons get stronger numbers, and some also hit all around or go through more enemies.
+They do not have the other special effects of the web game yet, for example the second explosion of Pella.
 
 There is no audio, no hero ability (Q, E, F, R), no character model, no boss and no network play.
 The heroes, the enemies and the buildings are simple shapes without textures. The benchmark numbers are for these

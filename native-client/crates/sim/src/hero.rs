@@ -9,6 +9,7 @@ pub const EMBEDDED: &str = include_str!("heroes_fallback.json");
 
 const JSON_UNITS_PER_METRE: f32 = 100.0;
 
+const HITBOX_METRES: RangeInclusive<f32> = 0.05..=2.0;
 const RANGE_METRES: RangeInclusive<f32> = 1.0..=30.0;
 const AREA_METRES: RangeInclusive<f32> = 0.05..=10.0;
 const COOLDOWN_SECONDS: RangeInclusive<f32> = 0.05..=30.0;
@@ -233,7 +234,7 @@ impl Hero {
         };
         aims && positive(self.max_hp)
             && positive(self.move_speed)
-            && positive(self.hitbox)
+            && HITBOX_METRES.contains(&self.hitbox)
             && positive(self.pickup_radius)
             && not_negative(self.armor)
             && not_negative(self.crit_chance)

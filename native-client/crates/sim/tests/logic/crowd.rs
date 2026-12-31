@@ -107,9 +107,9 @@ fn crowded_enemies_push_each_other_apart() {
 #[test]
 fn an_enemy_bites_only_in_contact_and_then_waits() {
     let mut crowd = lone(Vec2::new(0.9, 0.0));
-    assert!(crowd.bite(Vec2::ZERO, 0.65) > 0.0);
-    assert_eq!(crowd.bite(Vec2::ZERO, 0.65), 0.0);
-    assert_eq!(lone(Vec2::new(5.0, 0.0)).bite(Vec2::ZERO, 0.65), 0.0);
+    assert!(crowd.bite(Vec2::ZERO, 0.65).0 > 0.0);
+    assert_eq!(crowd.bite(Vec2::ZERO, 0.65).0, 0.0);
+    assert_eq!(lone(Vec2::new(5.0, 0.0)).bite(Vec2::ZERO, 0.65).0, 0.0);
 }
 
 #[test]

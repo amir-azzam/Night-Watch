@@ -171,7 +171,7 @@ fn armor_felt(hero: &Hero, build: &Build) -> f32 {
             .push(Enemy::new(EnemyKind::Brute, Vec2::new(1.0, 0.0), 1000.0));
         run
     };
-    let raw = bitten().crowd.bite(Vec2::ZERO, hero.hitbox);
+    let raw = bitten().crowd.bite(Vec2::ZERO, hero.hitbox).0;
     let mut run = bitten();
     let full = run.hp;
     run.step(TICK, &Input::default());
