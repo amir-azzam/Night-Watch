@@ -1,7 +1,7 @@
 # Night Watch native client
 
 This is a PC version of Night Watch. It is written in Rust. It uses Bevy 0.20 and Vulkan.
-You pick one of four heroes and you stay alive as long as you can.
+You pick one of ten heroes and one of three maps, and you stay alive as long as you can.
 
 ## Play on Windows
 
@@ -39,6 +39,9 @@ Nobody has built or run this program on Linux yet.
 | `W` `A` `S` `D` or the arrow keys | Move |
 | `Space` | Dash. Enemies cannot hurt you during a dash. |
 | `C` | Change between AUTO aim and CURSOR aim |
+| `1` to `9` and `0`, or a click | Pick a hero in the menu |
+| `Tab` | Go to the next map in the menu |
+| `Enter` | Start the run |
 | `1` `2` `3` or a click | Pick a level up card |
 | `Esc` | Pause and resume |
 | `M` | End the run (from the pause screen) |
@@ -48,15 +51,27 @@ The weapon attacks automatically. In AUTO aim, the hero attacks the nearest thre
 In CURSOR aim, the hero attacks in the direction of the mouse.
 A run that used the stress test does not change your records.
 
+## The world
+
+* **Maps:** overrun city streets, camp and farm. The layouts come from `game/shared/data/maps.json`.
+* **Walls:** the hero and the enemies slide along solid objects. Tall objects also stop shots.
+  Enemies find a path around buildings.
+* **Events:** the first event starts after 45 seconds. Hold a zone for 6 seconds, or hunt one marked elite.
+* **Elites:** a red circle shows where an elite will hit the ground. Leave the circle or dash.
+* **Evolutions:** each weapon has one paired upgrade. The card shows the pair.
+  An access card offers the evolution when the weapon is at rank 5 and you have the pair.
+* **Item sets:** three items of a set turn on the set bonus. The left side of the screen counts them.
+
 ## Flags
 
 | Flag | Function |
 |---|---|
-| `--hero <NAME>` | Start a run with `pella`, `dorrum`, `torven` or `zesty` |
+| `--hero <NAME>` | Start a run with one of the ten heroes, for example `pella` or `zesty` |
+| `--map <NAME>` | Use the map `city`, `camp` or `farm`. The default is `city`. |
 | `--low-spec` | Use the low specification preset on any GPU |
-| `--smoke` | Show and check every screen, then exit after 2 seconds. The exit code is not 0 if a screen is missing. |
+| `--smoke` | Show every screen and check the state of the game on each one, then exit after 3 seconds. The exit code is not 0 if a check fails. It does not check the pixels. |
 | `--screenshots <FOLDER>` | Save pictures of the screens. Use it only with `--smoke`. |
-| `--bench` | Measure 400, 1000, 2000 and 4000 enemies, print a table, then exit |
+| `--bench` | Measure 400, 1000, 2000 and 4000 enemies on the map while the hero walks, print a table, then exit |
 | `--no-vsync` | Turn off vertical sync. Use it only with `--bench`. |
 
 ## Weak PCs and integrated GPUs
@@ -102,11 +117,12 @@ The build profiles use `codegen-units = 16` and no LTO for the same reason.
 | `crates/sim` | All game rules. It does not use Bevy. |
 | `crates/app` | The window, the 3D view, the menus and the input |
 
-Hero numbers come from `characters/heroes.json`. The program looks in the folder of the program,
+Hero numbers come from `characters/heroes.json` and map layouts come from `game/shared/data/maps.json`.
+The program looks in the folder of the program,
 then in the working folder and its parent folders.
 A weapon can have the optional fields `arcDegrees` and `knockback` (in the distance units of the file).
 Without them, the program reads the numbers in the `behavior` text, then a table for each hero in `hero.rs`.
-If the file is missing or damaged, or if a number is not safe, the program uses a copy that is inside the program.
+If a file is missing or damaged, or if a number is not safe, the program uses a copy that is inside the program.
 
 The save file is `night_watch_save.json`:
 
@@ -131,4 +147,9 @@ cargo +stable-x86_64-pc-windows-msvc build --release -p night-watch-app
 
 ## Not in this version
 
+Evolved hero weapons get stronger numbers, and some also hit all around or go through more enemies.
+They do not have the other special effects of the web game yet, for example the second explosion of Pella.
+
 There is no audio, no hero ability (Q, E, F, R), no character model, no boss and no network play.
+The heroes, the enemies and the buildings are simple shapes without textures. The benchmark numbers are for these
+simple shapes. They do not show the speed of the game with the real Night Watch models, textures and effects.

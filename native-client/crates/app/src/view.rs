@@ -1,6 +1,8 @@
 use crate::{
+    city::{self, Scenery},
     game::{Phase, Session},
     gpu::Gpu,
+    markers::{self, ABOVE_BUILDINGS},
 };
 use bevy::{
     light::{CascadeShadowConfigBuilder, NotShadowCaster},
@@ -10,9 +12,9 @@ use bevy::{
 use night_watch_sim::{
     combat::AimMode,
     crowd::EnemyKind,
-    hero::Attack,
+    map::GameMap,
     math::Vec2 as Flat,
-    run::{ARENA_HALF, EffectKind, ShotKind},
+    run::{EffectKind, ShotKind},
     waves::MAX_ALIVE,
 };
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -21,7 +23,7 @@ const PITCH_DEGREES: f32 = 55.0;
 const FOV_DEGREES: f32 = 30.0;
 const CAMERA_DISTANCE: f32 = 26.0;
 const RETICLE_LIFT: f32 = 2.0;
-const GRID_METRES: i32 = 3;
+const GHOST_ALPHA: f32 = 0.6;
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ViewSystems;
@@ -34,12 +36,18 @@ struct Looks {
     enemy: Handle<Mesh>,
     bolt: Handle<Mesh>,
     flare: Handle<Mesh>,
+    robot: Handle<Mesh>,
+    hook: Handle<Mesh>,
+    zap: Handle<Mesh>,
     disc: Handle<Mesh>,
+    ring: Handle<Mesh>,
     sector: Handle<Mesh>,
-    kinds: [Handle<StandardMaterial>; 3],
+    kinds: [Handle<StandardMaterial>; 4],
     struck: Handle<StandardMaterial>,
     burst: Handle<StandardMaterial>,
     slash: Handle<StandardMaterial>,
+    slam: Handle<StandardMaterial>,
+    zap_glow: Handle<StandardMaterial>,
     death: Handle<StandardMaterial>,
 }
 
@@ -62,6 +70,9 @@ struct EffectSlot(usize);
 struct HeroRig(String);
 
 #[derive(Component)]
+struct HeroGhost;
+
+#[derive(Component)]
 struct HeroRing;
 
 #[derive(Component)]
@@ -79,7 +90,7 @@ pub fn add_systems(app: &mut App) {
         .add_systems(
             Update,
             (
-                (dress_hero, grow_enemy_pool),
+                (dress_map, dress_hero, grow_enemy_pool),
                 (
                     place_hero,
                     place_camera,
@@ -88,6 +99,7 @@ pub fn add_systems(app: &mut App) {
                     place_orbs,
                     place_shots,
                     place_effects,
+                    markers::place,
                 ),
             )
                 .chain()
@@ -137,7 +149,7 @@ fn body(radius: f32, height: f32) -> Mesh {
         .translated_by(Vec3::Y * (radius + height / 2.0))
 }
 
-fn flat_on_ground(mesh: impl MeshBuilder) -> Mesh {
+pub fn flat_on_ground(mesh: impl MeshBuilder) -> Mesh {
     mesh.build()
         .rotated_by(Quat::from_rotation_y(PI) * Quat::from_rotation_x(-FRAC_PI_2))
 }
@@ -198,6 +210,67 @@ fn hero_meshes(id: &str) -> (Mesh, Mesh) {
                 [block([0.12, 0.35, 0.15], [0.25, 0.85, 0.6])],
             ),
         ),
+        "sivra" => (
+            merged(
+                body(0.28, 0.8),
+                [
+                    ball(0.24, [0.0, 1.6, 0.0]),
+                    block([0.62, 0.7, 0.4], [0.0, 1.0, -0.38]),
+                ],
+            ),
+            block([0.2, 0.24, 0.9], [0.32, 1.0, 0.55]),
+        ),
+        "brontel" => (
+            merged(
+                body(0.45, 0.7),
+                [
+                    ball(0.26, [0.0, 1.65, 0.0]),
+                    block([1.1, 0.4, 0.55], [0.0, 1.2, 0.0]),
+                ],
+            ),
+            block([1.4, 1.25, 0.14], [0.0, 0.85, 0.65]),
+        ),
+        "ombru" => (
+            merged(
+                Mesh::from(Cone::new(0.6, 1.4)).translated_by(Vec3::new(0.0, 0.7, 0.0)),
+                [ball(0.28, [0.0, 1.55, 0.0])],
+            ),
+            Mesh::from(Torus::new(0.5, 0.64)).translated_by(Vec3::new(0.0, 0.65, 0.0)),
+        ),
+        "veskir" => (
+            merged(
+                body(0.24, 0.9),
+                [
+                    ball(0.22, [0.0, 1.7, 0.0]),
+                    block([0.2, 0.8, 0.2], [0.0, 1.1, -0.32]),
+                ],
+            ),
+            merged(
+                block([1.7, 0.08, 0.1], [0.0, 1.1, 0.5]),
+                [block([0.05, 0.05, 1.1], [0.0, 1.1, 0.75])],
+            ),
+        ),
+        "nacreth" => (
+            merged(
+                body(0.3, 0.75),
+                [ball(0.26, [0.0, 1.6, 0.0]), ball(0.36, [0.0, 1.0, -0.42])],
+            ),
+            block([0.3, 0.3, 1.1], [0.35, 1.0, 0.5]),
+        ),
+        "tullo" => (
+            merged(
+                body(0.26, 0.7),
+                [
+                    ball(0.26, [0.0, 1.5, 0.0]),
+                    block([0.34, 0.24, 0.44], [-0.75, 0.25, 0.1]),
+                    block([0.34, 0.24, 0.44], [0.75, 0.25, 0.1]),
+                ],
+            ),
+            merged(
+                block([0.07, 0.07, 1.7], [0.35, 1.0, 0.6]),
+                [block([0.4, 0.1, 0.24], [0.35, 1.0, 1.45])],
+            ),
+        ),
         _ => (
             merged(
                 body(0.23, 0.85),
@@ -216,36 +289,14 @@ pub fn hero_color(id: &str) -> Color {
         "pella" => Color::srgb(0.80, 0.55, 1.0),
         "dorrum" => Color::srgb(1.0, 0.68, 0.15),
         "torven" => Color::srgb(0.35, 0.70, 1.0),
+        "sivra" => Color::srgb(0.38, 0.88, 0.45),
+        "brontel" => Color::srgb(0.38, 0.56, 1.0),
+        "ombru" => Color::srgb(1.0, 0.56, 0.22),
+        "veskir" => Color::srgb(0.72, 0.58, 1.0),
+        "nacreth" => Color::srgb(0.45, 0.88, 1.0),
+        "tullo" => Color::srgb(0.75, 0.92, 0.28),
         _ => Color::srgb(0.45, 1.0, 0.80),
     }
-}
-
-fn grid_mesh() -> Mesh {
-    let half = ARENA_HALF as i32;
-    let long = ARENA_HALF * 2.0;
-    let lines = (-half..=half)
-        .step_by(GRID_METRES as usize)
-        .flat_map(|step| {
-            let step = step as f32;
-            [
-                block([0.05, 0.01, long], [step, 0.01, 0.0]),
-                block([long, 0.01, 0.05], [0.0, 0.01, step]),
-            ]
-        });
-    merged(block([0.01, 0.01, 0.01], [0.0; 3]), lines)
-}
-
-fn border_mesh() -> Mesh {
-    let edge = ARENA_HALF + 0.9;
-    let long = edge * 2.0 + 0.4;
-    merged(
-        block([long, 0.9, 0.4], [0.0, 0.45, edge]),
-        [
-            block([long, 0.9, 0.4], [0.0, 0.45, -edge]),
-            block([0.4, 0.9, long], [edge, 0.45, 0.0]),
-            block([0.4, 0.9, long], [-edge, 0.45, 0.0]),
-        ],
-    )
 }
 
 fn arrow_mesh() -> Mesh {
@@ -290,6 +341,7 @@ pub fn setup(
         lit(Color::srgb(0.80, 0.10, 0.08)),
         lit(Color::srgb(1.0, 0.27, 0.12)),
         lit(Color::srgb(0.52, 0.02, 0.08)),
+        lit(Color::srgb(0.90, 0.05, 0.30)),
     ];
     let mut glow = |color: Color| {
         materials.add(StandardMaterial {
@@ -310,16 +362,6 @@ pub fn setup(
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(160.0, 160.0))),
         MeshMaterial3d(ground),
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(grid_mesh())),
-        MeshMaterial3d(glow(Color::srgb(0.20, 0.26, 0.36))),
-        NotShadowCaster,
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(border_mesh())),
-        MeshMaterial3d(glow(Color::srgb(0.35, 0.65, 0.95))),
-        NotShadowCaster,
     ));
     commands.spawn((
         HeroRig::default(),
@@ -352,12 +394,24 @@ pub fn setup(
         enemy: meshes.add(enemy_mesh()),
         bolt: meshes.add(block([0.12, 0.12, 0.9], [0.0; 3])),
         flare: meshes.add(ball(0.2, [0.0; 3])),
+        robot: meshes.add(merged(
+            block([0.34, 0.2, 0.44], [0.0; 3]),
+            [block([0.08, 0.1, 0.3], [0.0, 0.0, 0.3])],
+        )),
+        hook: meshes.add(merged(
+            block([0.7, 0.06, 0.16], [0.0; 3]),
+            [block([0.16, 0.06, 0.7], [0.0; 3])],
+        )),
+        zap: meshes.add(block([0.09, 0.09, 1.0], [0.0, 0.0, 0.5])),
         disc: meshes.add(flat_on_ground(Circle::new(1.0).mesh())),
+        ring: meshes.add(flat_on_ground(Annulus::new(0.8, 1.0).mesh())),
         sector: meshes.add(flat_on_ground(CircularSector::new(1.0, FRAC_PI_2).mesh())),
         kinds,
         struck: white,
         burst: glow(Color::srgba(1.0, 0.75, 0.25, 0.55)),
         slash: glow(Color::srgba(0.85, 0.97, 1.0, 0.45)),
+        slam: glow(Color::srgba(1.0, 0.25, 0.1, 0.6)),
+        zap_glow: glow(Color::srgb(0.6, 0.88, 1.0)),
         death: glow(Color::srgba(0.95, 0.12, 0.08, 0.5)),
     };
 
@@ -429,6 +483,29 @@ fn camera_place(focus: Flat) -> Transform {
     Transform::from_translation(focus + camera_back() * CAMERA_DISTANCE).looking_at(focus, Vec3::Y)
 }
 
+pub fn hides_hero(map: &GameMap, at: Flat) -> bool {
+    map.hides(at, PITCH_DEGREES)
+}
+
+fn dress_map(
+    mut commands: Commands,
+    session: Res<Session>,
+    scenery: Query<Entity, With<Scenery>>,
+    mut shown: Local<String>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let map = &session.run.ground.map;
+    if *shown == map.id {
+        return;
+    }
+    shown.clone_from(&map.id);
+    for entity in &scenery {
+        commands.entity(entity).despawn();
+    }
+    city::build(&mut commands, map, &mut meshes, &mut materials);
+}
+
 fn dress_hero(
     mut commands: Commands,
     session: Res<Session>,
@@ -457,14 +534,31 @@ fn dress_hero(
         perceptual_roughness: 0.5,
         ..default()
     });
+    let ghost = materials.add(StandardMaterial {
+        base_color: color.with_alpha(GHOST_ALPHA),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        depth_bias: ABOVE_BUILDINGS,
+        ..default()
+    });
+    let (body, weapon) = (meshes.add(body), meshes.add(weapon));
     commands
         .entity(entity)
         .despawn_children()
         .with_children(|parts| {
-            parts.spawn((Mesh3d(meshes.add(body)), MeshMaterial3d(body_material)));
-            parts.spawn((Mesh3d(meshes.add(weapon)), MeshMaterial3d(weapon_material)));
+            for shape in [&body, &weapon] {
+                parts.spawn((
+                    HeroGhost,
+                    Mesh3d(shape.clone()),
+                    MeshMaterial3d(ghost.clone()),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                ));
+            }
+            parts.spawn((Mesh3d(body), MeshMaterial3d(body_material)));
+            parts.spawn((Mesh3d(weapon), MeshMaterial3d(weapon_material)));
         });
-    if let Attack::Arc { half_angle } = hero.attack {
+    if let Some(half_angle) = session.run.swing_half_angle() {
         let sector = flat_on_ground(CircularSector::new(1.0, half_angle).mesh());
         if let Err(error) = meshes.insert(looks.sector.id(), sector) {
             warn!("the slash shape was not updated: {error}");
@@ -490,7 +584,7 @@ fn grow_enemy_pool(
     pool.0 = pool.0.max(wanted);
 }
 
-fn show(visibility: &mut Mut<Visibility>, visible: bool) {
+pub fn show(visibility: &mut Mut<Visibility>, visible: bool) {
     visibility.set_if_neq(if visible {
         Visibility::Inherited
     } else {
@@ -502,8 +596,13 @@ fn place_hero(
     session: Res<Session>,
     rig: Single<&mut Transform, (With<HeroRig>, Without<HeroRing>)>,
     ring: Single<&mut Transform, (With<HeroRing>, Without<HeroRig>)>,
+    mut ghosts: Query<&mut Visibility, With<HeroGhost>>,
 ) {
     let run = &session.run;
+    let hidden = hides_hero(&run.ground.map, run.player);
+    for mut ghost in &mut ghosts {
+        show(&mut ghost, hidden);
+    }
     let (mut rig, mut ring) = (rig.into_inner(), ring.into_inner());
     rig.translation = world(run.player, 0.0);
     rig.rotation = facing(run.facing);
@@ -566,6 +665,7 @@ fn place_enemies(
             EnemyKind::Shambler => (Vec3::ONE, 0),
             EnemyKind::Runner => (Vec3::new(0.8, 0.85, 1.15), 1),
             EnemyKind::Brute => (Vec3::new(1.85, 1.6, 1.7), 2),
+            EnemyKind::Elite => (Vec3::new(2.6, 2.1, 2.4), 3),
         };
         let bob = (clock + slot.0 as f32).sin().abs() * 0.08;
         *transform = Transform {
@@ -612,6 +712,8 @@ fn place_shots(
             let look = match shot.kind {
                 ShotKind::Bolt => &looks.bolt,
                 ShotKind::Flare => &looks.flare,
+                ShotKind::Robot => &looks.robot,
+                ShotKind::Hook => &looks.hook,
             };
             if mesh.0 != *look {
                 mesh.0 = look.clone();
@@ -641,12 +743,26 @@ fn place_effects(
         let (shape, look, size) = match effect.kind {
             EffectKind::Burst => (&looks.disc, &looks.burst, 0.5 + 0.5 * progress),
             EffectKind::Slash => (&looks.sector, &looks.slash, 0.8 + 0.2 * progress),
+            EffectKind::Pulse => (&looks.ring, &looks.slash, 0.6 + 0.4 * progress),
+            EffectKind::Slam => (&looks.disc, &looks.slam, 0.9 + 0.1 * progress),
+            EffectKind::Zap => (&looks.zap, &looks.zap_glow, 1.0),
             EffectKind::Death => (&looks.disc, &looks.death, 1.0 - progress),
         };
         *transform = Transform {
-            translation: world(effect.pos, 0.12 + slot.0 as f32 * 0.001),
+            translation: world(
+                effect.pos,
+                if effect.kind == EffectKind::Zap {
+                    1.0
+                } else {
+                    0.12 + slot.0 as f32 * 0.001
+                },
+            ),
             rotation: facing(effect.direction),
-            scale: Vec3::splat(effect.radius * size),
+            scale: if effect.kind == EffectKind::Zap {
+                Vec3::new(1.0, 1.0, effect.radius)
+            } else {
+                Vec3::splat(effect.radius * size)
+            },
         };
         if mesh.0 != *shape {
             mesh.0 = shape.clone();

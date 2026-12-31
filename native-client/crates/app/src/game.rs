@@ -7,16 +7,19 @@ use night_watch_sim::{
     combat::{AimMode, ground_point},
     gpu::{Limits, next_stress},
     hero::{Hero, load_roster},
+    map::{GameMap, load_maps},
     math::Vec2 as Flat,
     run::{Input, Run},
     save::{self, SaveData},
 };
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
+    sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 const BENCH_SEED: u64 = 1;
+const PATROL_TURN: f32 = 0.35;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Phase {
@@ -29,6 +32,8 @@ pub enum Phase {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
     PickHero(usize),
+    PickMap(usize),
+    NextMap,
     Play,
     ChooseCard(usize),
     TogglePause,
@@ -42,6 +47,8 @@ pub struct Session {
     pub phase: Phase,
     pub roster: Vec<Hero>,
     pub picked: usize,
+    pub maps: Vec<Arc<GameMap>>,
+    pub picked_map: usize,
     pub run: Run,
     pub records: SaveData,
     pub cursor: Option<Flat>,
@@ -57,6 +64,8 @@ impl Session {
         let choosing = self.run.offer.is_some();
         match action {
             Action::PickHero(index) => self.phase == Phase::Menu && index < self.roster.len(),
+            Action::PickMap(index) => self.phase == Phase::Menu && index < self.maps.len(),
+            Action::NextMap => self.phase == Phase::Menu,
             Action::Play => matches!(self.phase, Phase::Menu | Phase::Over),
             Action::ChooseCard(_) => fighting && choosing,
             Action::TogglePause => matches!(self.phase, Phase::Playing | Phase::Paused),
@@ -72,6 +81,14 @@ impl Session {
         match action {
             Action::PickHero(index) => {
                 self.picked = index;
+                self.reset_run();
+            }
+            Action::PickMap(index) => {
+                self.picked_map = index;
+                self.reset_run();
+            }
+            Action::NextMap => {
+                self.picked_map = (self.picked_map + 1) % self.maps.len();
                 self.reset_run();
             }
             Action::Play => {
@@ -110,7 +127,8 @@ impl Session {
     fn reset_run(&mut self) {
         let aim_mode = self.run.aim_mode;
         let hero = self.roster[self.picked].clone();
-        self.run = Run::new(hero, self.limits, seed());
+        let map = self.maps[self.picked_map].clone();
+        self.run = Run::on_map(hero, self.limits, seed(), map);
         self.run.aim_mode = aim_mode;
         self.recorded = false;
     }
@@ -144,23 +162,33 @@ fn exe_folder() -> PathBuf {
         .unwrap_or_default()
 }
 
-fn roster_paths() -> Vec<PathBuf> {
+fn data_paths(folder: &Path, file: &str) -> Vec<PathBuf> {
     let exe_folder = exe_folder();
-    let mut paths = vec![exe_folder.join("heroes.json")];
+    let mut paths = vec![exe_folder.join(file)];
     let working_folder = std::env::current_dir().unwrap_or_default();
     for start in [&working_folder, &exe_folder] {
         paths.extend(
             start
                 .ancestors()
-                .map(|folder| folder.join("characters").join("heroes.json")),
+                .map(|parent| parent.join(folder).join(file)),
         );
     }
     paths
 }
 
 pub fn start(mut commands: Commands, args: Res<Args>, gpu: Res<Gpu>) {
-    let (roster, source) = load_roster(&roster_paths());
+    let (roster, source) = load_roster(&data_paths(Path::new("characters"), "heroes.json"));
     info!("heroes: {source:?}");
+    let map_folder = Path::new("game").join("shared").join("data");
+    let (maps, source) = load_maps(&data_paths(&map_folder, "maps.json"));
+    info!("maps: {source:?}");
+    let maps: Vec<Arc<GameMap>> = maps.into_iter().map(Arc::new).collect();
+    let picked_map = args
+        .0
+        .map
+        .as_ref()
+        .and_then(|id| maps.iter().position(|map| &map.id == id))
+        .unwrap_or(0);
     let picked = args
         .0
         .hero
@@ -186,9 +214,16 @@ pub fn start(mut commands: Commands, args: Res<Args>, gpu: Res<Gpu>) {
     };
     let mut session = Session {
         phase: Phase::Menu,
-        run: Run::new(roster[picked].clone(), limits, seed()),
+        run: Run::on_map(
+            roster[picked].clone(),
+            limits,
+            seed(),
+            maps[picked_map].clone(),
+        ),
         roster,
         picked,
+        maps,
+        picked_map,
         records,
         cursor: None,
         limits,
@@ -214,6 +249,12 @@ pub fn control(
         KeyCode::Digit2,
         KeyCode::Digit3,
         KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
+        KeyCode::Digit0,
     ]
     .into_iter()
     .position(|key| keys.just_pressed(key));
@@ -229,6 +270,7 @@ pub fn control(
         }
     }
     for (key, action) in [
+        (KeyCode::Tab, Action::NextMap),
         (KeyCode::Enter, Action::Play),
         (KeyCode::Escape, Action::TogglePause),
         (KeyCode::KeyM, Action::ToMenu),
@@ -289,7 +331,16 @@ pub fn simulate(
             dash: keys.just_pressed(KeyCode::Space),
             aim_offset,
         };
-        let input = if live { controls } else { Input::default() };
+        let input = if live {
+            controls
+        } else if args.0.bench {
+            Input {
+                movement: Flat::from_angle(session.run.seconds * PATROL_TURN),
+                ..Input::default()
+            }
+        } else {
+            Input::default()
+        };
         session.run.step(time.delta_secs(), &input);
         if session.run.is_over() {
             session.record_run();
@@ -318,17 +369,22 @@ mod tests {
     use night_watch_sim::{
         gpu::{GpuClass, quality},
         hero::{EMBEDDED, parse_roster},
+        map::{EMBEDDED_MAPS, parse_maps},
     };
 
     #[test]
     fn a_bench_stage_restarts_the_run_that_is_already_playing() {
         let roster = parse_roster(EMBEDDED).unwrap();
         let limits = quality(GpuClass::Integrated, false).limits;
+        let maps = parse_maps(EMBEDDED_MAPS).unwrap();
+        let maps: Vec<Arc<GameMap>> = maps.into_iter().map(Arc::new).collect();
         let mut session = Session {
             phase: Phase::Menu,
-            run: Run::new(roster[0].clone(), limits, 1),
+            run: Run::on_map(roster[0].clone(), limits, 1, maps[0].clone()),
             roster,
             picked: 0,
+            maps,
+            picked_map: 0,
             records: SaveData::default(),
             cursor: None,
             limits,
@@ -342,6 +398,7 @@ mod tests {
             assert_eq!(session.run.seconds, 0.0);
             assert_eq!(session.run.stress(), Some(count));
             assert_eq!(session.run.crowd.enemies.len(), count);
+            assert_eq!(session.run.ground.map.id, "city");
             session.run.seconds = 31.0;
         }
     }

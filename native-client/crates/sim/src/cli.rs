@@ -1,11 +1,13 @@
-use crate::hero::PLAYABLE;
+use crate::{hero::PLAYABLE, map::MAP_IDS};
 
 pub const USAGE: &str = "\
 Usage: night-watch-app [flags]
-  --hero <pella|dorrum|torven|zesty>  start a run with this hero
+  --hero <name>                       start a run with this hero: pella, dorrum, torven,
+                                      zesty, sivra, brontel, ombru, veskir, nacreth, tullo
+  --map <city|camp|farm>              use this map (the default is city)
   --low-spec                          use the low VRAM preset on any GPU
-  --smoke                             show every screen for 2 seconds, then exit
-  --bench                             measure 400 to 4000 enemies, then exit
+  --smoke                             show every screen for 3 seconds, then exit
+  --bench                             measure 400 to 4000 enemies on the map, then exit
   --no-vsync                          turn off vsync (only with --bench)
   --screenshots <folder>              save pictures of the screens (only with --smoke)";
 
@@ -16,6 +18,7 @@ pub struct Options {
     pub no_vsync: bool,
     pub low_spec: bool,
     pub hero: Option<String>,
+    pub map: Option<String>,
     pub screenshots: Option<String>,
 }
 
@@ -35,6 +38,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             "--no-vsync" => options.no_vsync = true,
             "--low-spec" => options.low_spec = true,
             "--hero" => options.hero = Some(hero_id(args.next())?),
+            "--map" => options.map = Some(map_id(args.next())?),
             "--screenshots" => {
                 options.screenshots = Some(args.next().ok_or("--screenshots needs a folder")?);
             }
@@ -51,6 +55,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
         return Err("--screenshots works only with --smoke".into());
     }
     Ok(options)
+}
+
+fn map_id(name: Option<String>) -> Result<String, String> {
+    let name = name.ok_or("--map needs a name")?.to_lowercase();
+    if MAP_IDS.contains(&name.as_str()) {
+        Ok(name)
+    } else {
+        Err(format!("unknown map {name}\n{USAGE}"))
+    }
 }
 
 fn hero_id(name: Option<String>) -> Result<String, String> {

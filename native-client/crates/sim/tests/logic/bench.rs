@@ -63,6 +63,17 @@ fn command_line_flags_are_read() {
 }
 
 #[test]
+fn a_map_and_any_hero_can_be_picked() {
+    let o = args(&["--map", "Camp", "--hero", "veskir"]).unwrap();
+    assert_eq!(
+        (o.map.as_deref(), o.hero.as_deref()),
+        (Some("camp"), Some("veskir"))
+    );
+    assert!(args(&["--map"]).is_err());
+    assert!(args(&["--map", "moon"]).is_err());
+}
+
+#[test]
 fn bad_flags_are_rejected() {
     for bad in [
         &["--nope"][..],

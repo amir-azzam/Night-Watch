@@ -24,3 +24,11 @@ pub fn kind_for(seconds: f32, roll: f32) -> EnemyKind {
         EnemyKind::Shambler
     }
 }
+
+pub fn elite_time(index: usize) -> f32 {
+    if index < 5 {
+        60.0 * (index as f32 + 1.0)
+    } else {
+        300.0 + 40.0 * (index as f32 - 4.0)
+    }
+}

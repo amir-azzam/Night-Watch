@@ -181,14 +181,18 @@ fn normal_play_fills_the_wave_target_and_never_passes_it_or_the_budget() {
             ..limits()
         };
         let mut run = Run::new(hero, cap, 1);
+        let regulars = |run: &Run| {
+            let regular = |e: &&Enemy| e.kind != EnemyKind::Elite;
+            run.crowd.enemies.iter().filter(regular).count()
+        };
         let ceiling = |run: &Run| target_alive(run.seconds).min(budget);
         while run.seconds < 60.0 {
             run.step(DT, &Input::default());
             run.hp = run.max_hp();
-            assert!(run.crowd.enemies.len() <= ceiling(&run), "{}", run.seconds);
+            assert!(regulars(&run) <= ceiling(&run), "{}", run.seconds);
         }
         assert_eq!(run.kills, 0);
-        assert_eq!(run.crowd.enemies.len(), ceiling(&run));
+        assert_eq!(regulars(&run), ceiling(&run));
     }
 }
 
