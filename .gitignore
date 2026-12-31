@@ -4,3 +4,29 @@ game/data/
 *.log
 .DS_Store
 __pycache__/
+
+# Dependencies and web build
+game/node_modules/
+
+# Rust build output
+**/target/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# OS junk
+Thumbs.db
+
+# IDE folders
+.vscode/
+.idea/
+
+# Test and performance temp output
+coverage/
+test-results/
+tmp/
+*.tmp
+*.cpuprofile
+*.heapsnapshot
