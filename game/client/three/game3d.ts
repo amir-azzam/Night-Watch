@@ -548,7 +548,7 @@ export class Renderer3D implements Renderer {
       this.overlay.bar(e.x, e.y, up, 44, e.extra / 100, '#d0564a');
     }
 
-    const growth = DIFFICULTY.story.hp * hpGrowth(latest.time / 60);
+    const growth = DIFFICULTY[latest.difficulty].hp * hpGrowth(latest.time / 60);
     for (const hit of this.horde.damage) {
       const lost = hit.lost * ENEMIES[hit.type].hp * growth;
       this.overlay.hurt(hit.x, hit.y, this.horde.heightOf(hit.type), lost, hit.id, hit.type === 'brute');

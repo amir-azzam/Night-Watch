@@ -4,7 +4,7 @@ import { ITEMS, ITEM_DROPS, SHOP, type StatOp } from '../../shared/data/design';
 import { DEFAULT_MAP, MAPS, type EventZone, type MapDef } from '../../shared/data/map';
 import { BOON_TABLE, cardKey } from '../../shared/data/cards';
 import {
-  CARDS_PER_PICK, CARD_HISTORY, COUNTDOWN_SECONDS, FULL_RUN_SECONDS, PICK_SECONDS, cardsForPick,
+  CARDS_PER_PICK, CARD_HISTORY, COUNTDOWN_SECONDS, FULL_RUN_SECONDS, PICK_SECONDS, cardsForPick, type Difficulty,
 } from '../../shared/data/rules';
 import { signatureOf } from '../../shared/data/weapons';
 import type { Fx } from '../../shared/protocol';
@@ -36,6 +36,7 @@ export interface WorldOptions {
   seed?: number;
   runSeconds?: number;
   map?: MapDef;
+  difficulty?: Difficulty;
 }
 
 function mulberry32(seed: number) {
@@ -54,6 +55,7 @@ export class World {
   tick = 0;
   readonly bossAt: number;
   readonly map: MapDef;
+  readonly difficulty: Difficulty;
   readonly rng: () => number;
   /** Team size when the run started. Scaling stays put when someone leaves. */
   playerCount = 1;
@@ -98,6 +100,7 @@ export class World {
     this.rng = mulberry32(opts.seed ?? 1);
     this.bossAt = opts.runSeconds ?? FULL_RUN_SECONDS;
     this.map = opts.map ?? MAPS[DEFAULT_MAP];
+    this.difficulty = opts.difficulty ?? 'story';
   }
 
   newId() {

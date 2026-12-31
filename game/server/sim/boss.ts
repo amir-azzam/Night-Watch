@@ -70,7 +70,8 @@ export function spawnBoss(world: World) {
 export const enrageCountdown = (b: BossState) =>
   Math.max(0, (b.enraged ? b.enrageAfter + b.enrageDuration : b.enrageAfter) - b.age);
 
-const damageFor = (b: BossState, base: number) => base * (b.enraged ? BOSS.enrageMultiplier : 1) * DIFFICULTY.story.spell;
+const damageFor = (world: World, b: BossState, base: number) =>
+  base * (b.enraged ? BOSS.enrageMultiplier : 1) * DIFFICULTY[world.difficulty].spell;
 
 export function onNestDestroyed(world: World) {
   const b = world.boss;
@@ -146,7 +147,7 @@ function barrage(world: World, b: BossState, players: Player[]) {
       fire: () => {
         world.fx.push({ k: 'boom', x, y, r: BOSS.barrageRadius, o: 0, ct: circleType('warnBoss') });
         for (const o of world.players) {
-          if (dist2(o.x, o.y, x, y) <= BOSS.barrageRadius ** 2) damagePlayer(world, o, damageFor(b, BOSS.barrageDamage));
+          if (dist2(o.x, o.y, x, y) <= BOSS.barrageRadius ** 2) damagePlayer(world, o, damageFor(world, b, BOSS.barrageDamage));
         }
       },
     });
@@ -167,7 +168,7 @@ function sweepClaw(world: World, b: BossState, players: Player[]) {
         world.fx.push({ k: 'cone', x: bx, y: by, r: BOSS.sweepRange, a, arc, o: 0, ct: circleType('warnBoss') });
         for (const o of world.players) {
           if (dist2(o.x, o.y, bx, by) > (BOSS.sweepRange + BODY) ** 2) continue;
-          if (angleDiff(Math.atan2(o.y - by, o.x - bx), a) <= arc / 2) damagePlayer(world, o, damageFor(b, BOSS.sweepDamage));
+          if (angleDiff(Math.atan2(o.y - by, o.x - bx), a) <= arc / 2) damagePlayer(world, o, damageFor(world, b, BOSS.sweepDamage));
         }
         if (again) swipe(a + Math.PI, false);
       },
@@ -205,7 +206,7 @@ function sporeWall(world: World, b: BossState) {
             const along = (o.x - z.x) * Math.cos(line) + (o.y - z.y) * Math.sin(line);
             if (Math.abs(along - gap) <= BOSS.wallGap / 2) continue;
             crossed.add(o.id);
-            damagePlayer(world, o, damageFor(b, BOSS.wallDamage));
+            damagePlayer(world, o, damageFor(world, b, BOSS.wallDamage));
           }
         },
       });
@@ -338,7 +339,7 @@ export function updateBoss(world: World, dt: number) {
       const t = Math.max(0, Math.min(1, ((p.x - x) * sx + (p.y - y) * sy) / (sx * sx + sy * sy || 1)));
       if (Math.hypot(p.x - (x + sx * t), p.y - (y + sy * t)) > BOSS.chargeWidth / 2 + BODY) continue;
       mode.hit.add(p.id);
-      damagePlayer(world, p, damageFor(b, BOSS.chargeDamage));
+      damagePlayer(world, p, damageFor(world, b, BOSS.chargeDamage));
       const side = (p.x - nx) * -mode.dy + (p.y - ny) * mode.dx >= 0 ? 1 : -1;
       knockBack(world, p, (mode.dx * 0.5 - mode.dy * side) * BOSS.knockback, (mode.dy * 0.5 + mode.dx * side) * BOSS.knockback);
     }
@@ -359,7 +360,7 @@ export function updateBoss(world: World, dt: number) {
   pool.contactCd[b.idx] -= dt;
   if (pool.contactCd[b.idx] <= 0 && d <= 190) {
     pool.contactCd[b.idx] = 0.8;
-    const amount = BOSS.contact * (b.enraged ? BOSS.enrageMultiplier : 1) * DIFFICULTY.story.attack;
+    const amount = BOSS.contact * (b.enraged ? BOSS.enrageMultiplier : 1) * DIFFICULTY[world.difficulty].attack;
     damagePlayer(world, best, amount, { enemy: b.idx, contact: true });
   }
   nextAttack(world, b, players);

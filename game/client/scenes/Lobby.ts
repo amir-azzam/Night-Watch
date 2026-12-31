@@ -3,9 +3,10 @@ import { heroInfo } from '../../shared/data/heroInfo';
 import { HEROES } from '../../shared/data/heroes';
 import { HERO_IDS } from '../../shared/data/heroIds';
 import { MAPS, MAP_IDS, type MapId } from '../../shared/data/map';
-import { RUN_LENGTHS, type RunLength } from '../../shared/data/rules';
+import { DIFFICULTY, RUN_LENGTHS, type Difficulty, type RunLength } from '../../shared/data/rules';
 import type { HeroId } from '../../shared/types';
 import type { HeroSelectInfo, LobbyPlayer } from '../../shared/protocol';
+import { DIFFICULTY_LABEL, difficultySummary } from '../difficultyText';
 import { el, renderWhenChanged } from '../dom';
 import { css, slotColor } from '../palette';
 import type { LockedHero } from '../profile';
@@ -24,6 +25,7 @@ export interface LobbyView {
   seconds: number;
   fixed: boolean;
   map: MapId;
+  difficulty: Difficulty;
   /** Heroes this player has not unlocked yet. */
   locked: Partial<Record<HeroId, LockedHero>>;
   onUnlock: (id: HeroId) => void;
@@ -31,6 +33,7 @@ export interface LobbyView {
   onReady: (v: boolean) => void;
   onLength: (id: RunLength) => void;
   onMap: (id: MapId) => void;
+  onDifficulty: (id: Difficulty) => void;
   onStart: () => void;
   onLeave: () => void;
   onSettings: () => void;
@@ -51,7 +54,7 @@ export function showLobby(v: LobbyView) {
   node.hidden = false;
   node.className = 'screen lobby';
   const focus = viewing ?? me?.hero ?? HERO_IDS[0];
-  const key = `lobby:${v.you}:${v.host}:${v.length}:${v.seconds}:${v.map}:${focus}:${tab}:${JSON.stringify(v.players)}:${JSON.stringify(v.locked)}`;
+  const key = `lobby:${v.you}:${v.host}:${v.length}:${v.seconds}:${v.map}:${v.difficulty}:${focus}:${tab}:${JSON.stringify(v.players)}:${JSON.stringify(v.locked)}`;
   renderWhenChanged(node, key, () => [
     el('div', { class: 'sheet wide' },
       el('header', { class: 'row spread' },
@@ -73,6 +76,8 @@ export function showLobby(v: LobbyView) {
           el('div', { class: 'maps' }, ...MAP_IDS.map((id) => mapTile(id, v, isHost))),
           el('h2', { text: 'Run length' }),
           lengthChoice(v, isHost),
+          el('h2', { text: 'Difficulty' }),
+          ...difficultyChoice(v, isHost),
           el('div', { class: 'players' }, ...v.players.map((p, i) => {
             const dot = el('i', { class: 'dot' });
             dot.style.background = css(slotColor(i));
@@ -107,6 +112,14 @@ function lengthChoice(v: LobbyView, isHost: boolean) {
       class: id === v.length ? 'on' : '', disabled: !isHost, onclick: () => v.onLength(id),
       text: `${RUN_LENGTHS[id].label}, ${minutes(RUN_LENGTHS[id].seconds)}`,
     })));
+}
+
+function difficultyChoice(v: LobbyView, isHost: boolean) {
+  return [
+    el('div', { class: 'segmented three' }, ...(Object.keys(DIFFICULTY) as Difficulty[]).map((id) =>
+      el('button', { class: id === v.difficulty ? 'on' : '', disabled: !isHost, onclick: () => v.onDifficulty(id), text: DIFFICULTY_LABEL[id] }))),
+    el('div', { class: 'muted tier-summary', text: difficultySummary(v.difficulty) }),
+  ];
 }
 
 /** Maps with no 3D thumbnail, so a redraw does not ask for it again. */

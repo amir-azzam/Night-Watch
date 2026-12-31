@@ -1,7 +1,7 @@
 // One room: its members, its lobby and its world. Talks to members through a send callback,
 // so it runs the same with sockets or in a test.
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, type RunLength } from '../shared/data/rules';
+import { DEFAULT_RUN_LENGTH, MAX_PLAYERS, RUN_LENGTHS, type Difficulty, type RunLength } from '../shared/data/rules';
 import type { ClientMsg, LobbyPlayer, PayoutParts, ServerMsg } from '../shared/protocol';
 import { HERO_IDS } from '../shared/data/heroIds';
 import { DEFAULT_MAP, MAPS, type MapId } from '../shared/data/map';
@@ -45,6 +45,7 @@ export class Room {
   world: World | null = null;
   length: RunLength = DEFAULT_RUN_LENGTH;
   map: MapId = DEFAULT_MAP;
+  difficulty: Difficulty = 'story';
   private nextId = 1;
   private paid = new Set<string>(); // profile ids paid for this run
 
@@ -183,6 +184,11 @@ export class Room {
         this.map = msg.id;
         this.sendLobby();
         break;
+      case 'difficulty':
+        if (this.world || id !== this.host) return;
+        this.difficulty = msg.id;
+        this.sendLobby();
+        break;
       case 'pong':
         member.ping.reply(msg.n, performance.now());
         break;
@@ -231,7 +237,7 @@ export class Room {
   private start(id: number) {
     if (this.world || id !== this.host) return;
     if ([...this.members.values()].some((m) => m.id !== this.host && !m.ready)) return;
-    this.world = new World({ seed: Math.floor(Math.random() * 2 ** 31), runSeconds: this.runSeconds, map: MAPS[this.map] });
+    this.world = new World({ seed: Math.floor(Math.random() * 2 ** 31), runSeconds: this.runSeconds, map: MAPS[this.map], difficulty: this.difficulty });
     this.paid.clear();
     for (const m of this.members.values()) {
       this.world.addPlayer(m.id, m.name, m.hero, this.profiles.ranks(m.pid));
@@ -286,7 +292,7 @@ export class Room {
     const players: LobbyPlayer[] = [...this.members.values()].map(({ id, name, hero, ready, away }) => ({ id, name, hero, ready, away: away > 0 }));
     const msg: ServerMsg = {
       t: 'lobby', host: this.host, players, running: this.world !== null,
-      length: this.length, seconds: this.runSeconds, fixed: this.fixedSeconds > 0, map: this.map,
+      length: this.length, seconds: this.runSeconds, fixed: this.fixedSeconds > 0, map: this.map, difficulty: this.difficulty,
     };
     for (const m of this.members.values()) this.sendTo(m, msg);
   }

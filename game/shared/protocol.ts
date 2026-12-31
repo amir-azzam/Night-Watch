@@ -5,9 +5,9 @@ import type { CardTag, ClassId, QuestStep } from './data/design';
 import { HERO_IDS } from './data/heroIds';
 import { MAP_IDS, type MapId } from './data/map';
 import type { Shape } from './data/heroes';
-import { MAX_CHOICES, RUN_LENGTHS, type RunLength } from './data/rules';
+import { DIFFICULTY, MAX_CHOICES, RUN_LENGTHS, type Difficulty, type RunLength } from './data/rules';
 
-export type { CardKind, CardTag, ClassId };
+export type { CardKind, CardTag, ClassId, Difficulty };
 
 export interface InputMsg {
   t: 'in';
@@ -43,6 +43,7 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'length'; id: RunLength } // host only
   | { t: 'map'; id: MapId } // host only
+  | { t: 'difficulty'; id: Difficulty } // host only
   | { t: 'pong'; n: number }
   | { t: 'ack'; st: number }
   | InputMsg
@@ -87,6 +88,7 @@ export type CardOffer = Choice & {
 export interface PayoutParts {
   base: number; time: number; kills: number; pickups: number;
   crates: number; mapQuest: number; boss: number; win: number;
+  difficulty: number; // the extra a harder tier pays
   bonus: number; // from the Better pay upgrade
 }
 
@@ -287,6 +289,7 @@ export interface Snapshot {
   ph: Phase;
   time: number;
   bossAt: number;
+  difficulty: Difficulty;
   team: Team & { next: number }; // gold: what the run would pay if it ended now, before Better pay
   ps: PlayerSnap[];
   me: SelfSnap | null;
@@ -315,7 +318,7 @@ export type ServerMsg =
   // sent on a rejoin so a reload can keep it.
   | { t: 'joined'; you: number; room: string; seat: string; aim?: AimMode }
   // seconds is what the run will last. fixed means the server set it and the host cannot change it.
-  | { t: 'lobby'; host: number; players: LobbyPlayer[]; running: boolean; length: RunLength; seconds: number; fixed: boolean; map: MapId }
+  | { t: 'lobby'; host: number; players: LobbyPlayer[]; running: boolean; length: RunLength; seconds: number; fixed: boolean; map: MapId; difficulty: Difficulty }
   | { t: 'ping'; n: number }
   | { t: 'profile'; profile: ProfileView; error?: string } // error says why a buy or unlock was refused
   // Sent once when the run ends, or on leaving. gold is the new balance. total is the sum of parts
@@ -385,6 +388,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return typeof m.id === 'string' && Object.hasOwn(RUN_LENGTHS, m.id) ? { t: 'length', id: m.id as RunLength } : null;
     case 'map':
       return MAP_IDS.includes(m.id as MapId) ? { t: 'map', id: m.id as MapId } : null;
+    case 'difficulty':
+      return typeof m.id === 'string' && Object.hasOwn(DIFFICULTY, m.id) ? { t: 'difficulty', id: m.id as Difficulty } : null;
     case 'pong': {
       const n = num(m.n, 0, 1e12);
       return n === null ? null : { t: 'pong', n };
